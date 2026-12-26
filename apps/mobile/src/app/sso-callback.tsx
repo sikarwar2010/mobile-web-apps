@@ -1,7 +1,7 @@
-import { Screen, StatusView } from "@/components/ui";
-import { useAuth } from "@clerk/expo";
-import { Redirect } from "expo-router";
-import { useEffect, useState } from "react";
+import { Screen, StatusView } from "@/components/ui"
+import { useAuth } from "@clerk/expo"
+import { Redirect } from "expo-router"
+import { useEffect, useState } from "react"
 
 /**
  * Landing route for Clerk Google SSO (`surveyapp://sso-callback`).
@@ -11,38 +11,34 @@ import { useEffect, useState } from "react";
  * races setActive and bounces Surveyors back to the login screen after Google
  * succeeds in the browser.
  */
-const SSO_ACTIVATION_WAIT_MS = 8_000;
+const SSO_ACTIVATION_WAIT_MS = 8_000
 
 export default function SsoCallbackScreen() {
-  const { isLoaded, isSignedIn } = useAuth();
-  const [waited, setWaited] = useState(false);
+  const { isLoaded, isSignedIn } = useAuth()
+  const [waited, setWaited] = useState(false)
 
   useEffect(() => {
     if (!isLoaded || isSignedIn) {
-      return;
+      return
     }
     // Defer setState to satisfy react-hooks/set-state-in-effect.
     const timer = setTimeout(() => {
-      setWaited(true);
-    }, SSO_ACTIVATION_WAIT_MS);
+      setWaited(true)
+    }, SSO_ACTIVATION_WAIT_MS)
     return () => {
-      clearTimeout(timer);
-    };
-  }, [isLoaded, isSignedIn]);
+      clearTimeout(timer)
+    }
+  }, [isLoaded, isSignedIn])
 
   if (!isLoaded || (!isSignedIn && !waited)) {
     return (
       <Screen>
-        <StatusView
-          variant="loading"
-          title="Completing Google sign-in…"
-          description="Activating your session."
-        />
+        <StatusView variant="loading" title="Completing Google sign-in…" description="Activating your session." />
       </Screen>
-    );
+    )
   }
 
   // Signed in → root owns profile load + Survey Dashboard.
   // Still unsigned after wait → root will show Login (SSO did not activate).
-  return <Redirect href="/" />;
+  return <Redirect href="/" />
 }

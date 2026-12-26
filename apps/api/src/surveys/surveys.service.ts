@@ -7,8 +7,9 @@ import {
   NotFoundException,
 } from "@nestjs/common"
 import { ConfigService } from "@nestjs/config"
-import { ExportFormat, JobStatus, OwnershipType, PhotoType, SurveyStatus } from "@workspace/database"
+import { ExportFormat, JobStatus, PhotoType, SurveyStatus } from "@workspace/database"
 import {
+  collectSurveySubmitIssues,
   formatPropertyId,
   isNewPropertyIdFormat,
   isZeroWardKind,
@@ -481,27 +482,48 @@ export class SurveysService {
       throw new BadRequestException(`Cannot submit survey in status ${survey.surveyStatus}`)
     }
 
-    const missing: string[] = []
-    if (!survey.floors.length) {
-      missing.push("Survey requires at least one floor")
+    const issues = collectSurveySubmitIssues({
+      propertyId: survey.propertyId,
+      constructedYear: survey.constructedYear,
+      respondentName: survey.respondentName,
+      relationshipWithOwner: survey.relationshipWithOwner,
+      mobileNumber: survey.mobileNumber,
+      houseDoorNo: survey.houseDoorNo,
+      locality: survey.locality,
+      colony: survey.colony,
+      ownershipType: survey.ownershipType,
+      propertyUse: survey.propertyUse,
+      propertyType: survey.propertyType,
+      situation: survey.situation,
+      roadType: survey.roadType,
+      taxRateZone: survey.taxRateZone,
+      assessmentYear: survey.assessmentYear,
+      waterConnection: survey.waterConnection,
+      sourceOfWater: survey.sourceOfWater,
+      sanitationType: survey.sanitationType,
+      solidWasteCollection: survey.solidWasteCollection,
+      latitude: survey.latitude == null ? null : Number(survey.latitude),
+      longitude: survey.longitude == null ? null : Number(survey.longitude),
+      floorCount: survey.floors.length,
+      hasFrontPhoto: survey.photos.some((p) => p.photoType === PhotoType.FRONT),
+      owners: survey.coOwners.map((owner) => ({
+        name: owner.name,
+        fatherOrHusbandName: owner.fatherOrHusbandName,
+        mobile: owner.mobile,
+        alternateMobile: owner.alternateMobile,
+      })),
+    })
+    if (issues.length === 1) {
+      throw new BadRequestException({
+        message: issues[0]!.message,
+        errors: issues,
+      })
     }
-    if (!survey.photos.some((p) => p.photoType === PhotoType.FRONT)) {
-      missing.push("Survey requires at least one FRONT photo")
-    }
-    if (survey.latitude == null || survey.longitude == null) {
-      missing.push("Survey requires GPS latitude and longitude")
-    }
-    if (!survey.propertyId || !survey.ownershipType || !survey.propertyUse || !survey.propertyType) {
-      missing.push("Survey requires valid property details")
-    }
-    if (survey.ownershipType === OwnershipType.JOINT && survey.coOwners.length === 0) {
-      missing.push("JOINT ownership requires at least one co-owner")
-    }
-    if (missing.length === 1) {
-      throw new BadRequestException(missing[0])
-    }
-    if (missing.length > 1) {
-      throw new BadRequestException({ message: `Survey is incomplete: ${missing.join("; ")}`, errors: missing })
+    if (issues.length > 1) {
+      throw new BadRequestException({
+        message: `Survey is incomplete: ${issues.map((item) => item.message).join("; ")}`,
+        errors: issues,
+      })
     }
 
     const { survey: updated } = await this.surveysRepository.transitionStatus({

@@ -1,6 +1,14 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { parcelNumberError, phoneError, pinCodeError, unitNumberError } from "./field-format.ts"
+import {
+  constructedYearRequiredError,
+  indianMobileRequiredError,
+  parcelNumberError,
+  parseConstructedYear,
+  phoneError,
+  pinCodeError,
+  unitNumberError,
+} from "./field-format.ts"
 
 describe("field-format", () => {
   it("requires exactly 5 parcel digits", () => {
@@ -31,10 +39,20 @@ describe("field-format", () => {
     assert.equal(pinCodeError("12ab56"), "PIN must be 6 digits")
   })
 
-  it("validates phone length after stripping non-digits", () => {
+  it("validates optional phone and required Indian mobile", () => {
     assert.equal(phoneError(null), undefined)
     assert.equal(phoneError("9876543210"), undefined)
-    assert.equal(phoneError("+91 98765 43210"), undefined)
-    assert.equal(phoneError("123"), "Enter a valid mobile number")
+    assert.equal(phoneError("123"), "Enter a valid 10-digit mobile number.")
+    assert.equal(indianMobileRequiredError(null), "Enter a valid 10-digit mobile number.")
+    assert.equal(indianMobileRequiredError("5876543210"), "Enter a valid 10-digit mobile number.")
+    assert.equal(indianMobileRequiredError("9876543210"), undefined)
+  })
+
+  it("requires constructed year and rejects future years", () => {
+    assert.equal(constructedYearRequiredError(null), "Constructed year is required.")
+    assert.equal(parseConstructedYear("abcd").error, "Enter a valid constructed year.")
+    const future = new Date().getFullYear() + 1
+    assert.equal(parseConstructedYear(String(future)).error, "Constructed year cannot be in the future.")
+    assert.equal(parseConstructedYear("1998").year, 1998)
   })
 })

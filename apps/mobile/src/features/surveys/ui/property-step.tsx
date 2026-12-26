@@ -19,6 +19,8 @@ type Props = {
   fields: SurveyEditableFields
   editable: boolean
   setFields: (patch: SurveyPatch) => void
+  showErrors?: boolean
+  fieldErrors?: Record<string, string>
 }
 
 function wardLabel(ward: Pick<WardOption, "wardNumber" | "wardName" | "kind">): string {
@@ -35,10 +37,10 @@ function SectionTitle({ children }: { children: string }) {
 }
 
 /**
- * Property step: ULB, ward, sector, parcel, unit, year, old number, Property ID, and slum.
+ * Property step: ULB, ward, sector, parcel, unit, constructed year, Property ID, and slum.
  * Ownership, property use, and property type are collected on Taxation.
  */
-export function PropertyStep({ record, fields, editable, setFields }: Props) {
+export function PropertyStep({ record, fields, editable, setFields, showErrors, fieldErrors }: Props) {
   const wardsQuery = useUlbWards(record.ulbId)
   const [yearText, setYearText] = useState<string | null>(null)
   const [yearError, setYearError] = useState<string | undefined>()
@@ -80,6 +82,8 @@ export function PropertyStep({ record, fields, editable, setFields }: Props) {
     if (parsed.error) return
     setFields({ constructedYear: parsed.year })
   }
+  const constructedError =
+    yearError ?? (showErrors ? fieldErrors?.constructedYear : undefined)
   return (
     <View style={styles.stack}>
       <View style={[cardStyle, styles.ulbCard]}>
@@ -98,6 +102,11 @@ export function PropertyStep({ record, fields, editable, setFields }: Props) {
           disabled={!editable || wardOptions.length === 0}
           onChange={(wardId) => setFields({ wardId })}
         />
+        {showErrors && fieldErrors?.wardId ? (
+          <Text variant="caption" tone="danger">
+            {fieldErrors.wardId}
+          </Text>
+        ) : null}
         {selected ? (
           <Text variant="caption" tone="secondary">
             {selected.wardName}
@@ -129,7 +138,7 @@ export function PropertyStep({ record, fields, editable, setFields }: Props) {
           editable={editable}
           keyboard="number-pad"
           maxLength={5}
-          error={fields.parcelNumber ? parcelError : undefined}
+          error={fields.parcelNumber || showErrors ? parcelError ?? (showErrors ? fieldErrors?.parcelNumber : undefined) : undefined}
           onChangeText={
             editable
               ? (raw) => {
@@ -146,7 +155,7 @@ export function PropertyStep({ record, fields, editable, setFields }: Props) {
           editable={editable}
           keyboard="number-pad"
           maxLength={3}
-          error={fields.unitSubNo ? unitError : undefined}
+          error={fields.unitSubNo || showErrors ? unitError ?? (showErrors ? fieldErrors?.unitSubNo : undefined) : undefined}
           onChangeText={
             editable
               ? (raw) => {
@@ -157,32 +166,17 @@ export function PropertyStep({ record, fields, editable, setFields }: Props) {
           }
         />
       </View>
-      <SectionTitle>Additional details (optional)</SectionTitle>
       <OutlinedField
         label="Constructed year"
+        required
         value={yearValue}
         editable={editable}
         keyboard="number-pad"
         maxLength={4}
         placeholder="e.g. 1998"
         helper="Year the structure was built (1800–present)"
-        error={yearError}
+        error={constructedError}
         onChangeText={editable ? commitYear : undefined}
-      />
-      <OutlinedField
-        label="Old property number"
-        value={fields.propertyIdOld ?? ""}
-        editable={editable}
-        placeholder="e.g. 12/45/A"
-        helper="Previous assessment register number"
-        onChangeText={
-          editable
-            ? (raw) => {
-              const trimmed = raw.trim()
-              setFields({ propertyIdOld: trimmed === "" ? null : trimmed })
-            }
-            : undefined
-        }
       />
       <OutlinedField
         label="Property ID"

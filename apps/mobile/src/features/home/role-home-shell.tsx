@@ -1,27 +1,23 @@
-import { Button, Screen, Text, cardStyle } from "@/components/ui";
-import { getApiBaseUrl } from "@/lib/env";
-import { colors, radius, spacing } from "@/theme";
-import {
-  primaryRoleName,
-  roleDisplayName,
-  type AuthenticatedProfile,
-} from "@/types/user";
-import { StyleSheet, View } from "react-native";
+import { Button, Screen, Text, cardStyle } from "@/components/ui"
+import { getApiBaseUrl } from "@/lib/env"
+import { colors, radius, spacing } from "@/theme"
+import { primaryRoleName, roleDisplayName, type AuthenticatedProfile } from "@/types/user"
+import { StyleSheet, View } from "react-native"
 
 export type RoleHomeCopy = {
-  caption: string;
-  title: string;
-  placeholder: string;
-};
+  caption: string
+  title: string
+  placeholder: string
+}
 
 type RoleHomeShellProps = {
-  profile: AuthenticatedProfile;
-  copy: RoleHomeCopy;
-  onSignOut: () => void;
-};
+  profile: AuthenticatedProfile
+  copy: RoleHomeCopy
+  onSignOut: () => void
+}
 
 export function RoleHomeShell({ profile, copy, onSignOut }: RoleHomeShellProps) {
-  const roleName = primaryRoleName(profile);
+  const roleName = primaryRoleName(profile)
 
   return (
     <Screen scroll>
@@ -45,9 +41,7 @@ export function RoleHomeShell({ profile, copy, onSignOut }: RoleHomeShellProps) 
         <Text variant="label" tone="secondary" style={styles.metaLabel}>
           Role
         </Text>
-        <Text variant="heading">
-          {roleName ? roleDisplayName(roleName) : "Assigned"}
-        </Text>
+        <Text variant="heading">{roleName ? roleDisplayName(roleName) : "Assigned"}</Text>
         <Text variant="caption" tone="secondary" style={styles.meta}>
           {copy.placeholder}
         </Text>
@@ -58,8 +52,7 @@ export function RoleHomeShell({ profile, copy, onSignOut }: RoleHomeShellProps) 
           {copy.title}
         </Text>
         <Text variant="body" tone="secondary" style={styles.panelBody}>
-          Tools for this role will appear here in a later release. Permissions
-          continue to be enforced by the API.
+          Tools for this role will appear here in a later release. Permissions continue to be enforced by the API.
         </Text>
       </View>
 
@@ -74,29 +67,22 @@ export function RoleHomeShell({ profile, copy, onSignOut }: RoleHomeShellProps) 
         </View>
       ) : null}
 
-      <Button
-        title="Sign out"
-        variant="secondary"
-        onPress={onSignOut}
-        style={styles.signOut}
-      />
+      <Button title="Sign out" variant="secondary" onPress={onSignOut} style={styles.signOut} />
     </Screen>
-  );
+  )
 }
 
 export const ADMIN_HOME_COPY: RoleHomeCopy = {
   caption: "Admin dashboard",
   title: "Administration",
-  placeholder:
-    "User onboarding and configuration tools will appear here. Use the web admin for full control today.",
-};
+  placeholder: "User onboarding and configuration tools will appear here. Use the web admin for full control today.",
+}
 
 export const SURVEY_HOME_COPY: RoleHomeCopy = {
   caption: "Survey panel",
   title: "Field surveys",
-  placeholder:
-    "Field survey capture tools will appear here. Your assigned wards and permissions are already active.",
-};
+  placeholder: "Field survey capture tools will appear here. Your assigned wards and permissions are already active.",
+}
 
 export function surveyHomeCopyForRole(roleName: string | null): RoleHomeCopy {
   switch (roleName) {
@@ -106,18 +92,17 @@ export function surveyHomeCopyForRole(roleName: string | null): RoleHomeCopy {
         title: "Survey supervision",
         placeholder:
           "Supervision and review tools will appear here. Your assigned wards and permissions are already active.",
-      };
+      }
     case "QC_SUPERVISOR":
       return {
         caption: "QC panel",
         title: "Quality control",
-        placeholder:
-          "QC review tools will appear here. Your assigned wards and permissions are already active.",
-      };
+        placeholder: "QC review tools will appear here. Your assigned wards and permissions are already active.",
+      }
     case "SURVEYOR":
-      return SURVEY_HOME_COPY;
+      return SURVEY_HOME_COPY
     default:
-      return SURVEY_HOME_COPY;
+      return SURVEY_HOME_COPY
   }
 }
 
@@ -159,4 +144,4 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     marginBottom: spacing.xxl,
   },
-});
+})

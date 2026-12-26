@@ -6,7 +6,22 @@ export type ApiEnvelope<T> = {
   success: boolean
   message: string
   data: T
-  errors: string[] | null
+  errors: unknown[] | null
+}
+
+function normalizeApiErrors(errors: unknown[] | null | undefined): string[] | null {
+  if (!errors?.length) return null
+  const messages = errors
+    .map((item) => {
+      if (typeof item === "string") return item
+      if (typeof item === "object" && item !== null && "message" in item) {
+        const message = (item as { message: unknown }).message
+        return typeof message === "string" ? message : null
+      }
+      return null
+    })
+    .filter((message): message is string => Boolean(message && message.trim()))
+  return messages.length > 0 ? messages : null
 }
 
 type TokenGetter = () => Promise<string | null>
@@ -127,7 +142,7 @@ async function parseEnvelope<T>(response: Response): Promise<T> {
     throw new ApiClientError(
       friendlyHttpMessage(response.status, envelope.message || ""),
       response.status,
-      envelope.errors
+      normalizeApiErrors(envelope.errors)
     )
   }
   return envelope.data

@@ -1,3 +1,9 @@
+import {
+  collectSurveySubmitIssues,
+  type SurveySubmitIssue,
+  type SurveySubmitOwnerInput,
+  type SurveySubmitStep,
+} from "@workspace/validation"
 import type { PhotoType, SurveyEditableFields } from "../types.ts"
 import { parcelNumberError, unitNumberError } from "./field-format.ts"
 
@@ -61,10 +67,11 @@ export type SurveySnapshot = SurveyEditableFields & {
   wardLabel: string | null
   floorCount: number
   coOwnerCount: number
+  owners: SurveySubmitOwnerInput[]
   uploadedPhotoTypes: PhotoType[]
 }
 
-export type Requirement = { step: StepId; message: string }
+export type Requirement = { step: StepId; message: string; field?: string; code?: string }
 
 function filled(value: unknown): boolean {
   if (value === null || value === undefined) return false
@@ -72,56 +79,93 @@ function filled(value: unknown): boolean {
   return true
 }
 
-/**
- * Mirrors `SurveysService.submit()` exactly. Adding a rule here without adding it on the API
- * (or vice versa) would make the mobile checklist disagree with the server.
- */
-export function submitRequirements(s: SurveySnapshot): Requirement[] {
-  const out: Requirement[] = []
-  if (!filled(s.propertyId)) out.push({ step: "taxation", message: "Property ID required" })
-  if (!filled(s.ownershipType)) out.push({ step: "taxation", message: "Ownership type required" })
-  if (!filled(s.propertyUse)) out.push({ step: "taxation", message: "Property use required" })
-  if (!filled(s.propertyType)) out.push({ step: "taxation", message: "Property type required" })
-  if (s.ownershipType === "JOINT" && s.coOwnerCount === 0) {
-    out.push({ step: "owner", message: "Joint ownership needs at least one co-owner" })
+function toSubmitIssue(issue: SurveySubmitIssue): Requirement {
+  return {
+    step: issue.step as StepId,
+    message: issue.message,
+    field: issue.field,
+    code: issue.code,
   }
-  if (s.floorCount === 0) out.push({ step: "area", message: "Add at least one floor" })
-  if (!filled(s.latitude) || !filled(s.longitude)) {
-    out.push({ step: "gps", message: "GPS coordinates required" })
-  }
-  if (!s.uploadedPhotoTypes.includes("FRONT")) {
-    out.push({ step: "photos", message: "Front photo is required." })
-  }
-  return out
 }
 
 /**
- * Field-survey gates on top of the API submit rules.
- * Parcel (5 digits), unit (3 digits), relationship, side photo, and plot area are required in the mobile wizard.
- * The API still accepts a draft without them; submission from the app does not.
+ * Shared API + mobile submit rules from `@workspace/validation`.
+ */
+export function submitRequirements(s: SurveySnapshot): Requirement[] {
+  return collectSurveySubmitIssues({
+    propertyId: s.propertyId,
+    constructedYear: s.constructedYear,
+    respondentName: s.respondentName,
+    relationshipWithOwner: s.relationshipWithOwner,
+    mobileNumber: s.mobileNumber,
+    houseDoorNo: s.houseDoorNo,
+    locality: s.locality,
+    colony: s.colony,
+    ownershipType: s.ownershipType,
+    propertyUse: s.propertyUse,
+    propertyType: s.propertyType,
+    situation: s.situation,
+    roadType: s.roadType,
+    taxRateZone: s.taxRateZone,
+    assessmentYear: s.assessmentYear,
+    waterConnection: s.waterConnection,
+    sourceOfWater: s.sourceOfWater,
+    sanitationType: s.sanitationType,
+    solidWasteCollection: s.solidWasteCollection,
+    latitude: s.latitude == null ? null : Number(s.latitude),
+    longitude: s.longitude == null ? null : Number(s.longitude),
+    floorCount: s.floorCount,
+    hasFrontPhoto: s.uploadedPhotoTypes.includes("FRONT"),
+    owners:
+      s.owners.length > 0 ? s.owners : s.coOwnerCount > 0 ? Array.from({ length: s.coOwnerCount }, () => ({})) : [],
+  }).map(toSubmitIssue)
+}
+
+/**
+ * Field-survey gates on top of the shared submit rules.
+ * Parcel (5 digits), unit (3 digits), ward, side photo, and plot area are required in the mobile wizard.
  */
 export function mobileFieldRequirements(s: SurveySnapshot): Requirement[] {
   const out = submitRequirements(s)
-  if (!filled(s.wardId)) out.push({ step: "property", message: "Select a ward" })
+  if (!filled(s.wardId))
+    out.push({ step: "property", message: "Select a ward", field: "wardId", code: "WARD_REQUIRED" })
   const parcelError = parcelNumberError(s.parcelNumber)
-  if (parcelError) out.push({ step: "property", message: parcelError })
+  if (parcelError) out.push({ step: "property", message: parcelError, field: "parcelNumber", code: "PARCEL_INVALID" })
   const unitError = unitNumberError(s.unitSubNo)
-  if (unitError) out.push({ step: "property", message: unitError })
-  if (!filled(s.relationshipWithOwner)) {
-    out.push({ step: "owner", message: "Relationship with owner is required." })
-  }
+  if (unitError) out.push({ step: "property", message: unitError, field: "unitSubNo", code: "UNIT_INVALID" })
   if (!s.uploadedPhotoTypes.includes("SIDE")) {
-    out.push({ step: "photos", message: "Side photo is required." })
+    out.push({ step: "photos", message: "Side photo is required.", field: "photos", code: "SIDE_PHOTO_REQUIRED" })
   }
-  if (!filled(s.plotAreaSqFt)) out.push({ step: "area", message: "Plot area (sq ft)" })
+  if (!filled(s.plotAreaSqFt))
+    out.push({ step: "area", message: "Plot area (sq ft)", field: "plotAreaSqFt", code: "PLOT_AREA_REQUIRED" })
   return out
+}
+
+/** Requirements that block leaving a specific step via Next. */
+export function stepRequirements(s: SurveySnapshot, step: StepId): Requirement[] {
+  return mobileFieldRequirements(s).filter((item) => item.step === step)
+}
+
+/** Map field keys to the first error message for inline display. */
+export function fieldErrorMap(requirements: Requirement[]): Record<string, string> {
+  const map: Record<string, string> = {}
+  for (const item of requirements) {
+    if (!item.field) continue
+    const key = item.field.includes(".") ? item.field.split(".").pop()! : item.field
+    if (item.field.startsWith("owners[")) {
+      if (!(item.field in map)) map[item.field] = item.message
+      continue
+    }
+    if (!(key in map)) map[key] = item.message
+  }
+  return map
 }
 
 const STEP_FIELDS: Record<Exclude<StepId, "gps" | "photos" | "review">, (keyof SurveySnapshot)[]> = {
   start: ["wardLabel", "propertyId"],
-  property: ["parcelNumber", "unitSubNo", "sectorNo", "constructedYear", "propertyIdOld"],
-  owner: ["respondentName", "relationshipWithOwner", "mobileNumber", "alternateMobile", "familySize"],
-  address: ["houseDoorNo", "locality", "colony", "city", "pinCode"],
+  property: ["parcelNumber", "unitSubNo", "sectorNo", "constructedYear"],
+  owner: ["respondentName", "relationshipWithOwner", "mobileNumber"],
+  address: ["houseDoorNo", "locality", "colony", "pinCode"],
   taxation: ["ownershipType", "propertyUse", "propertyType", "situation", "roadType", "taxRateZone", "assessmentYear"],
   area: ["plotAreaSqFt", "plinthAreaSqFt", "floorCount"],
   services: ["waterConnection", "sourceOfWater", "sanitationType", "solidWasteCollection"],
@@ -129,7 +173,7 @@ const STEP_FIELDS: Record<Exclude<StepId, "gps" | "photos" | "review">, (keyof S
 
 export type StepProgress = { filled: number; total: number; missing: string[] }
 
-/** Informational completeness per section; only `missing` (from submit rules) blocks submission. */
+/** Informational completeness per section; `missing` (from submit rules) blocks Next/submit. */
 export function stepProgress(s: SurveySnapshot): Record<StepId, StepProgress> {
   const requirements = mobileFieldRequirements(s)
   const missingFor = (step: StepId) => requirements.filter((r) => r.step === step).map((r) => r.message)
@@ -160,6 +204,17 @@ export function stepProgress(s: SurveySnapshot): Record<StepId, StepProgress> {
       }
       continue
     }
+    if (step === "owner") {
+      const ownerFilled =
+        (filled(s.respondentName) ? 1 : 0) +
+        (filled(s.relationshipWithOwner) ? 1 : 0) +
+        (s.owners.length > 0 &&
+        s.owners.every((o) => filled(o.name) && filled(o.fatherOrHusbandName) && filled(o.mobile))
+          ? 1
+          : 0)
+      result.owner = { filled: ownerFilled, total: 3, missing: missingFor("owner") }
+      continue
+    }
     const fields = STEP_FIELDS[step]
     const count = fields.filter((key) => {
       const value = s[key]
@@ -174,16 +229,25 @@ const SERVER_MESSAGE_STEPS: [RegExp, StepId][] = [
   [/floor/i, "area"],
   [/photo/i, "photos"],
   [/gps|latitude|longitude/i, "gps"],
-  [/co-owner|joint/i, "owner"],
+  [/co-owner|joint|owner|respondent|relationship|father|mobile/i, "owner"],
+  [/house|locality|colony|address/i, "address"],
+  [/situation|road|tax|ownership|property use|property type|assessment/i, "taxation"],
+  [/water|sanitation|solid waste|source of water/i, "services"],
+  [/constructed|parcel|unit|ward/i, "property"],
   [/property/i, "property"],
 ]
 
-/** Routes an API submit error (one of the `SurveysService.submit` messages) to the step that fixes it. */
+/** Routes an API submit error to the step that fixes it. */
 export function stepForServerMessage(message: string): StepId | null {
   for (const [pattern, step] of SERVER_MESSAGE_STEPS) {
     if (pattern.test(message)) return step
   }
   return null
+}
+
+export function stepForSubmitIssue(issue: { step?: string; message: string }): StepId | null {
+  if (issue.step && isStepId(issue.step)) return issue.step
+  return stepForServerMessage(issue.message)
 }
 
 export function isStepId(value: string): value is StepId {
@@ -195,3 +259,15 @@ export function stepForRemarkSection(section: string | null, body: string): Step
   if (section && isStepId(section)) return section
   return stepForServerMessage(body)
 }
+
+export function groupRequirementsByStep(requirements: Requirement[]): Partial<Record<StepId, Requirement[]>> {
+  const grouped: Partial<Record<StepId, Requirement[]>> = {}
+  for (const item of requirements) {
+    const list = grouped[item.step] ?? []
+    list.push(item)
+    grouped[item.step] = list
+  }
+  return grouped
+}
+
+export type { SurveySubmitIssue, SurveySubmitStep }

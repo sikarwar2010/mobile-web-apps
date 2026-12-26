@@ -13,12 +13,13 @@ type Props = {
   onChange: (value: string) => void
   disabled?: boolean
   required?: boolean
+  error?: string
 }
 
 /**
  * Yes/No style choices. Android uses Jetpack Compose `RadioButton` rows.
  */
-export function ChoiceRadios({ label, options, value, onChange, disabled, required }: Props) {
+export function ChoiceRadios({ label, options, value, onChange, disabled, required, error }: Props) {
   return (
     <View style={styles.wrap}>
       <Text variant="label">
@@ -46,6 +47,11 @@ export function ChoiceRadios({ label, options, value, onChange, disabled, requir
           )
         })}
       </View>
+      {error ? (
+        <Text variant="caption" tone="danger">
+          {error}
+        </Text>
+      ) : null}
     </View>
   )
 }

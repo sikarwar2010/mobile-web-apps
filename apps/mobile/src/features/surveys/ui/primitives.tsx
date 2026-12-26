@@ -290,7 +290,8 @@ export function BoundTextField({ label, value, onCommit, error, required, onFocu
   return (
     <TextField
       {...rest}
-      label={required ? `${label} *` : label}
+      label={label}
+      required={required}
       value={text}
       error={error}
       onFocus={(e) => {

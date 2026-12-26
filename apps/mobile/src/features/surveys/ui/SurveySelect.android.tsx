@@ -175,8 +175,9 @@ export function CatalogSelect<T extends string>({
   allowed,
   value,
   onChange,
+  error,
   ...rest
-}: Omit<Props, "options" | "loading" | "error" | "onRetry" | "value" | "onChange"> & {
+}: Omit<Props, "options" | "loading" | "onRetry" | "value" | "onChange"> & {
   category: string
   allowed: readonly T[]
   value: T | null
@@ -192,7 +193,7 @@ export function CatalogSelect<T extends string>({
       options={options}
       value={value}
       loading={catalog.loading}
-      error={catalog.error}
+      error={error ?? catalog.error}
       onRetry={catalog.retry}
       onChange={(next) => {
         if (next === null) {

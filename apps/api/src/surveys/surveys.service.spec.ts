@@ -62,15 +62,38 @@ describe("SurveysService workflow", () => {
     assignedToId: "user1",
     surveyStatus: "DRAFT" as const,
     propertyId: "P1",
+    constructedYear: 1998,
+    respondentName: "Rama Devi",
+    relationshipWithOwner: "Self",
+    mobileNumber: "9876543210",
+    houseDoorNo: "12/A",
+    locality: "Civil Lines",
+    colony: "Extension",
     ownershipType: "INDIVIDUAL" as const,
     propertyUse: "RESIDENTIAL" as const,
     propertyType: "RESIDENTIAL_SELF" as const,
+    situation: "MAIN_ROAD" as const,
+    roadType: "DAMBAR" as const,
+    taxRateZone: "BELOW_9M" as const,
+    assessmentYear: "AY_2026_2027" as const,
+    waterConnection: "YES" as const,
+    sourceOfWater: "GOVERNMENT_TAP" as const,
+    sanitationType: "SEPTIC_TANK" as const,
+    solidWasteCollection: true,
     latitude: 27.56,
     longitude: 78.65,
     gpsCoordinates: null,
     floors: [{ id: "f1" }],
     photos: [{ id: "ph1", photoType: PhotoType.FRONT }],
-    coOwners: [],
+    coOwners: [
+      {
+        id: "o1",
+        name: "Rama Devi",
+        fatherOrHusbandName: "Ram Kumar",
+        mobile: "9876543210",
+        alternateMobile: null,
+      },
+    ],
   }
 
   const repo = {
@@ -219,17 +242,50 @@ describe("SurveysService workflow", () => {
     repo.findById.mockResolvedValue({ ...baseSurvey, photos: [], floors: [], latitude: null, longitude: null })
     const error = await service.submit("s1", user).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(BadRequestException)
-    const body = (error as BadRequestException).getResponse()
-    expect(body).toEqual(
-      expect.objectContaining({
-        errors: [
-          "Survey requires at least one floor",
-          "Survey requires at least one FRONT photo",
-          "Survey requires GPS latitude and longitude",
-        ],
-      })
+    const body = (error as BadRequestException).getResponse() as { errors: Array<{ message: string }> }
+    const messages = body.errors.map((item) => item.message)
+    expect(messages).toEqual(
+      expect.arrayContaining(["Add at least one floor", "Front photo is required.", "GPS coordinates required"])
     )
     expect(repo.transitionStatus).not.toHaveBeenCalled()
+  })
+
+  it("rejects submit when constructed year is missing", async () => {
+    repo.findById.mockResolvedValue({ ...baseSurvey, constructedYear: null })
+    const error = await service.submit("s1", user).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(BadRequestException)
+    const body = (error as BadRequestException).getResponse() as { errors: Array<{ code: string; message: string }> }
+    expect(body.errors.some((item) => item.message === "Constructed year is required.")).toBe(true)
+    expect(repo.transitionStatus).not.toHaveBeenCalled()
+  })
+
+  it("accepts intentional N/A owner name and rejects blank owner name", async () => {
+    repo.findById.mockResolvedValue({
+      ...baseSurvey,
+      coOwners: [{ id: "o1", name: "N/A", fatherOrHusbandName: "Ram", mobile: "9876543210", alternateMobile: null }],
+    })
+    repo.transitionStatus.mockResolvedValue({ survey: { ...baseSurvey, surveyStatus: "SUBMITTED" } })
+    await expect(service.submit("s1", user)).resolves.toBeTruthy()
+
+    repo.findById.mockResolvedValue({
+      ...baseSurvey,
+      coOwners: [{ id: "o1", name: "  ", fatherOrHusbandName: "Ram", mobile: "9876543210", alternateMobile: null }],
+    })
+    const error = await service.submit("s1", user).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(BadRequestException)
+    const body = (error as BadRequestException).getResponse() as { errors: Array<{ message: string }> }
+    expect(body.errors.some((item) => item.message === "Owner name is required.")).toBe(true)
+  })
+
+  it("accepts municipal water NO and solid waste false", async () => {
+    repo.findById.mockResolvedValue({
+      ...baseSurvey,
+      waterConnection: "NO",
+      solidWasteCollection: false,
+    })
+    repo.transitionStatus.mockResolvedValue({ survey: { ...baseSurvey, surveyStatus: "SUBMITTED" } })
+    await expect(service.submit("s1", user)).resolves.toBeTruthy()
+    expect(repo.transitionStatus).toHaveBeenCalled()
   })
 
   it("does not transition again when the survey is already SUBMITTED (double submit)", async () => {

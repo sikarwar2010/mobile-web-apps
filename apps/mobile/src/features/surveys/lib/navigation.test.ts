@@ -59,6 +59,7 @@ function snapshot(overrides: Partial<SurveySnapshot> = {}): SurveySnapshot {
     wardLabel: "1 · Ward One",
     floorCount: 0,
     coOwnerCount: 0,
+    owners: [],
     uploadedPhotoTypes: [],
     ...overrides,
   }
@@ -86,19 +87,30 @@ describe("survey navigation", () => {
     assert.ok(progress.property.missing.includes("Type 3 digits."))
   })
 
-  it("allows Next on Property when ward, parcel, and unit are valid", () => {
-    const progress = stepProgress(snapshot({ parcelNumber: "00747", unitSubNo: "001" }))
+  it("blocks Next on Property until constructed year is set", () => {
+    const progress = stepProgress(snapshot({ parcelNumber: "00747", unitSubNo: "001", constructedYear: null }))
+    const gate = canAdvanceFromStep("property", progress)
+    assert.equal(gate.allowed, false)
+    assert.ok(progress.property.missing.includes("Constructed year is required."))
+  })
+
+  it("allows Next on Property when ward, parcel, unit, and constructed year are valid", () => {
+    const progress = stepProgress(snapshot({ parcelNumber: "00747", unitSubNo: "001", constructedYear: 1998 }))
     assert.equal(canAdvanceFromStep("property", progress).allowed, true)
   })
 
-  it("blocks Next on Taxation until ownership, use, and type are set", () => {
+  it("blocks Next on Taxation until ownership, use, type, and road fields are set", () => {
     const progress = stepProgress(
       snapshot({
         parcelNumber: "00747",
         unitSubNo: "001",
+        constructedYear: 1998,
         ownershipType: null,
         propertyUse: null,
         propertyType: null,
+        situation: null,
+        roadType: null,
+        taxRateZone: null,
         propertyId: " ",
       })
     )
@@ -107,6 +119,8 @@ describe("survey navigation", () => {
     if (!gate.allowed) assert.equal(gate.reason, SECTION_BLOCKED_MESSAGE)
     assert.ok(progress.taxation.missing.some((message) => message.includes("Ownership type")))
     assert.ok(progress.taxation.missing.some((message) => message.includes("Property use")))
+    assert.ok(progress.taxation.missing.includes("Situation is required."))
+    assert.ok(progress.taxation.missing.includes("Road type is required."))
   })
 
   it("allows Next when current step has no submit blockers", () => {
@@ -114,9 +128,13 @@ describe("survey navigation", () => {
       snapshot({
         parcelNumber: "00747",
         unitSubNo: "001",
+        constructedYear: 1998,
         ownershipType: "INDIVIDUAL",
         propertyUse: "RESIDENTIAL",
         propertyType: "RESIDENTIAL_SELF",
+        situation: "MAIN_ROAD",
+        roadType: "DAMBAR",
+        taxRateZone: "BELOW_9M",
         relationshipWithOwner: "Self",
         floorCount: 1,
         latitude: 1,
@@ -125,6 +143,21 @@ describe("survey navigation", () => {
       })
     )
     assert.equal(canAdvanceFromStep("property", progress).allowed, true)
+  })
+
+  it("blocks Next on services until Yes/No and dropdowns are answered", () => {
+    const progress = stepProgress(snapshot({ waterConnection: null, solidWasteCollection: null }))
+    assert.equal(canAdvanceFromStep("services", progress).allowed, false)
+    assert.ok(progress.services.missing.includes("Please select Yes or No for municipal water connection."))
+    const answered = stepProgress(
+      snapshot({
+        waterConnection: "NO",
+        sourceOfWater: "BOREWELL",
+        sanitationType: "SEPTIC_TANK",
+        solidWasteCollection: false,
+      })
+    )
+    assert.equal(canAdvanceFromStep("services", answered).allowed, true)
   })
 
   it("computes ordinals and neighbors", () => {

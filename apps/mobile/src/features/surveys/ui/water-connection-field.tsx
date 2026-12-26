@@ -11,18 +11,24 @@ export function WaterConnectionField({
   value,
   disabled,
   onChange,
+  required,
+  error,
 }: {
   label: string
   value: WaterConnection | null
   disabled?: boolean
   onChange: (next: WaterConnection | null) => void
+  required?: boolean
+  error?: string
 }) {
   const choices: WaterConnection[] = value === "PARTIAL" ? ["YES", "NO", "PARTIAL"] : ["YES", "NO"]
   return (
     <ChoiceRadios
       label={label}
+      required={required}
       disabled={disabled}
       value={value}
+      error={error}
       options={choices.map((choice) => ({ value: choice, label: optionLabel(choice) }))}
       onChange={(next) => {
         const match = choices.find((choice) => choice === next)

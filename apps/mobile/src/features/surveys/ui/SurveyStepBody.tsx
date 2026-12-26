@@ -49,9 +49,21 @@ type Props = {
   editable: boolean
   canPickWard: boolean
   setFields: (patch: SurveyPatch, options?: { immediate?: boolean }) => void
+  showErrors?: boolean
+  fieldErrors?: Record<string, string>
 }
 
-export function SurveyStepBody({ step, record, fields, progress, editable, canPickWard, setFields }: Props) {
+export function SurveyStepBody({
+  step,
+  record,
+  fields,
+  progress,
+  editable,
+  canPickWard,
+  setFields,
+  showErrors = false,
+  fieldErrors = {},
+}: Props) {
   const identity = propertyIdPreview({
     ulbCode: record.ulbCode ?? record.ulb?.code,
     wardNo: record.ward?.wardNumber,
@@ -93,6 +105,7 @@ export function SurveyStepBody({ step, record, fields, progress, editable, canPi
       onCommit={(t) => setText(key, t)}
     />
   )
+  const err = (key: string): string | undefined => (showErrors ? fieldErrors[key] : undefined)
 
   switch (step) {
     case "start":
@@ -118,14 +131,25 @@ export function SurveyStepBody({ step, record, fields, progress, editable, canPi
     case "property":
       return (
         <SectionCard title={STEP_TITLES.property} progress={progress}>
-          <PropertyStep record={record} fields={fields} editable={editable} setFields={setFields} />
+          <PropertyStep
+            record={record}
+            fields={fields}
+            editable={editable}
+            setFields={setFields}
+            showErrors={showErrors}
+            fieldErrors={fieldErrors}
+          />
         </SectionCard>
       )
     case "owner":
       return (
         <SectionCard title={STEP_TITLES.owner} progress={progress}>
           <Text variant="label">Respondent</Text>
-          {text("respondentName", "Name of respondent", { caps: "words" })}
+          {text("respondentName", "Name of respondent", {
+            caps: "words",
+            required: true,
+            error: err("respondentName"),
+          })}
           <SurveySelect
             label="Respondent relationship with owner"
             required
@@ -133,13 +157,15 @@ export function SurveyStepBody({ step, record, fields, progress, editable, canPi
             disabled={!editable}
             placeholder="Select relationship"
             options={relationshipOptions(fields.relationshipWithOwner)}
-            error={fields.relationshipWithOwner?.trim() ? undefined : "Relationship with owner is required."}
+            error={err("relationshipWithOwner")}
             onChange={(relationshipWithOwner) => setFields({ relationshipWithOwner })}
           />
           <OwnersEditor
             surveyId={record.id}
             coOwners={record.coOwners}
             editable={editable}
+            showErrors={showErrors}
+            fieldErrors={fieldErrors}
             onPrimaryContact={(patch) => {
               if (fields.mobileNumber === patch.mobileNumber && fields.alternateMobile === patch.alternateMobile) return
               setFields(patch)
@@ -163,9 +189,9 @@ export function SurveyStepBody({ step, record, fields, progress, editable, canPi
           <Text variant="caption" tone="secondary">
             District and city come from the survey assignment and cannot be changed here.
           </Text>
-          {text("houseDoorNo", "House number")}
-          {text("locality", "Locality", { caps: "words" })}
-          {text("colony", "Colony", { caps: "words" })}
+          {text("houseDoorNo", "House number", { required: true, error: err("houseDoorNo") })}
+          {text("locality", "Locality", { caps: "words", required: true, error: err("locality") })}
+          {text("colony", "Colony", { caps: "words", required: true, error: err("colony") })}
           <AddressPinField ulbId={record.ulbId} pinCode={fields.pinCode} editable={editable} setFields={setFields} />
         </SectionCard>
       )
@@ -179,6 +205,7 @@ export function SurveyStepBody({ step, record, fields, progress, editable, canPi
             required
             value={fields.ownershipType}
             disabled={!editable}
+            error={err("ownershipType")}
             onChange={(v) => setFields({ ownershipType: v })}
           />
           <CatalogSelect
@@ -188,6 +215,7 @@ export function SurveyStepBody({ step, record, fields, progress, editable, canPi
             required
             value={fields.propertyUse}
             disabled={!editable}
+            error={err("propertyUse")}
             onChange={(v) => setFields({ propertyUse: v })}
           />
           <CatalogSelect
@@ -197,6 +225,7 @@ export function SurveyStepBody({ step, record, fields, progress, editable, canPi
             required
             value={fields.propertyType}
             disabled={!editable}
+            error={err("propertyType")}
             onChange={(v) => setFields({ propertyType: v })}
           />
           <Text variant="caption" tone="secondary">
@@ -208,24 +237,30 @@ export function SurveyStepBody({ step, record, fields, progress, editable, canPi
             category="SITUATION"
             allowed={SITUATIONS}
             label="Situation"
+            required
             value={fields.situation}
             disabled={!editable}
+            error={err("situation")}
             onChange={(v) => setFields({ situation: v })}
           />
           <CatalogSelect
             category="ROAD_TYPE"
             allowed={ROAD_TYPES}
             label="Road type"
+            required
             value={fields.roadType}
             disabled={!editable}
+            error={err("roadType")}
             onChange={(v) => setFields({ roadType: v })}
           />
           <CatalogSelect
             category="TAX_RATE_ZONE"
             allowed={TAX_RATE_ZONES}
             label="Road size tax zone"
+            required
             value={fields.taxRateZone}
             disabled={!editable}
+            error={err("taxRateZone")}
             onChange={(v) => setFields({ taxRateZone: v })}
           />
           <AssessmentYearField year={fields.assessmentYear} />
@@ -246,28 +281,36 @@ export function SurveyStepBody({ step, record, fields, progress, editable, canPi
         <SectionCard title={STEP_TITLES.services} progress={progress}>
           <WaterConnectionField
             label="Municipal / Town Panchayat water connection"
+            required
             value={fields.waterConnection}
             disabled={!editable}
+            error={err("waterConnection")}
             onChange={(v) => setFields({ waterConnection: v })}
           />
           <EnumSelect
             label="Source of water"
+            required
             options={SOURCES_OF_WATER}
             value={fields.sourceOfWater}
             disabled={!editable}
+            error={err("sourceOfWater")}
             onChange={(v) => setFields({ sourceOfWater: v })}
           />
           <EnumSelect
             label="Sanitation"
+            required
             options={SANITATION_TYPES}
             value={fields.sanitationType}
             disabled={!editable}
+            error={err("sanitationType")}
             onChange={(v) => setFields({ sanitationType: v })}
           />
           <NativeYesNoField
             label="Municipal / Town Panchayat door-to-door solid waste collection"
+            required
             value={fields.solidWasteCollection}
             disabled={!editable}
+            error={err("solidWasteCollection")}
             onChange={(v) => setFields({ solidWasteCollection: v })}
           />
         </SectionCard>

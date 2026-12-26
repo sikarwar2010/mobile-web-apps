@@ -19,7 +19,8 @@ export function OutlinedField({
   return (
     <View style={styles.wrap}>
       <TextField
-        label={required ? `${label} *` : label}
+        label={label}
+        required={required}
         value={value}
         placeholder={placeholder}
         editable={editable}

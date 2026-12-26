@@ -63,19 +63,41 @@ function snapshot(overrides: Partial<SurveySnapshot> = {}): SurveySnapshot {
     wardLabel: "1 · Ward One",
     floorCount: 0,
     coOwnerCount: 0,
+    owners: [],
     uploadedPhotoTypes: [],
     ...overrides,
   }
 }
 
+const completeOwner = {
+  name: "Rama Devi",
+  fatherOrHusbandName: "Ram Kumar",
+  mobile: "9876543210",
+}
+
 const complete = (): SurveySnapshot =>
   snapshot({
+    constructedYear: 1998,
+    respondentName: "Rama Devi",
+    relationshipWithOwner: "Self",
+    houseDoorNo: "12/A",
+    locality: "Civil Lines",
+    colony: "Extension",
     ownershipType: "INDIVIDUAL",
     propertyUse: "RESIDENTIAL",
     propertyType: "RESIDENTIAL_SELF",
+    situation: "MAIN_ROAD",
+    roadType: "DAMBAR",
+    taxRateZone: "BELOW_9M",
+    waterConnection: "YES",
+    sourceOfWater: "GOVERNMENT_TAP",
+    sanitationType: "SEPTIC_TANK",
+    solidWasteCollection: true,
     floorCount: 1,
     latitude: 26.1,
     longitude: 80.2,
+    coOwnerCount: 1,
+    owners: [completeOwner],
     uploadedPhotoTypes: ["FRONT"],
   })
 
@@ -133,31 +155,43 @@ describe("sync state", () => {
 })
 
 describe("submit requirements", () => {
-  it("lists every missing API rule, tagged with its step", () => {
+  it("lists missing submit rules for an empty survey", () => {
     const reqs = submitRequirements(snapshot({ propertyId: " " }))
-    assert.deepEqual(
-      reqs.map((r) => r.step),
-      ["taxation", "taxation", "taxation", "taxation", "area", "gps", "photos"]
-    )
+    assert.ok(reqs.some((r) => r.step === "property" && r.message === "Constructed year is required."))
+    assert.ok(reqs.some((r) => r.step === "owner"))
+    assert.ok(reqs.some((r) => r.step === "address"))
+    assert.ok(reqs.some((r) => r.step === "taxation"))
+    assert.ok(reqs.some((r) => r.step === "services"))
+    assert.ok(reqs.some((r) => r.step === "area"))
+    assert.ok(reqs.some((r) => r.step === "gps"))
+    assert.ok(reqs.some((r) => r.step === "photos"))
   })
 
   it("is empty for a complete survey", () => {
     assert.deepEqual(submitRequirements(complete()), [])
   })
 
-  it("requires a co-owner for JOINT ownership", () => {
-    const reqs = submitRequirements({ ...complete(), ownershipType: "JOINT" })
-    assert.deepEqual(reqs, [{ step: "owner", message: "Joint ownership needs at least one co-owner" }])
-    assert.deepEqual(submitRequirements({ ...complete(), ownershipType: "JOINT", coOwnerCount: 1 }), [])
+  it("requires at least one owner and accepts intentional N/A", () => {
+    const missing = submitRequirements({ ...complete(), owners: [], coOwnerCount: 0, ownershipType: "JOINT" })
+    assert.ok(missing.some((r) => r.message === "At least one owner is required."))
+    assert.deepEqual(
+      submitRequirements({
+        ...complete(),
+        ownershipType: "JOINT",
+        coOwnerCount: 1,
+        owners: [{ name: "N/A", fatherOrHusbandName: "Ram", mobile: "9876543210" }],
+      }),
+      []
+    )
   })
 
-  it("requires plot area on the area step and still lets the API submit without it", () => {
-    const empty = stepProgress(snapshot({ floorCount: 1 }))
+  it("requires plot area on the area step and still lets shared submit omit it", () => {
+    const empty = stepProgress({ ...complete(), plotAreaSqFt: null })
     assert.equal(empty.area.missing.includes("Plot area (sq ft)"), true)
-    const set = stepProgress(snapshot({ floorCount: 1, plotAreaSqFt: 100 }))
+    const set = stepProgress({ ...complete(), plotAreaSqFt: 100 })
     assert.equal(set.area.missing.includes("Plot area (sq ft)"), false)
     assert.equal(
-      submitRequirements(snapshot({ floorCount: 1 })).some((item) => item.message === "Plot area (sq ft)"),
+      submitRequirements({ ...complete(), plotAreaSqFt: null }).some((item) => item.message === "Plot area (sq ft)"),
       false
     )
   })
@@ -168,10 +202,10 @@ describe("submit requirements", () => {
   })
 
   it("routes server messages and remark sections to steps", () => {
-    assert.equal(stepForServerMessage("Survey requires at least one FRONT photo"), "photos")
-    assert.equal(stepForServerMessage("Survey requires GPS latitude and longitude"), "gps")
-    assert.equal(stepForServerMessage("JOINT ownership requires at least one co-owner"), "owner")
-    assert.equal(stepForServerMessage("Survey requires valid property details"), "property")
+    assert.equal(stepForServerMessage("Front photo is required."), "photos")
+    assert.equal(stepForServerMessage("GPS coordinates required"), "gps")
+    assert.equal(stepForServerMessage("Joint ownership needs at least one co-owner"), "owner")
+    assert.equal(stepForServerMessage("Constructed year is required."), "property")
     assert.equal(stepForRemarkSection("address", "wrong pin"), "address")
     assert.equal(stepForRemarkSection("unknown", "floor area wrong"), "area")
     assert.equal(isStepId("photos"), true)

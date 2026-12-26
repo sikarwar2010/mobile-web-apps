@@ -10,12 +10,14 @@ export function NativeYesNoField({
   onChange,
   disabled,
   required,
+  error,
 }: {
   label: string
   value: boolean | null
   onChange: (next: boolean | null) => void
   disabled?: boolean
   required?: boolean
+  error?: string
 }) {
   const selected = value === true ? "yes" : value === false ? "no" : null
   return (
@@ -24,6 +26,7 @@ export function NativeYesNoField({
       required={required}
       disabled={disabled}
       value={selected}
+      error={error}
       options={[
         { value: "yes", label: "Yes" },
         { value: "no", label: "No" },

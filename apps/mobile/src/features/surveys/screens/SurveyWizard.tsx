@@ -11,7 +11,6 @@ import { useSurveyAutosave } from "../hooks/use-survey-autosave"
 import { surveyAssignments } from "../lib/assignments"
 import { fieldBucket, isAlreadySubmittedError, isFieldEditable, needsReopenBeforeEdit } from "../lib/lifecycle"
 import {
-  canAdvanceFromStep,
   nextStepId,
   overallCompletionPercent,
   previousStepId,
@@ -22,10 +21,14 @@ import { displayPropertyId, propertyIdPreview } from "../lib/property-identity"
 import {
   STEP_IDS,
   STEP_TITLES,
+  fieldErrorMap,
+  groupRequirementsByStep,
   mobileFieldRequirements,
   stepForRemarkSection,
   stepForServerMessage,
+  stepForSubmitIssue,
   stepProgress,
+  stepRequirements,
   type StepId,
   type SurveySnapshot,
 } from "../lib/requirements"
@@ -62,6 +65,7 @@ export function SurveyWizard({
   const [savingDraft, setSavingDraft] = useState(false)
   const [reopening, setReopening] = useState(false)
   const [serverErrors, setServerErrors] = useState<string[]>([])
+  const [attemptedSteps, setAttemptedSteps] = useState<Partial<Record<StepId, boolean>>>({})
   const submitFlight = useRef(createSingleFlight())
   const scrollRef = useRef<ScrollView>(null)
 
@@ -83,6 +87,12 @@ export function SurveyWizard({
       wardLabel: record.ward ? `${record.ward.wardNumber} · ${record.ward.wardName}` : null,
       floorCount: record.floors.length,
       coOwnerCount: record.coOwners.length,
+      owners: record.coOwners.map((owner) => ({
+        name: owner.name,
+        fatherOrHusbandName: owner.fatherOrHusbandName,
+        mobile: owner.mobile,
+        alternateMobile: owner.alternateMobile,
+      })),
       uploadedPhotoTypes: record.photos.filter((p) => p.objectKey).map((p) => p.photoType),
     }
   }, [record, autosave.fields])
@@ -90,10 +100,19 @@ export function SurveyWizard({
   const progress = useMemo(() => (snapshot ? stepProgress(snapshot) : null), [snapshot])
   const requirements = useMemo(() => (snapshot ? mobileFieldRequirements(snapshot) : []), [snapshot])
   const completionPercent = useMemo(() => (progress ? overallCompletionPercent(progress) : 0), [progress])
+  const groupedRequirements = useMemo(() => groupRequirementsByStep(requirements), [requirements])
+  const showErrors = Boolean(attemptedSteps[step])
+  const currentFieldErrors = useMemo(() => {
+    if (!snapshot || !showErrors) return {}
+    return fieldErrorMap(stepRequirements(snapshot, step))
+  }, [snapshot, showErrors, step])
 
   const goTo = useCallback(
-    (next: StepId) => {
+    (next: StepId, options?: { markAttempted?: boolean }) => {
       void flushOwnerEdits().then(() => autosave.flush())
+      if (options?.markAttempted) {
+        setAttemptedSteps((prev) => ({ ...prev, [next]: true }))
+      }
       setStep(next)
       scrollRef.current?.scrollTo({ y: 0, animated: false })
     },
@@ -137,9 +156,13 @@ export function SurveyWizard({
   }
 
   const submit = async () => {
-    if (!record) return
-    if (requirements.length > 0) {
-      setStep(requirements[0]!.step)
+    if (!record || !snapshot) return
+    const blockers = mobileFieldRequirements(snapshot)
+    if (blockers.length > 0) {
+      const target = blockers[0]!.step
+      setAttemptedSteps((prev) => ({ ...prev, [target]: true, review: true }))
+      setStep(target)
+      scrollRef.current?.scrollTo({ y: 0, animated: true })
       return
     }
     if (!submitFlight.current.tryBegin()) return
@@ -172,8 +195,13 @@ export function SurveyWizard({
       }
       const list = isApiClientError(e) && e.errors?.length ? e.errors : [message]
       setServerErrors(list)
-      const target = list.map(stepForServerMessage).find((s): s is StepId => s !== null)
-      if (target) setStep(target)
+      const target = list
+        .map((item) => stepForSubmitIssue({ message: item }) ?? stepForServerMessage(item))
+        .find((s): s is StepId => s !== null)
+      if (target) {
+        setAttemptedSteps((prev) => ({ ...prev, [target]: true }))
+        setStep(target)
+      }
       await recordQuery.refetch()
     } finally {
       submitFlight.current.end()
@@ -210,12 +238,22 @@ export function SurveyWizard({
   const unsynced = hasUnsyncedChanges(autosave.status) || autosave.hasPending
   const nextId = nextStepId(step)
   const prevId = previousStepId(step)
-  const forwardGate = canAdvanceFromStep(step, progress)
 
   const leave = () => {
     void flushOwnerEdits().then(() => autosave.flush())
     if (router.canGoBack()) router.back()
     else router.replace("/(app)/survey")
+  }
+
+  const handleNext = () => {
+    if (!nextId || !snapshot) return
+    const blockers = stepRequirements(snapshot, step)
+    if (blockers.length > 0) {
+      setAttemptedSteps((prev) => ({ ...prev, [step]: true }))
+      scrollRef.current?.scrollTo({ y: 0, animated: true })
+      return
+    }
+    goTo(nextId)
   }
 
   const wardLine = `${snapshot.wardLabel ? `Ward ${snapshot.wardLabel}` : "Ward —"}${record.ulb ? ` · ${record.ulb.name}` : ""}`
@@ -243,7 +281,7 @@ export function SurveyWizard({
         syncStatus={autosave.status}
         onBack={leave}
         onRetrySync={autosave.retry}
-        onSelectStep={goTo}
+        onSelectStep={(target) => goTo(target)}
         onNewSurvey={() => router.push("/(app)/surveys/new")}
       />
 
@@ -262,7 +300,7 @@ export function SurveyWizard({
             onReopen={() => void startCorrection()}
             onGoTo={(section, body) => {
               const target = stepForRemarkSection(section, body)
-              if (target) goTo(target)
+              if (target) goTo(target, { markAttempted: true })
             }}
           />
         ) : null}
@@ -282,8 +320,22 @@ export function SurveyWizard({
             ))}
           </ValidationBanner>
         ) : null}
+        {showErrors && progress[step].missing.length > 0 && step !== "review" ? (
+          <ValidationBanner title="Complete this section to continue">
+            {progress[step].missing.map((m) => (
+              <Text key={m} variant="caption" tone="danger">
+                • {m}
+              </Text>
+            ))}
+          </ValidationBanner>
+        ) : null}
         {step === "review" ? (
-          <ReviewSection snapshot={snapshot} record={record} editable={editable} onEdit={(target) => goTo(target)} />
+          <ReviewSection
+            snapshot={snapshot}
+            record={record}
+            editable={editable}
+            onEdit={(target) => goTo(target, { markAttempted: true })}
+          />
         ) : (
           <SurveyStepBody
             step={step}
@@ -293,36 +345,46 @@ export function SurveyWizard({
             editable={editable}
             canPickWard={canPickWard}
             setFields={autosave.setFields}
+            showErrors={showErrors}
+            fieldErrors={currentFieldErrors}
           />
         )}
         {isLast ? (
-          <>
-            <View style={[cardStyle, styles.checklist]}>
-              <Text variant="heading">Ready to submit?</Text>
-              {requirements.length === 0 ? (
-                <Text variant="body" style={{ color: colors.success }}>
-                  All required items are complete.
-                </Text>
-              ) : (
-                requirements.map((r) => (
-                  <Pressable key={r.message} onPress={() => goTo(r.step)} style={styles.reqRow} accessibilityRole="link">
-                    <Text variant="caption" tone="danger" style={styles.flex}>
-                      • {r.message}
-                    </Text>
-                    <Text variant="caption" tone="primary">
-                      {STEP_TITLES[r.step]} ›
-                    </Text>
-                  </Pressable>
-                ))
-              )}
-            </View>
-          </>
+          <View style={[cardStyle, styles.checklist]}>
+            <Text variant="heading">Ready to submit?</Text>
+            {requirements.length === 0 ? (
+              <Text variant="body" style={{ color: colors.success }}>
+                All required items are complete.
+              </Text>
+            ) : (
+              STEP_IDS.filter((id) => (groupedRequirements[id]?.length ?? 0) > 0).map((stepId) => (
+                <View key={stepId} style={styles.group}>
+                  <Text variant="label">{STEP_TITLES[stepId]}</Text>
+                  {groupedRequirements[stepId]!.map((r) => (
+                    <Pressable
+                      key={`${r.field ?? ""}-${r.message}`}
+                      onPress={() => goTo(r.step, { markAttempted: true })}
+                      style={styles.reqRow}
+                      accessibilityRole="link"
+                    >
+                      <Text variant="caption" tone="danger" style={styles.flex}>
+                        • {r.message}
+                      </Text>
+                      <Text variant="caption" tone="primary">
+                        Fix ›
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ))
+            )}
+          </View>
         ) : null}
       </ScrollView>
 
       <BottomActionBar
         canGoBack={Boolean(prevId)}
-        canGoNext={isLast ? requirements.length === 0 : Boolean(nextId) && forwardGate.allowed}
+        canGoNext={isLast ? requirements.length === 0 : Boolean(nextId)}
         nextTitle={
           isLast
             ? bucket === "needsCorrection"
@@ -338,9 +400,7 @@ export function SurveyWizard({
           if (prevId) goTo(prevId)
         }}
         onSaveDraft={() => void saveDraft()}
-        onNext={() => {
-          if (nextId && forwardGate.allowed) goTo(nextId)
-        }}
+        onNext={handleNext}
         onSubmit={() => void submit()}
         onDone={leave}
       />
@@ -357,6 +417,7 @@ const styles = StyleSheet.create({
   body: { padding: spacing.lg, paddingBottom: spacing.xxxl },
   notice: { marginBottom: spacing.lg, padding: spacing.lg },
   checklist: { gap: spacing.sm, marginBottom: spacing.lg },
+  group: { gap: spacing.xs, marginTop: spacing.sm },
   reqRow: { flexDirection: "row", alignItems: "center", minHeight: 36, gap: spacing.sm },
   flex: { flex: 1 },
   syncNote: { textAlign: "center", paddingBottom: spacing.sm, backgroundColor: colors.surface },

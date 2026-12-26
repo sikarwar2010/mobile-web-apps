@@ -2,10 +2,11 @@ import { Button, Text } from "@/components/ui"
 import { getApiErrorMessage } from "@/services/api/client"
 import { createCoOwner, deleteCoOwner, updateCoOwner, type CoOwnerWrite } from "@/services/api/surveys"
 import { colors, radius, spacing, touchTarget } from "@/theme"
+import { OWNER_NAME_UNAVAILABLE } from "@workspace/validation"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Alert, StyleSheet, View } from "react-native"
 import { useRecordCache } from "../hooks/queries"
-import { phoneError } from "../lib/field-format"
+import { digitsOnly, indianMobileRequiredError, phoneError } from "../lib/field-format"
 import { registerOwnerFlush } from "../lib/owner-flush"
 import { ownerContactPatch, primaryOwnerId, sortOwners } from "../lib/owner-mapping"
 import type { SurveyCoOwner, SurveyPatch } from "../types"
@@ -59,11 +60,15 @@ export function OwnersEditor({
   coOwners,
   editable,
   onPrimaryContact,
+  showErrors = false,
+  fieldErrors = {},
 }: {
   surveyId: string
   coOwners: SurveyCoOwner[]
   editable: boolean
   onPrimaryContact: ContactHandler
+  showErrors?: boolean
+  fieldErrors?: Record<string, string>
 }) {
   const owners = sortOwners(coOwners)
   const primaryId = primaryOwnerId(owners)
@@ -72,6 +77,11 @@ export function OwnersEditor({
   return (
     <View style={styles.wrap}>
       <Text variant="label">Owners</Text>
+      {showErrors && fieldErrors.owners ? (
+        <Text variant="caption" tone="danger">
+          {fieldErrors.owners}
+        </Text>
+      ) : null}
       {owners.map((owner, index) => (
         <OwnerCard
           key={owner.id}
@@ -81,6 +91,9 @@ export function OwnersEditor({
           isPrimary={owner.id === primaryId}
           editable={editable}
           onPrimaryContact={onPrimaryContact}
+          showErrors={showErrors}
+          fieldErrors={fieldErrors}
+          ownerIndex={index}
         />
       ))}
       {editable && adding ? (
@@ -106,6 +119,9 @@ function OwnerCard({
   isPrimary,
   editable,
   onPrimaryContact,
+  showErrors,
+  fieldErrors,
+  ownerIndex,
 }: {
   surveyId: string
   owner: SurveyCoOwner
@@ -113,6 +129,9 @@ function OwnerCard({
   isPrimary: boolean
   editable: boolean
   onPrimaryContact: ContactHandler
+  showErrors: boolean
+  fieldErrors: Record<string, string>
+  ownerIndex: number
 }) {
   const recordCache = useRecordCache()
   const [draft, setDraft] = useState<Draft>(() => draftFromOwner(owner))
@@ -172,6 +191,7 @@ function OwnerCard({
     ])
   }
 
+  const prefix = `owners[${ownerIndex}]`
   return (
     <View style={styles.card}>
       <View style={styles.cardHeader}>
@@ -183,6 +203,14 @@ function OwnerCard({
       <OwnerFields
         draft={draft}
         editable={editable}
+        showErrors={showErrors}
+        nameError={showErrors ? fieldErrors[`${prefix}.name`] : undefined}
+        fatherError={showErrors ? fieldErrors[`${prefix}.fatherOrHusbandName`] : undefined}
+        mobileError={
+          phoneError(draft.mobile || null) ??
+          (showErrors ? fieldErrors[`${prefix}.mobile`] ?? indianMobileRequiredError(draft.mobile || null) : undefined)
+        }
+        alternateError={phoneError(draft.alternateMobile || null)}
         onChange={(next) => {
           latest.current = next
           setDraft(next)
@@ -260,6 +288,9 @@ function NewOwnerForm({
       <OwnerFields
         draft={draft}
         editable={!busy}
+        showErrors={false}
+        mobileError={phoneError(draft.mobile || null)}
+        alternateError={phoneError(draft.alternateMobile || null)}
         onChange={(next) => {
           latest.current = next
           setDraft(next)
@@ -282,10 +313,20 @@ function OwnerFields({
   draft,
   editable,
   onChange,
+  showErrors,
+  nameError,
+  fatherError,
+  mobileError,
+  alternateError,
 }: {
   draft: Draft
   editable: boolean
   onChange: (next: Draft) => void
+  showErrors: boolean
+  nameError?: string
+  fatherError?: string
+  mobileError?: string
+  alternateError?: string
 }) {
   return (
     <View style={styles.fields}>
@@ -295,32 +336,48 @@ function OwnerFields({
         value={draft.name}
         editable={editable}
         autoCapitalize="words"
+        error={nameError ?? (showErrors && !draft.name.trim() ? "Owner name is required." : undefined)}
         onCommit={(name) => onChange({ ...draft, name })}
       />
+      {editable ? (
+        <Button
+          title="Owner name unavailable"
+          variant="ghost"
+          onPress={() => onChange({ ...draft, name: OWNER_NAME_UNAVAILABLE })}
+        />
+      ) : null}
       <BoundTextField
         label="Father/Husband name"
+        required
         value={draft.fatherOrHusbandName}
         editable={editable}
         autoCapitalize="words"
+        error={
+          fatherError ??
+          (showErrors && !draft.fatherOrHusbandName.trim() ? "Father/Husband name is required." : undefined)
+        }
         onCommit={(fatherOrHusbandName) => onChange({ ...draft, fatherOrHusbandName })}
       />
       <BoundTextField
         label="Mobile number"
+        required
         value={draft.mobile}
         editable={editable}
-        keyboardType="phone-pad"
-        maxLength={15}
-        error={phoneError(draft.mobile || null)}
-        onCommit={(mobile) => onChange({ ...draft, mobile })}
+        keyboardType="number-pad"
+        maxLength={10}
+        error={mobileError}
+        onCommit={(mobile) => onChange({ ...draft, mobile: digitsOnly(mobile).slice(0, 10) })}
       />
       <BoundTextField
         label="Alternate mobile number"
         value={draft.alternateMobile}
         editable={editable}
-        keyboardType="phone-pad"
-        maxLength={15}
-        error={phoneError(draft.alternateMobile || null)}
-        onCommit={(alternateMobile) => onChange({ ...draft, alternateMobile })}
+        keyboardType="number-pad"
+        maxLength={10}
+        error={alternateError}
+        onCommit={(alternateMobile) =>
+          onChange({ ...draft, alternateMobile: digitsOnly(alternateMobile).slice(0, 10) })
+        }
       />
     </View>
   )

@@ -1,28 +1,29 @@
 /**
  * Lightweight field validators for mobile survey UX.
  * Parcel and unit lengths match the Property ID segments (5 and 3 digits).
+ * Constructed year and Indian mobile rules come from `@workspace/validation`.
  */
 
-export const MIN_CONSTRUCTED_YEAR = 1800
+import {
+  constructedYearSubmitError,
+  indianMobileError,
+  MIN_CONSTRUCTED_YEAR,
+  parseConstructedYearInput,
+} from "@workspace/validation"
+
+export { MIN_CONSTRUCTED_YEAR }
 
 export function constructedYearError(value: number | null): string | undefined {
   if (value === null) return undefined
-  const maxYear = new Date().getFullYear()
-  if (!Number.isInteger(value) || value < MIN_CONSTRUCTED_YEAR || value > maxYear) {
-    return `Year must be from ${MIN_CONSTRUCTED_YEAR} to ${maxYear}.`
-  }
-  return undefined
+  return constructedYearSubmitError(value)
+}
+
+export function constructedYearRequiredError(value: number | null): string | undefined {
+  return constructedYearSubmitError(value)
 }
 
 export function parseConstructedYear(value: string): { year: number | null; error?: string; pending?: boolean } {
-  const trimmed = value.trim()
-  if (trimmed === "") return { year: null }
-  if (!/^\d+$/.test(trimmed)) return { year: null, error: "Enter a 4-digit year." }
-  if (trimmed.length < 4) return { year: null, pending: true }
-  const year = Number(trimmed)
-  const error = constructedYearError(year)
-  if (error) return { year: null, error }
-  return { year }
+  return parseConstructedYearInput(value)
 }
 
 export const PARCEL_NUMBER_ERROR = "Type 5 digits."
@@ -58,10 +59,15 @@ export function pinCodeError(value: string | null): string | undefined {
   return undefined
 }
 
-/** Accepts 10-digit Indian mobiles or longer international strings up to 15 digits. */
+/**
+ * Optional phone: empty is fine; filled values must be a valid Indian mobile.
+ * Use `indianMobileRequiredError` when the field is mandatory.
+ */
 export function phoneError(value: string | null): string | undefined {
   if (value === null || value.trim() === "") return undefined
-  const digits = value.replace(/\D/g, "")
-  if (digits.length < 10 || digits.length > 15) return "Enter a valid mobile number"
-  return undefined
+  return indianMobileError(value)
+}
+
+export function indianMobileRequiredError(value: string | null | undefined): string | undefined {
+  return indianMobileError(value)
 }

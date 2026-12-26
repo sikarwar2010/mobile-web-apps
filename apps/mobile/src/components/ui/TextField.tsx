@@ -5,19 +5,24 @@ import { Text } from "./Text";
 type Props = TextInputProps & {
   label: string;
   error?: string;
+  required?: boolean;
 };
 
-export function TextField({ label, error, style, accessibilityLabel, ...rest }: Props) {
+export function TextField({ label, error, required, style, accessibilityLabel, ...rest }: Props) {
+  const showLabel = label.trim().length > 0;
   return (
     <View style={styles.wrap}>
-      <Text variant="label" style={styles.label}>
-        {label}
-      </Text>
+      {showLabel ? (
+        <Text variant="label" style={styles.label}>
+          {label}
+          {required ? <Text tone="danger"> *</Text> : null}
+        </Text>
+      ) : null}
       <TextInput
         placeholderTextColor={colors.textSecondary}
         autoCapitalize="none"
         autoCorrect={false}
-        accessibilityLabel={accessibilityLabel ?? label}
+        accessibilityLabel={accessibilityLabel ?? (required ? `${label} required` : label)}
         {...rest}
         style={[styles.input, error ? styles.inputError : null, style]}
       />
