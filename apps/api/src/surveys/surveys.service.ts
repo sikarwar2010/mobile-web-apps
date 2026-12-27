@@ -26,7 +26,6 @@ import { isGeoInScope, resolveTenantScope, userHasPermissionInTenant } from "../
 import { JobsService } from "../jobs/jobs.service.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import { StorageService } from "../storage/storage.service.js"
-import { getDemoAuditHistory, getDemoSurveyDetails, isDemoSurveyPropertyId } from "./demo-survey-view.data.js"
 import type {
   BulkExportSurveysDto,
   BulkRejectSurveysDto,
@@ -131,9 +130,6 @@ export class SurveysService {
   }
 
   async getSurveyDetails(idOrPropertyId: string, user: AuthenticatedUser) {
-    if (isDemoSurveyPropertyId(idOrPropertyId)) {
-      return getDemoSurveyDetails()
-    }
     let survey = await this.surveysRepository.findById(idOrPropertyId, user)
     survey = await this.ensureFormulaPropertyId(survey)
     const detail = mapSurveyToDetailsDto(survey)
@@ -201,9 +197,6 @@ export class SurveysService {
   }
 
   async getAuditHistory(idOrPropertyId: string, user: AuthenticatedUser) {
-    if (isDemoSurveyPropertyId(idOrPropertyId)) {
-      return getDemoAuditHistory()
-    }
     const survey = await this.surveysRepository.findById(idOrPropertyId, user)
     const audits = await this.surveysRepository.listAudits(survey.id)
     const legacySurveyId =

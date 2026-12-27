@@ -10,7 +10,6 @@ import { useAuthStore } from "@/stores/app-store"
 /**
  * Pro Max read-only Survey View page composition.
  * Next.js route: `app/(dashboard)/surveys/[id]/page.tsx`
- * Demo preview: `/surveys/DEMO-PROP-001`
  */
 export function SurveyViewPage({ propertyId }: { propertyId: string }) {
   const hasPermission = useAuthStore((s) => s.hasPermission)

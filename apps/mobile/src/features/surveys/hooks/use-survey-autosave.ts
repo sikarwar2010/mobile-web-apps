@@ -153,6 +153,10 @@ export function useSurveyAutosave({ userId, record, enabled }: Options): SurveyA
       if (next === "background" || next === "inactive") {
         if (surveyId) void savePendingPatch(userId, surveyId, pendingRef.current)
         if (!isEmptyPatch(pendingRef.current)) void runSave()
+      } else if (next === "active" && enabled && !isEmptyPatch(pendingRef.current)) {
+        // Automatic retries stop after the last delay; coming back to the app starts them again.
+        retryAttemptRef.current = 0
+        scheduleSave(0)
       }
     })
     return () => {
@@ -165,7 +169,7 @@ export function useSurveyAutosave({ userId, record, enabled }: Options): SurveyA
         void runSave()
       }
     }
-  }, [userId, surveyId, runSave])
+  }, [userId, surveyId, enabled, runSave, scheduleSave])
 
   const setFields = useCallback(
     (patch: SurveyPatch, options?: { immediate?: boolean }) => {

@@ -120,6 +120,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         {
           cameraPermission: "Survey photos document the property for QC review.",
           photosPermission: "Attach existing property photos to a survey.",
+          // Surveys only take still photos, so the build must not request RECORD_AUDIO.
+          microphonePermission: false,
         },
       ],
       [

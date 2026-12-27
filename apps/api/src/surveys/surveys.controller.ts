@@ -83,7 +83,7 @@ export class SurveysController {
   @RequirePermission(PERMISSIONS.SURVEY_VIEW)
   @ApiOperation({
     summary: "Survey details (Pro Max read-only view DTO)",
-    description: "Accepts survey cuid or propertyId. Use DEMO-PROP-001 for glassmorphic preview mock data.",
+    description: "Accepts survey cuid or propertyId.",
   })
   findOne(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
     return this.surveysService.getSurveyDetails(id, user)
@@ -105,10 +105,7 @@ export class SurveysController {
 
   @Get(":id/audit-history")
   @RequirePermission(PERMISSIONS.SURVEY_VIEW)
-  @ApiOperation({
-    summary: "Survey audit history (alias)",
-    description: "Returns DEMO audit trail when propertyId is DEMO-PROP-001.",
-  })
+  @ApiOperation({ summary: "Survey audit history (alias)" })
   auditHistory(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
     return this.surveysService.getAuditHistory(id, user)
   }
