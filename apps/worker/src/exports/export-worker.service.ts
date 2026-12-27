@@ -12,6 +12,7 @@ import {
   sanitizeExportPathSegment,
   streamQcFinalWideWorkbookToFile,
   streamSurveyDataWorkbookToFile,
+  toCsvDocument,
   wardSurveyDataZipEntry,
   withParcelImageExportUrls,
   type PhotoExportRow,
@@ -925,25 +926,7 @@ export class ExportWorkerService {
       "approvedAt",
       "createdAt",
     ]
-    const lines = [headers.join(",")]
-    for (const row of rows) {
-      const record = row as unknown as Record<string, unknown>
-      lines.push(
-        headers
-          .map((header) => {
-            const value = record[header]
-            const text =
-              value == null
-                ? ""
-                : typeof value === "string" || typeof value === "number" || typeof value === "boolean"
-                  ? String(value)
-                  : JSON.stringify(value)
-            return `"${text.replaceAll('"', '""')}"`
-          })
-          .join(",")
-      )
-    }
-    return lines.join("\n")
+    return toCsvDocument(headers, rows)
   }
 
   private async toExcel(rows: ExportRow[], reportType: string) {

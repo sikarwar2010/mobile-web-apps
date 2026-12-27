@@ -57,7 +57,7 @@ async function* mapQcRows(
     serial += 1
     const { tax, taxRate } = resolveTaxSoft(row, rates)
     const values = toQcFinalRow(row, serial, tax, taxRate)
-    const surveyId = String(values[1] ?? "")
+    const surveyId = String(values[SURVEY_ID_COLUMN_INDEX - 1] ?? "")
     if (surveyId && surveyId !== "N/A") {
       if (seen.has(surveyId)) duplicateLog.push(surveyId)
       else seen.add(surveyId)

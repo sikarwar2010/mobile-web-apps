@@ -1,4 +1,5 @@
 export { renderConvexFullWorkbook } from "./convex-full.js"
+export { toCsvCell, toCsvDocument } from "./csv.js"
 export {
   findWorkbookDuplicates,
   groupRowsByPropertyId,

@@ -7,6 +7,7 @@ import {
   renderConvexFullWorkbook,
   renderNagarPanchayatWorkbook,
   renderSurveyDataWorkbook,
+  toCsvDocument,
   withParcelImageExportUrls,
   type SurveyExportBundle,
 } from "@workspace/excel-reports"
@@ -431,18 +432,7 @@ export class ReportsService {
       "approvedAt",
       "createdAt",
     ]
-    const lines = [headers.join(",")]
-    for (const row of rows) {
-      lines.push(
-        headers
-          .map(h => {
-            const text = stringifyExportField(row[h])
-            return `"${text.replaceAll('"', '""')}"`
-          })
-          .join(",")
-      )
-    }
-    return lines.join("\n")
+    return toCsvDocument(headers, rows)
   }
 
   private async toExcel(
