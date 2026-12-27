@@ -10,12 +10,7 @@ import { QcOperations } from "@/components/dashboard/qc-operations"
 import { WelcomeHeader } from "@/components/dashboard/welcome-header"
 import { EmptyState } from "@/components/shared/page-elements"
 import { useDashboardSummary, useOrganizationOverview, useProductivityAnalytics } from "@/hooks/use-api"
-import {
-  applySummaryToProMaxDashboard,
-  formatDashboardNumber,
-  type OrgMiniCard,
-  type QcOpsCard,
-} from "@/lib/dashboard-mock"
+import { buildSummaryView, formatDashboardNumber, type OrgMiniCard, type QcOpsCard } from "@/lib/dashboard-view"
 import { useAuthStore } from "@/stores/app-store"
 import { useMemo } from "react"
 
@@ -34,7 +29,7 @@ export default function DashboardPage() {
 
   const summaryView = useMemo(() => {
     if (!summaryQuery.data || typeof summaryQuery.data.totalSurveys !== "number") return null
-    return applySummaryToProMaxDashboard({
+    return buildSummaryView({
       totalSurveys: summaryQuery.data.totalSurveys,
       draft: summaryQuery.data.draft,
       pendingQc: summaryQuery.data.pendingQc,

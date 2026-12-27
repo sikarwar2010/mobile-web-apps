@@ -1,7 +1,7 @@
 import { DualTrendAreaChart } from "@/components/charts"
 import { SectionHeading } from "@/components/dashboard/section-heading"
 import { StatCard } from "@/components/dashboard/stat-card"
-import { formatDashboardNumber, type SurveyorProductivity, type TrendPoint } from "@/lib/dashboard-mock"
+import { formatDashboardNumber, type SurveyorProductivity, type TrendPoint } from "@/lib/dashboard-view"
 
 export function ProductivityAnalytics({
   trend,

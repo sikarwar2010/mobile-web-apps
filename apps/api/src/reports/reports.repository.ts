@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common"
 import { Prisma, type SurveyStatus } from "@workspace/database"
+import { buildUlbSummary, type UlbSummaryRow } from "@workspace/excel-reports"
 import { reportDateRange } from "@workspace/validation"
 import type { PaginationQueryDto } from "../common/dto/pagination-query.dto.js"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
@@ -80,34 +81,55 @@ export class ReportsRepository {
     return toPaginatedResult(items, total, page, limit)
   }
 
-  async exportSurveys(user: AuthenticatedUser, filters: ExportFilters, take = 10000) {
+  private exportWhere(user: AuthenticatedUser, filters: ExportFilters): Prisma.SurveyWhereInput {
     const scope = resolveTenantScope(user.tenantRoles)
     const tenantWhere = buildTenantWhere(scope)
 
     const createdAt = reportDateRange(filters.dateFrom, filters.dateTo)
 
+    return {
+      deletedAt: null,
+      ...(tenantWhere ?? {}),
+      ...(filters.surveyStatus ? { surveyStatus: filters.surveyStatus } : {}),
+      ...(filters.qcStatus ? { qcStatus: filters.qcStatus as never } : {}),
+      ...(filters.stateId ? { stateId: filters.stateId } : {}),
+      ...(filters.districtId ? { districtId: filters.districtId } : {}),
+      ...(filters.ulbId ? { ulbId: filters.ulbId } : {}),
+      ...(filters.wardId ? { wardId: filters.wardId } : {}),
+      ...(filters.surveyorId ? { createdById: filters.surveyorId } : {}),
+      ...(filters.selectedIds?.length ? { id: { in: filters.selectedIds } } : {}),
+      ...(createdAt ? { createdAt } : {}),
+      ...(filters.search
+        ? {
+            OR: [
+              { propertyId: { contains: filters.search, mode: "insensitive" } },
+              { respondentName: { contains: filters.search, mode: "insensitive" } },
+            ],
+          }
+        : {}),
+    }
+  }
+
+  /** Per-municipality totals for the `ulb` report, counted in the database. */
+  async ulbSummary(user: AuthenticatedUser, filters: ExportFilters): Promise<UlbSummaryRow[]> {
+    const groups = await this.prisma.db.survey.groupBy({
+      by: ["ulbId", "surveyStatus", "qcStatus"],
+      where: this.exportWhere(user, filters),
+      _count: { _all: true },
+    })
+    const ulbs = await this.prisma.db.ulb.findMany({
+      where: { id: { in: [...new Set(groups.map(group => group.ulbId))] } },
+      select: { id: true, code: true, name: true },
+    })
+    return buildUlbSummary(
+      groups.map(({ _count, ...group }) => ({ ...group, count: _count._all })),
+      ulbs
+    )
+  }
+
+  async exportSurveys(user: AuthenticatedUser, filters: ExportFilters, take = 10000) {
     const surveys = await this.prisma.db.survey.findMany({
-      where: {
-        deletedAt: null,
-        ...(tenantWhere ?? {}),
-        ...(filters.surveyStatus ? { surveyStatus: filters.surveyStatus } : {}),
-        ...(filters.qcStatus ? { qcStatus: filters.qcStatus as never } : {}),
-        ...(filters.stateId ? { stateId: filters.stateId } : {}),
-        ...(filters.districtId ? { districtId: filters.districtId } : {}),
-        ...(filters.ulbId ? { ulbId: filters.ulbId } : {}),
-        ...(filters.wardId ? { wardId: filters.wardId } : {}),
-        ...(filters.surveyorId ? { createdById: filters.surveyorId } : {}),
-        ...(filters.selectedIds?.length ? { id: { in: filters.selectedIds } } : {}),
-        ...(createdAt ? { createdAt } : {}),
-        ...(filters.search
-          ? {
-              OR: [
-                { propertyId: { contains: filters.search, mode: "insensitive" } },
-                { respondentName: { contains: filters.search, mode: "insensitive" } },
-              ],
-            }
-          : {}),
-      },
+      where: this.exportWhere(user, filters),
       orderBy: { createdAt: "desc" },
       take,
       select: {

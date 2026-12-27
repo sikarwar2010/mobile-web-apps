@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from "@nes
 import { ConfigService } from "@nestjs/config"
 import { ExportFormat as DbExportFormat, JobStatus, type Prisma, type SurveyStatus } from "@workspace/database"
 import {
+  addUlbSummarySheet,
   buildExportFilename,
   buildPublicStorageUrl,
   renderConvexFullWorkbook,
@@ -10,6 +11,7 @@ import {
   toCsvDocument,
   withParcelImageExportUrls,
   type SurveyExportBundle,
+  type UlbSummaryRow,
 } from "@workspace/excel-reports"
 import type { ExportFiltersPayload } from "@workspace/jobs"
 import ExcelJS from "exceljs"
@@ -96,7 +98,8 @@ export class ReportsService {
       )
     }
     if (format === "xlsx") {
-      const buffer = await this.toExcel(rows, reportType, { enableAutoFilter: options.enableAutoFilter })
+      const ulbSummary = reportType === "ulb" ? await this.reportsRepository.ulbSummary(user, filters) : undefined
+      const buffer = await this.toExcel(rows, reportType, { enableAutoFilter: options.enableAutoFilter, ulbSummary })
       return this.assertExportSize(
         {
           contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -438,7 +441,7 @@ export class ReportsService {
   private async toExcel(
     rows: Array<Record<string, unknown>>,
     reportType: string,
-    options: { enableAutoFilter?: boolean } = {}
+    options: { enableAutoFilter?: boolean; ulbSummary?: UlbSummaryRow[] } = {}
   ) {
     const bundles = rows as unknown as SurveyExportBundle[]
     if (reportType === "convex_full") return renderConvexFullWorkbook(bundles)
@@ -462,6 +465,7 @@ export class ReportsService {
     }
     const workbook = new ExcelJS.Workbook()
     workbook.creator = "Municipal Property Tax Survey API"
+    if (options.ulbSummary) addUlbSummarySheet(workbook, options.ulbSummary)
     const sheet = workbook.addWorksheet(reportType)
     sheet.columns = [
       { header: "ID", key: "id", width: 28 },

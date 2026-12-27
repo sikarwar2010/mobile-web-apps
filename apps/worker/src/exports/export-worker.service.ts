@@ -2,9 +2,11 @@ import { Injectable, Logger } from "@nestjs/common"
 import { ConfigService } from "@nestjs/config"
 import { JobStatus, Prisma, SurveyStatus } from "@workspace/database"
 import {
+  addUlbSummarySheet,
   assertExportRowCount,
   buildExportFilename,
   buildPublicStorageUrl,
+  buildUlbSummary,
   renderConvexFullWorkbook,
   renderNagarPanchayatWorkbook,
   renderSurveyDataWorkbook,
@@ -40,7 +42,12 @@ import { buildTenantWhere, resolveTenantScope } from "../tenant/tenant-scope.js"
 import { renderWardDemandNoticePdf } from "./demand-notice-pdf.js"
 
 const EXPORT_BATCH_SIZE = 500
+const FLAT_EXPORT_BATCH_SIZE = 2_000
 const DEFAULT_EXPORT_MAX_ROWS = 500_000
+/** Formats built in memory from full survey records. Larger scopes fail with a message instead of dropping rows. */
+const IN_MEMORY_EXPORT_MAX_ROWS = 10_000
+/** Reports whose Excel and CSV files are a flat survey list. */
+const FLAT_REPORT_TYPES: readonly ExportReportType[] = ["surveys", "ward", "ulb", "district", "summary"]
 /** Bound concurrent Convex→MinIO copies during survey_data export. */
 const PHOTO_ENSURE_CONCURRENCY = 4
 
@@ -70,8 +77,7 @@ type ExportRow = {
   createdAt: Date
 }
 
-/** Floors are loaded via raw SQL (text cast) so legacy FIFTH_FLOOR_PLUS does not crash Prisma enum decoding. */
-const SURVEY_EXPORT_SELECT = {
+const SURVEY_FLAT_SELECT = {
   id: true,
   propertyId: true,
   surveyStatus: true,
@@ -85,6 +91,11 @@ const SURVEY_EXPORT_SELECT = {
   submittedAt: true,
   approvedAt: true,
   createdAt: true,
+} satisfies Prisma.SurveySelect
+
+/** Floors are loaded via raw SQL (text cast) so legacy FIFTH_FLOOR_PLUS does not crash Prisma enum decoding. */
+const SURVEY_EXPORT_SELECT = {
+  ...SURVEY_FLAT_SELECT,
   localId: true,
   propertyIdOld: true,
   parcelNumber: true,
@@ -208,7 +219,7 @@ export class ExportWorkerService {
         return
       }
 
-      const rows = await this.findRows(payload, { take: 10_000 })
+      const rows = await this.findRows(payload)
       await updateProgress(35)
 
       const artifact = await this.renderArtifact(payload, rows)
@@ -858,14 +869,58 @@ export class ExportWorkerService {
     }
   }
 
-  private async findRows(payload: ExportJobPayload, options: { take?: number } = {}): Promise<ExportRow[]> {
+  private async findRows(payload: ExportJobPayload): Promise<ExportRow[]> {
+    const where = this.buildSurveyWhere(payload)
+
+    if (FLAT_REPORT_TYPES.includes(payload.reportType) && (payload.format === "xlsx" || payload.format === "csv")) {
+      await this.assertRowBudget(where)
+      return this.findFlatRows(where)
+    }
+
+    const total = await this.prisma.db.survey.count({ where })
+    if (total > IN_MEMORY_EXPORT_MAX_ROWS) {
+      throw new Error(
+        `This export covers ${total} surveys; the limit is ${IN_MEMORY_EXPORT_MAX_ROWS}. Choose a smaller area or date range.`
+      )
+    }
     const rows = await this.prisma.db.survey.findMany({
-      where: this.buildSurveyWhere(payload),
+      where,
       orderBy: { createdAt: "desc" },
-      take: options.take ?? 10_000,
       select: SURVEY_EXPORT_SELECT,
     })
     return await this.attachFloors(rows)
+  }
+
+  private async findFlatRows(where: Prisma.SurveyWhereInput): Promise<ExportRow[]> {
+    const rows: ExportRow[] = []
+    for (;;) {
+      const cursorId = rows.at(-1)?.id
+      const batch: ExportRow[] = await this.prisma.db.survey.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: FLAT_EXPORT_BATCH_SIZE,
+        ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
+        select: SURVEY_FLAT_SELECT,
+      })
+      rows.push(...batch)
+      if (batch.length < FLAT_EXPORT_BATCH_SIZE) return rows
+    }
+  }
+
+  private async loadUlbSummary(payload: ExportJobPayload) {
+    const groups = await this.prisma.db.survey.groupBy({
+      by: ["ulbId", "surveyStatus", "qcStatus"],
+      where: this.buildSurveyWhere(payload),
+      _count: { _all: true },
+    })
+    const ulbs = await this.prisma.db.ulb.findMany({
+      where: { id: { in: [...new Set(groups.map((group) => group.ulbId))] } },
+      select: { id: true, code: true, name: true },
+    })
+    return buildUlbSummary(
+      groups.map(({ _count, ...group }) => ({ ...group, count: _count._all })),
+      ulbs
+    )
   }
 
   private async renderArtifact(payload: ExportJobPayload, rows: ExportRow[]) {
@@ -887,7 +942,7 @@ export class ExportWorkerService {
       return {
         contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         filename: `${payload.reportType}-export.xlsx`,
-        buffer: await this.toExcel(rows, payload.reportType),
+        buffer: await this.toExcel(rows, payload),
       }
     }
     return {
@@ -929,7 +984,8 @@ export class ExportWorkerService {
     return toCsvDocument(headers, rows)
   }
 
-  private async toExcel(rows: ExportRow[], reportType: string) {
+  private async toExcel(rows: ExportRow[], payload: ExportJobPayload) {
+    const { reportType } = payload
     const bundles = rows as unknown as SurveyExportBundle[]
     if (reportType === "convex_full") return renderConvexFullWorkbook(bundles)
     if (reportType === "nagar_panchayat") return renderNagarPanchayatWorkbook(bundles)
@@ -946,6 +1002,7 @@ export class ExportWorkerService {
     }
     const workbook = new ExcelJS.Workbook()
     workbook.creator = "Municipal Property Tax Survey Worker"
+    if (reportType === "ulb") addUlbSummarySheet(workbook, await this.loadUlbSummary(payload))
     const sheet = workbook.addWorksheet(reportType)
     sheet.columns = [
       { header: "ID", key: "id", width: 28 },

@@ -1,3 +1,4 @@
+import { SessionProblem } from "@/app/session-problem"
 import { ProtectedDashboardLayout } from "@/components/layout/protected-layout"
 import { hasDashboardAccess } from "@/lib/auth/dashboard-access"
 import { etahPortalOrigin, shouldRedirectToEtahPortal, type EtahRedirectRole } from "@/lib/auth/etah-portal-redirect"
@@ -63,7 +64,9 @@ export default async function DashboardGroupLayout({ children }: { children: Rea
     if (/disabled/i.test(currentUser.message)) {
       redirect("/account-disabled")
     }
-    redirect("/sign-in")
+    return (
+      <SessionProblem message={currentUser.message || "Your session was not accepted. Sign out and sign in again."} />
+    )
   }
   // Empty permissions (e.g. PENDING_APPROVAL) → Access pending.
   if (currentUser.status === 403 || !hasDashboardAccess(currentUser.profile?.permissions)) {

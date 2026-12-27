@@ -1,5 +1,5 @@
 import { StatCard } from "@/components/dashboard/stat-card"
-import { formatDashboardNumber, type DashboardKpi } from "@/lib/dashboard-mock"
+import { formatDashboardNumber, type DashboardKpi } from "@/lib/dashboard-view"
 import type { LucideIcon } from "lucide-react"
 import { Calendar, CheckCircle2, ClipboardList, Clock, FileText } from "lucide-react"
 

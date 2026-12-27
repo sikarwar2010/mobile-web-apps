@@ -4,7 +4,7 @@ import {
   type ActivityItem,
   type MunicipalityPerf,
   type QcSupervisor,
-} from "@/lib/dashboard-mock"
+} from "@/lib/dashboard-view"
 import { Badge } from "@workspace/ui/components/badge"
 import { CheckCircle2, FileText } from "lucide-react"
 
