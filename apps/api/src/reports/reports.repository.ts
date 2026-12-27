@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common"
 import { Prisma, type SurveyStatus } from "@workspace/database"
+import { reportDateRange } from "@workspace/validation"
 import type { PaginationQueryDto } from "../common/dto/pagination-query.dto.js"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
 import { buildOrderBy, getSkipTake, toPaginatedResult } from "../common/utils/pagination.util.js"
@@ -83,13 +84,7 @@ export class ReportsRepository {
     const scope = resolveTenantScope(user.tenantRoles)
     const tenantWhere = buildTenantWhere(scope)
 
-    const dateFilter: Prisma.SurveyWhereInput = {}
-    if (filters.dateFrom || filters.dateTo) {
-      dateFilter.createdAt = {
-        ...(filters.dateFrom ? { gte: new Date(filters.dateFrom) } : {}),
-        ...(filters.dateTo ? { lte: new Date(filters.dateTo) } : {}),
-      }
-    }
+    const createdAt = reportDateRange(filters.dateFrom, filters.dateTo)
 
     const surveys = await this.prisma.db.survey.findMany({
       where: {
@@ -103,7 +98,7 @@ export class ReportsRepository {
         ...(filters.wardId ? { wardId: filters.wardId } : {}),
         ...(filters.surveyorId ? { createdById: filters.surveyorId } : {}),
         ...(filters.selectedIds?.length ? { id: { in: filters.selectedIds } } : {}),
-        ...dateFilter,
+        ...(createdAt ? { createdAt } : {}),
         ...(filters.search
           ? {
               OR: [

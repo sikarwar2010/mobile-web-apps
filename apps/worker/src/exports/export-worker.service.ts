@@ -18,7 +18,13 @@ import {
   type PhotoExportRow,
   type SurveyExportBundle,
 } from "@workspace/excel-reports"
-import { computeExportTaxSummary, taxRateKey, toTaxNumber, type ExportTaxRateTable } from "@workspace/validation"
+import {
+  computeExportTaxSummary,
+  reportDateRange,
+  taxRateKey,
+  toTaxNumber,
+  type ExportTaxRateTable,
+} from "@workspace/validation"
 import type { ExportFiltersPayload, ExportJobPayload, ExportReportType } from "@workspace/jobs"
 import { ZipArchive } from "archiver"
 import ExcelJS from "exceljs"
@@ -286,13 +292,7 @@ export class ExportWorkerService {
       filters = rest
     }
 
-    const dateFilter: Prisma.SurveyWhereInput = {}
-    if (filters.dateFrom || filters.dateTo) {
-      dateFilter.createdAt = {
-        ...(filters.dateFrom ? { gte: new Date(filters.dateFrom) } : {}),
-        ...(filters.dateTo ? { lte: new Date(filters.dateTo) } : {}),
-      }
-    }
+    const createdAt = reportDateRange(filters.dateFrom, filters.dateTo)
 
     return {
       deletedAt: null,
@@ -305,7 +305,7 @@ export class ExportWorkerService {
       ...(filters.wardId ? { wardId: filters.wardId } : {}),
       ...(filters.surveyorId ? { createdById: filters.surveyorId } : {}),
       ...(filters.selectedIds?.length ? { id: { in: filters.selectedIds } } : {}),
-      ...dateFilter,
+      ...(createdAt ? { createdAt } : {}),
       ...(filters.search
         ? {
             OR: [
