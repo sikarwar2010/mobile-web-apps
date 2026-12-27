@@ -4,9 +4,8 @@ import { NestFactory } from "@nestjs/core"
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger"
 import compression from "compression"
 import helmet from "helmet"
-import { randomUUID } from "node:crypto"
-import { pinoHttp } from "pino-http"
 import { AppModule } from "./app.module.js"
+import { createHttpLogger } from "./common/logging/http-logger.js"
 import { TRAEFIK_TRUST_PROXY } from "./config/trust-proxy.js"
 
 async function bootstrap() {
@@ -37,18 +36,7 @@ async function bootstrap() {
 
   app.use(helmet())
   app.use(compression())
-  app.use(
-    pinoHttp({
-      genReqId: (req, res) => {
-        const header = req.headers["x-request-id"]
-        const fromHeader = Array.isArray(header) ? header[0] : header
-        const requestId = typeof fromHeader === "string" && fromHeader.length > 0 ? fromHeader : randomUUID()
-        res.setHeader("x-request-id", requestId)
-        return requestId
-      },
-      level: configService.get<string>("LOG_LEVEL") ?? (nodeEnv === "production" ? "info" : "debug"),
-    })
-  )
+  app.use(createHttpLogger(configService.get<string>("LOG_LEVEL") ?? (nodeEnv === "production" ? "info" : "debug")))
 
   app.useGlobalPipes(
     new ValidationPipe({
