@@ -68,15 +68,15 @@ jobs:
 
     steps:
       - name: CI / Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: CI / Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           run_install: false
 
       - name: CI / Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: pnpm
@@ -130,9 +130,16 @@ jobs:
       - name: CI / API tests
         run: pnpm --filter api test:ci
 
-      # Shared domain packages (validation, etl-core, audit-etl) ship their own Jest suites.
+      # Real NestJS app on the migrated database: authentication, tenant isolation and role checks.
+      - name: CI / API end-to-end tests
+        run: pnpm --filter api test:e2e
+
+      # Shared domain packages (validation, excel-reports, etl-core, audit-etl) ship their own Jest suites.
       - name: CI / Package tests
         run: pnpm turbo test --filter=./packages/*
+
+      - name: CI / Web tests
+        run: pnpm --filter web test
 
       - name: CI / Mobile tests
         run: pnpm --filter mobile test
