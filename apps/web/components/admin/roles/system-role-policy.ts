@@ -102,11 +102,13 @@ export function roleCategory(roleName: string): RoleCategory {
   return isSystemRole(roleName) ? "SYSTEM" : "CUSTOM"
 }
 
-export function canModifyPermissions(_roleName: string): boolean {
+export function canModifyPermissions(roleName: string): boolean {
+  void roleName
   return true
 }
 
-export function isFullyLockedSystemRole(_roleName: string): boolean {
+export function isFullyLockedSystemRole(roleName: string): boolean {
+  void roleName
   return false
 }
 
@@ -118,7 +120,8 @@ export function canDeleteRole(roleName: string): boolean {
   return !isSystemRole(roleName)
 }
 
-export function protectedPermissionNames(_roleName: string): ReadonlySet<string> {
+export function protectedPermissionNames(roleName: string): ReadonlySet<string> {
+  void roleName
   return new Set()
 }
 

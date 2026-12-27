@@ -269,7 +269,7 @@ function CityGroupEditor({
   const stateItems = states?.items ?? []
   const districtItems = districts?.items ?? []
   const ulbItems = ulbs?.items ?? []
-  const wardItems = wards?.items ?? []
+  const wardItems = useMemo(() => wards?.items ?? [], [wards?.items])
 
   const selectedWardMeta = useMemo(() => {
     const map = new Map(wardItems.map((w) => [w.id, w]))

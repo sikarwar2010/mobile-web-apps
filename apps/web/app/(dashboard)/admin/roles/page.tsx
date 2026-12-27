@@ -101,11 +101,10 @@ function AdminRolesPage() {
   const cloneRole = useCloneRole()
   const deleteRole = useDeleteRole()
 
-  const allRoles = data?.items ?? []
   // Platform roles only — Department template tab removed; legacy DEPT_* rows stay in DB.
   const roles = useMemo(() => {
-    return allRoles.filter((r) => !isDepartmentRole(r.name) && r.family !== "DEPARTMENT")
-  }, [allRoles])
+    return (data?.items ?? []).filter((r) => !isDepartmentRole(r.name) && r.family !== "DEPARTMENT")
+  }, [data?.items])
   const catalog = permissions?.items ?? []
 
   const roleFromUrl = searchParams.get("role")

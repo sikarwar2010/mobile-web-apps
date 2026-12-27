@@ -42,7 +42,7 @@ export function useRolePermissionsEditor({
   const { data: roleUsers, isLoading: usersLoading } = useRoleUsers(roleId ?? undefined)
   const setPermissions = useSetRolePermissions()
 
-  const catalog = permissionsPage?.items ?? []
+  const catalog = useMemo(() => permissionsPage?.items ?? [], [permissionsPage?.items])
   const form = useForm<RolePermissionsFormValues>({
     resolver: zodResolver(schema),
     defaultValues: { permissionIds: [] },

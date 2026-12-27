@@ -179,7 +179,7 @@ function SurveysPageInner() {
     })
   }, [states?.items, districts?.items, ulbs?.items, wards?.items, scope, registryQuery.data?.scope])
 
-  const rows = registryQuery.data?.items ?? []
+  const rows = useMemo(() => registryQuery.data?.items ?? [], [registryQuery.data?.items])
 
   const selectedRows = useMemo(() => {
     const byId = new Map(rows.map((row) => [row.id, row]))
