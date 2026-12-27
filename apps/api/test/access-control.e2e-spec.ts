@@ -106,6 +106,8 @@ describe("Access control (e2e)", () => {
     await createUser("surveyor-b", "SURVEYOR", allWards(GEO.B))
     await createUser("dept-admin-a", "DEPT_ADMIN", allWards(GEO.A))
     await createUser("pending", "PENDING_APPROVAL")
+    await createUser("state-admin", "ADMIN", { stateId: GEO.A.stateId })
+    await createUser("district-qc", "QC_SUPERVISOR", { stateId: GEO.A.stateId, districtId: GEO.A.districtId })
 
     for (const key of ["A", "B"] as const) {
       const owner = await db.user.findUniqueOrThrow({ where: { clerkUserId: id(`surveyor-${key.toLowerCase()}`) } })
@@ -192,6 +194,29 @@ describe("Access control (e2e)", () => {
         .send({ isActive: false })
         .expect(403)
       expect((await db.user.findUniqueOrThrow({ where: { id: target.id } })).isActive).toBe(true)
+    })
+  })
+
+  describe("filters below a wider assignment", () => {
+    it.each([
+      ["state-admin", "districtId", () => GEO.A.districtId],
+      ["state-admin", "ulbId", () => GEO.B.ulbId],
+      ["state-admin", "wardId", () => GEO.B.wardId],
+      ["district-qc", "ulbId", () => GEO.B.ulbId],
+      ["district-qc", "wardId", () => GEO.A.wardId],
+    ])("lets %s filter by %s alone", async (caller, param, value) => {
+      await http().get(`/qc/metrics?${param}=${value()}`).set("authorization", as(caller)).expect(200)
+    })
+
+    it("still refuses a sibling ULB, its ward and unknown geography", async () => {
+      for (const query of [`ulbId=${GEO.B.ulbId}`, `wardId=${GEO.B.wardId}`, "ulbId=missing", "wardId=missing"]) {
+        await http().get(`/qc/metrics?${query}`).set("authorization", as("qc-a")).expect(403)
+      }
+      // The most specific value decides, so an allowed ULB cannot vouch for another ULB's ward.
+      await http()
+        .get(`/qc/metrics?districtId=${GEO.A.districtId}&wardId=${GEO.B.wardId}`)
+        .set("authorization", as("qc-a"))
+        .expect(403)
     })
   })
 
