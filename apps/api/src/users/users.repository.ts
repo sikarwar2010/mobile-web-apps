@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from "@nestjs/common"
 import type { Prisma } from "@workspace/database"
 import { buildOrderBy, getSkipTake, toPaginatedResult } from "../common/utils/pagination.util.js"
 import { PrismaService } from "../prisma/prisma.service.js"
-import type { AssignTenantRoleDto, CreateUserDto, ListUsersQueryDto, UpdateUserDto } from "./dto/user.dto.js"
+import type { CreateUserDto, ListUsersQueryDto, UpdateUserDto } from "./dto/user.dto.js"
 
 const tenantRoleInclude = {
   role: true,
@@ -215,83 +215,69 @@ export class UsersRepository {
     return this.prisma.db.user.update({ where: { id }, data })
   }
 
-  async assignTenantRole(dto: AssignTenantRoleDto, assignedBy: string) {
-    return this.prisma.db.userTenantRole.create({
-      data: {
-        userId: dto.userId,
-        roleId: dto.roleId,
-        stateId: dto.stateId,
-        districtId: dto.districtId,
-        ulbId: dto.ulbId,
-        wardId: dto.wardId,
-        assignedBy,
-      },
-      include: tenantRoleInclude,
-    })
-  }
-
   /**
-   * Deactivate all active roles for the user, then create one row per allotment
-   * (same roleId, different geography). Runs in a single transaction.
+   * Deactivate all active roles for the user, create one row per allotment (same roleId, different
+   * geography) and write the audit row. One transaction: a failure must not leave the user role-less.
    */
-  async replaceActiveTenantRoles(
-    userId: string,
-    roleId: string,
+  async replaceActiveTenantRoles(input: {
+    userId: string
+    roleId: string
     allotments: Array<{
-      stateId: string
-      districtId: string
-      ulbId: string
+      stateId: string | null
+      districtId: string | null
+      ulbId: string | null
       wardId: string | null
-    }>,
+    }>
     assignedBy: string
-  ) {
+    audit: Prisma.InputJsonObject
+  }) {
+    const { userId, roleId, allotments, assignedBy, audit } = input
     return this.prisma.db.$transaction(async tx => {
       await tx.userTenantRole.updateMany({
         where: { userId, isActive: true },
         data: { isActive: false, deactivatedAt: new Date(), deactivatedBy: assignedBy },
       })
 
-      const created: Array<{
-        id: string
-        userId: string
-        roleId: string
-        stateId: string | null
-        districtId: string | null
-        ulbId: string | null
-        wardId: string | null
-        isActive: boolean
-      }> = []
+      const created: Array<Prisma.UserTenantRoleGetPayload<{ include: typeof tenantRoleInclude }>> = []
       for (const geo of allotments) {
         created.push(
           await tx.userTenantRole.create({
-            data: {
-              userId,
-              roleId,
-              stateId: geo.stateId,
-              districtId: geo.districtId,
-              ulbId: geo.ulbId,
-              wardId: geo.wardId,
-              assignedBy,
-            },
+            data: { userId, roleId, ...geo, assignedBy },
             include: tenantRoleInclude,
           })
         )
       }
+
+      await tx.securityAudit.create({
+        data: {
+          action: "ROLE_ASSIGNED",
+          actorId: assignedBy,
+          targetType: "UserTenantRole",
+          targetId: userId,
+          newValue: audit,
+        },
+      })
       return created
     })
   }
 
-  async deactivateActiveRolesForUser(userId: string, deactivatedBy: string) {
-    return this.prisma.db.userTenantRole.updateMany({
-      where: { userId, isActive: true },
-      data: { isActive: false, deactivatedAt: new Date(), deactivatedBy },
-    })
-  }
-
-  async deactivateTenantRole(id: string, deactivatedBy: string) {
-    return this.prisma.db.userTenantRole.update({
-      where: { id },
-      data: { isActive: false, deactivatedAt: new Date(), deactivatedBy },
+  async deactivateTenantRole(id: string, deactivatedBy: string, previous: Prisma.InputJsonObject) {
+    return this.prisma.db.$transaction(async tx => {
+      const updated = await tx.userTenantRole.update({
+        where: { id },
+        data: { isActive: false, deactivatedAt: new Date(), deactivatedBy },
+      })
+      await tx.securityAudit.create({
+        data: {
+          action: "ROLE_DEACTIVATED",
+          actorId: deactivatedBy,
+          targetType: "UserTenantRole",
+          targetId: id,
+          oldValue: { ...previous, isActive: true },
+          newValue: { isActive: false },
+        },
+      })
+      return updated
     })
   }
 

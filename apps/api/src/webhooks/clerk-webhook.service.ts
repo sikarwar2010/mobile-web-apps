@@ -6,6 +6,7 @@ import { isPendingClerkUserId } from "../users/pending-clerk-id.util.js"
 type ClerkEmailAddress = {
   id?: string
   email_address?: string
+  verification?: { status?: string | null } | null
 }
 
 type ClerkPhoneNumber = {
@@ -62,7 +63,8 @@ export class ClerkWebhookService {
       return { handled: false, action: "skipped" }
     }
 
-    const email = this.resolveEmail(data)
+    const primary = this.resolvePrimaryEmail(data)
+    const email = primary?.email
     if (!email) {
       this.logger.warn(`Clerk webhook ${eventType} skipped — no email for ${clerkUserId}`)
       return { handled: false, action: "skipped" }
@@ -77,6 +79,7 @@ export class ClerkWebhookService {
       fullName,
       phone,
       source: "clerk-sync",
+      emailVerified: primary.verified,
     })
 
     this.logger.log(`Clerk webhook ${eventType} clerkUserId=${clerkUserId} upsert=${result.action}`)
@@ -118,12 +121,13 @@ export class ClerkWebhookService {
     return { handled: true, action }
   }
 
-  private resolveEmail(data: ClerkWebhookUserData): string | null {
+  private resolvePrimaryEmail(data: ClerkWebhookUserData): { email: string; verified: boolean } | null {
     const addresses = data.email_addresses ?? []
     const primaryId = data.primary_email_address_id
-    const primary = primaryId ? addresses.find(e => e.id === primaryId) : undefined
-    const email = (primary?.email_address ?? addresses[0]?.email_address)?.trim().toLowerCase()
-    return email && email.includes("@") ? email : null
+    const address = (primaryId ? addresses.find(e => e.id === primaryId) : undefined) ?? addresses[0]
+    const email = address?.email_address?.trim().toLowerCase()
+    if (!email?.includes("@")) return null
+    return { email, verified: address?.verification?.status === "verified" }
   }
 
   private resolvePhone(data: ClerkWebhookUserData): string | null {

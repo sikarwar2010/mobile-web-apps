@@ -3,7 +3,7 @@ import type { Prisma, SurveyStatus } from "@workspace/database"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
 import { buildOrderBy, getSkipTake, toPaginatedResult } from "../common/utils/pagination.util.js"
 import { allocateTempPropertyId, findActiveSurveyIdentityConflict } from "../common/utils/survey-identity.util.js"
-import { buildTenantWhere, canAccessTenant, resolveTenantScope } from "../common/utils/tenant-scope.util.js"
+import { buildTenantWhere, isGeoInScope, resolveTenantScope } from "../common/utils/tenant-scope.util.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import type { CreateSurveyDto, SurveyQueryDto, UpdateSurveyDto } from "./dto/survey.dto.js"
 import type { FieldMetricsScope, SurveyorInfo, WardInfo } from "./field-metrics.js"
@@ -252,7 +252,7 @@ export class SurveysRepository {
     if (!survey) throw new NotFoundException("Survey not found")
 
     if (
-      !canAccessTenant(scope, {
+      !isGeoInScope(scope, {
         stateId: survey.stateId,
         districtId: survey.districtId,
         ulbId: survey.ulbId,

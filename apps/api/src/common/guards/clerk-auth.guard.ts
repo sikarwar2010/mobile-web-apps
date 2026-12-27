@@ -273,11 +273,20 @@ export class ClerkAuthGuard implements CanActivate {
           throw new UnauthorizedException("Your account has been disabled. Please contact the system administrator.")
         }
 
-        const canRebind =
-          isPendingClerkUserId(byEmail.clerkUserId) ||
-          (Boolean(input.emailVerified) && byEmail.clerkUserId !== verifiedClerkUserId)
+        const emailVerified = Boolean(input.emailVerified)
+        const pendingAccount = isPendingClerkUserId(byEmail.clerkUserId)
 
-        if (canRebind && byEmail.clerkUserId !== verifiedClerkUserId) {
+        // A pending account already carries the role an admin granted to this address, so it needs the
+        // same proof of ownership as any other rebind.
+        if (pendingAccount && !emailVerified) {
+          this.logger.warn(
+            `Refusing pending account claim without verified email: verified=${verifiedClerkUserId} ` +
+              `databaseUserId=${byEmail.id} ${input.verificationDetail ?? ""}`
+          )
+          throw new UnauthorizedException("Verify your email address before you sign in, then try again.")
+        }
+
+        if (emailVerified && byEmail.clerkUserId !== verifiedClerkUserId) {
           const previousClerkUserId = byEmail.clerkUserId
           existing = await this.prisma.db.user.update({
             where: { id: byEmail.id },

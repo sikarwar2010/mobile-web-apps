@@ -61,7 +61,7 @@ import {
 } from "@workspace/validation"
 import { randomUUID } from "node:crypto"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
-import { canAccessTenant, resolveTenantScope } from "../common/utils/tenant-scope.util.js"
+import { isGeoInScope, resolveTenantScope } from "../common/utils/tenant-scope.util.js"
 import { JobsService } from "../jobs/jobs.service.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import { StorageService } from "../storage/storage.service.js"
@@ -938,7 +938,7 @@ export class ImportsService {
       rowErrors.push(`Invalid Property Type: ${row["Property Type"]}`)
     }
 
-    if (geo && !canAccessTenant(scope, geo)) {
+    if (geo && !isGeoInScope(scope, geo)) {
       rowErrors.push("Row is outside your tenant scope")
     }
 

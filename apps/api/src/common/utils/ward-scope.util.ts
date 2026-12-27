@@ -1,7 +1,7 @@
 import { NotFoundException } from "@nestjs/common"
 import type { PrismaService } from "../../prisma/prisma.service.js"
 import type { AuthenticatedUser } from "../interfaces/authenticated-user.interface.js"
-import { canAccessTenant, resolveTenantScope } from "./tenant-scope.util.js"
+import { isGeoInScope, resolveTenantScope } from "./tenant-scope.util.js"
 
 type WardLookup = Pick<PrismaService["db"], "ward">
 
@@ -17,7 +17,7 @@ export async function assertWardInUserScope(db: WardLookup, user: AuthenticatedU
   })
   if (!ward) throw new NotFoundException("Ward not found")
   if (scope.isGlobal) return
-  const allowed = canAccessTenant(scope, {
+  const allowed = isGeoInScope(scope, {
     wardId: ward.id,
     ulbId: ward.ulbId,
     districtId: ward.ulb.districtId,

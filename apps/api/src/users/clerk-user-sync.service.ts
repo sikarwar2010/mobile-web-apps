@@ -1,6 +1,8 @@
 import { createClerkClient } from "@clerk/backend"
 import { BadRequestException, Injectable, Logger } from "@nestjs/common"
 import { ConfigService } from "@nestjs/config"
+import { resolveClerkEmailVerification } from "../common/guards/clerk-email-verification.js"
+import { clerkInstances } from "../common/guards/clerk-instance.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import { isPendingClerkUserId } from "./pending-clerk-id.util.js"
 import { UserUpsertService } from "./user-upsert.service.js"
@@ -26,7 +28,12 @@ export class ClerkUserSyncService {
     private readonly prisma: PrismaService
   ) {}
 
-  async syncFromClerk(): Promise<ClerkSyncSummary> {
+  /**
+   * Upserts every admin-instance Clerk user, then deactivates local users that Clerk no longer has.
+   * @param actorClerkUserId the signed-in caller. If Clerk's list does not contain them, the configured key
+   *   belongs to another Clerk instance and nobody is deactivated.
+   */
+  async syncFromClerk(actorClerkUserId: string): Promise<ClerkSyncSummary> {
     const secretKey = this.configService.get<string>("CLERK_SECRET_KEY")
     if (!secretKey) {
       throw new BadRequestException("CLERK_SECRET_KEY is not configured")
@@ -83,6 +90,7 @@ export class ClerkUserSyncService {
               fullName,
               phone,
               source: "clerk-sync",
+              emailVerified: resolveClerkEmailVerification(clerkUser).verified,
             })
             if (result.action === "created") summary.created += 1
             else if (result.action === "updated") summary.updated += 1
@@ -97,11 +105,21 @@ export class ClerkUserSyncService {
         offset += users.length
         if (users.length < limit) break
       }
+      for (const portalUserId of await this.listPortalClerkUserIds()) seenClerkIds.add(portalUserId)
       walkComplete = true
     } catch (err) {
       const message = err instanceof Error ? err.message : "Clerk list failed"
       this.logger.warn(`Clerk sync aborted before deactivation: ${message}`)
       summary.errors.push({ message: `Sync aborted — no local deactivations applied (${message})` })
+      return summary
+    }
+
+    if (walkComplete && !seenClerkIds.has(actorClerkUserId)) {
+      this.logger.error("Clerk sync: signed-in admin is missing from the Clerk user list — deactivation skipped")
+      summary.errors.push({
+        message:
+          "No local deactivations applied: your own account is not in the Clerk user list. Check that CLERK_SECRET_KEY belongs to the instance you signed in with.",
+      })
       return summary
     }
 
@@ -136,5 +154,19 @@ export class ClerkUserSyncService {
       `Clerk sync complete fetched=${summary.totalFetched} created=${summary.created} updated=${summary.updated} deactivated=${summary.deactivated} errors=${summary.errors.length}`
     )
     return summary
+  }
+
+  /** Portal users live in a second Clerk instance; they are not stale just because the admin instance lacks them. */
+  private async listPortalClerkUserIds(): Promise<string[]> {
+    const portal = clerkInstances(this.configService).find(instance => instance.name === "portal")
+    if (!portal) return []
+    const clerk = createClerkClient({ secretKey: portal.secretKey })
+    const limit = 500
+    const ids: string[] = []
+    for (;;) {
+      const page = await clerk.users.getUserList({ limit, offset: ids.length })
+      ids.push(...page.data.map(user => user.id))
+      if (page.data.length < limit) return ids
+    }
   }
 }

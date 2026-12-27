@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger } from "@nestjs/common"
 import { PERMISSIONS } from "../common/constants/permissions.js"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
-import { canAccessTenant, resolveTenantScope } from "../common/utils/tenant-scope.util.js"
+import { isGeoInScope, resolveTenantScope } from "../common/utils/tenant-scope.util.js"
 import { warningsFromSurveyRow } from "../floors/floor-usage-warnings.util.js"
 import { StorageService } from "../storage/storage.service.js"
 import { refreshSurveyPhotoUrls } from "../surveys/survey-photo-urls.js"
@@ -130,7 +130,7 @@ export class QcService {
     }
     if (patch.stateId || patch.districtId || patch.ulbId || patch.wardId) {
       const scope = resolveTenantScope(user.tenantRoles)
-      if (!canAccessTenant(scope, nextGeo)) {
+      if (!isGeoInScope(scope, nextGeo)) {
         throw new ForbiddenException("Cannot move survey outside your tenant scope")
       }
       await this.surveysService.assertGeoHierarchyForQc(nextGeo)

@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common"
 import type { Prisma, SurveyStatus } from "@workspace/database"
-import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
+import type { AuthenticatedUser, TenantScope } from "../common/interfaces/authenticated-user.interface.js"
 import { getSkipTake, toPaginatedResult } from "../common/utils/pagination.util.js"
 import { parcelNumberVariants } from "../common/utils/parcel-search.util.js"
 import { buildTenantWhere, resolveTenantScope } from "../common/utils/tenant-scope.util.js"
@@ -294,6 +294,8 @@ export class SurveyRegistryRepository {
       ulbId?: string
       wardId?: string
       scopeId?: string
+      /** Drafts outside the target surveyor's own allotments stay where they are. */
+      assigneeScope: TenantScope
     }
   ) {
     const wardId = params.wardId || params.scopeId
@@ -306,6 +308,7 @@ export class SurveyRegistryRepository {
     const where: Prisma.SurveyWhereInput = {
       AND: [
         base,
+        buildTenantWhere(params.assigneeScope) ?? {},
         { surveyStatus: { in: EDITABLE } },
         params.fromSurveyorId
           ? { assignedToId: params.fromSurveyorId }

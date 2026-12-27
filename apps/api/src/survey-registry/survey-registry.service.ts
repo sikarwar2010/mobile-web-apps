@@ -95,6 +95,7 @@ export class SurveyRegistryService {
       ulbId: dto.ulbId,
       wardId: dto.wardId,
       scopeId: dto.scopeId,
+      assigneeScope,
     })
   }
 }

@@ -6,7 +6,7 @@ import { PrismaService } from "../../prisma/prisma.service.js"
 /**
  * Bootstraps ADMIN when:
  * - clerkUserId is listed in BOOTSTRAP_ADMIN_CLERK_USER_IDS, or
- * - no signed-in ADMIN exists yet (first real login becomes admin).
+ * - no ADMIN has ever signed in (first real login becomes admin).
  * Otherwise the caller assigns PENDING_APPROVAL.
  */
 @Injectable()
@@ -93,14 +93,17 @@ export class RoleProvisioningService {
     return true
   }
 
-  /** True when no active ADMIN assignment belongs to a user who has signed in. */
+  /**
+   * True only on a fresh installation. Deactivated ADMIN assignments count too: otherwise demoting the
+   * last ADMIN would hand the platform to whoever sends the next request. Recover a locked-out system
+   * with BOOTSTRAP_ADMIN_CLERK_USER_IDS or `pnpm admin:promote`.
+   */
   private async hasNoSignedInAdmin(): Promise<boolean> {
     if (Date.now() < this.signedInAdminCachedUntil) {
       return false
     }
     const signedInAdmins = await this.prisma.db.userTenantRole.count({
       where: {
-        isActive: true,
         role: { name: "ADMIN" },
         user: { lastLoginAt: { not: null } },
       },

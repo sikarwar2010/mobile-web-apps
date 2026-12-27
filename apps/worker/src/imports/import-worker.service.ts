@@ -61,7 +61,7 @@ import {
 } from "@workspace/validation"
 import { PrismaService } from "../database/prisma.service.js"
 import { ObjectStorageService } from "../storage/object-storage.service.js"
-import { canAccessTenant, resolveTenantScope } from "../tenant/tenant-scope.js"
+import { isGeoInScope, resolveTenantScope } from "../tenant/tenant-scope.js"
 import {
   findWorkbookDuplicates,
   groupRowsByPropertyId,
@@ -697,7 +697,7 @@ export class ImportWorkerService {
       rowErrors.push(`Invalid Property Type: ${row["Property Type"]}`)
     }
 
-    if (geo && !canAccessTenant(scope, geo)) {
+    if (geo && !isGeoInScope(scope, geo)) {
       rowErrors.push("Row is outside creator tenant scope")
     }
 

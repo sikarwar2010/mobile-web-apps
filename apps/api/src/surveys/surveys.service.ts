@@ -22,7 +22,7 @@ import {
   isPrismaUniqueConflict,
   surveyIdentityConflictMessage,
 } from "../common/utils/survey-identity.util.js"
-import { canAccessTenant, resolveTenantScope, userHasPermissionInTenant } from "../common/utils/tenant-scope.util.js"
+import { isGeoInScope, resolveTenantScope, userHasPermissionInTenant } from "../common/utils/tenant-scope.util.js"
 import { JobsService } from "../jobs/jobs.service.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import { StorageService } from "../storage/storage.service.js"
@@ -324,7 +324,7 @@ export class SurveysService {
   async create(dto: CreateSurveyDto, user: AuthenticatedUser) {
     const scope = resolveTenantScope(user.tenantRoles)
     if (
-      !canAccessTenant(scope, {
+      !isGeoInScope(scope, {
         stateId: dto.stateId,
         districtId: dto.districtId,
         ulbId: dto.ulbId,
@@ -379,7 +379,7 @@ export class SurveysService {
     let savedWard: { wardNumber: string | null; kind: string | null } | null = null
     if (dto.stateId || dto.districtId || dto.ulbId || dto.wardId) {
       const scope = resolveTenantScope(user.tenantRoles)
-      if (!canAccessTenant(scope, nextGeo)) {
+      if (!isGeoInScope(scope, nextGeo)) {
         throw new ForbiddenException("Cannot move survey outside your tenant scope")
       }
       const verified = await this.assertGeoHierarchy(nextGeo)
@@ -586,6 +586,9 @@ export class SurveysService {
     const survey = await this.surveysRepository.findById(id, user)
     if (survey.surveyStatus !== "SUBMITTED") {
       throw new BadRequestException("Only SUBMITTED surveys can be rejected")
+    }
+    if (!userHasPermissionInTenant(user, PERMISSIONS.SURVEY_REJECT, survey)) {
+      throw new ForbiddenException("Missing permission survey:reject in this tenant scope")
     }
     const isAdmin = user.tenantRoles.some(r => r.isActive && r.roleName === "ADMIN")
     if (survey.createdById === user.id && !isAdmin) {
@@ -854,7 +857,7 @@ export class SurveysService {
         isActive: r.isActive,
       }))
     )
-    if (!canAccessTenant(assigneeScope, geo)) {
+    if (!isGeoInScope(assigneeScope, geo)) {
       throw new ForbiddenException("Assignee does not belong to the survey tenant scope")
     }
 

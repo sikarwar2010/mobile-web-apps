@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, jest } from "@jest/globals"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
 
 jest.unstable_mockModule("@clerk/backend", () => ({
+  verifyToken: jest.fn(),
   createClerkClient: () => ({
     users: { deleteUser: jest.fn() },
   }),

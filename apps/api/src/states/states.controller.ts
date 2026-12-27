@@ -2,7 +2,11 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestj
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger"
 import { PERMISSIONS } from "../common/constants/permissions.js"
 import { CurrentUser } from "../common/decorators/current-user.decorator.js"
-import { RequireAnyPermission, RequirePermission } from "../common/decorators/require-permission.decorator.js"
+import {
+  RequireAnyPermission,
+  RequireGlobalPermission,
+  RequirePermission,
+} from "../common/decorators/require-permission.decorator.js"
 import { PaginationQueryDto } from "../common/dto/pagination-query.dto.js"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
 import { CreateStateDto, UpdateStateDto } from "./dto/geo.dto.js"
@@ -34,7 +38,7 @@ export class StatesController {
   }
 
   @Post()
-  @RequirePermission(PERMISSIONS.SETTINGS_MANAGE)
+  @RequireGlobalPermission(PERMISSIONS.SETTINGS_MANAGE)
   create(@Body() dto: CreateStateDto, @CurrentUser() user: AuthenticatedUser) {
     return this.statesService.create(dto, user)
   }
