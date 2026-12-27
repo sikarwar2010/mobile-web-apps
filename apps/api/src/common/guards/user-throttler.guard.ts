@@ -24,7 +24,7 @@ type TrackerRequest = {
  */
 @Injectable()
 export class UserThrottlerGuard extends ThrottlerGuard {
-  private readonly logger = new Logger(UserThrottlerGuard.name)
+  protected override readonly logger = new Logger(UserThrottlerGuard.name)
   private readonly allowDevAuth: boolean
   private readonly clockSkewInMs: number
   private instances: ClerkInstance[] | null = null

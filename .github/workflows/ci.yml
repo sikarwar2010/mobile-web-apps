@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PNPM_VERSION: "12.5.1"
+  PNPM_VERSION: "12.28.0"
 
 jobs:
   check:
@@ -96,9 +96,9 @@ jobs:
               ;;
           esac
           case "${PNPM_VER}" in
-            12.5.*) ;;
+            12.28.*) ;;
             *)
-              echo "Expected pnpm 12.5.x (packageManager), got ${PNPM_VER}" >&2
+              echo "Expected pnpm 12.28.x (packageManager), got ${PNPM_VER}" >&2
               exit 1
               ;;
           esac

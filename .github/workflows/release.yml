@@ -22,7 +22,7 @@ permissions:
 env:
   AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
   ECR_REPOSITORY_PREFIX: ${{ vars.ECR_REPOSITORY_PREFIX || 'api-survey-prod' }}
-  PNPM_VERSION: "12.5.1"
+  PNPM_VERSION: "12.28.0"
 
 jobs:
   publish:
