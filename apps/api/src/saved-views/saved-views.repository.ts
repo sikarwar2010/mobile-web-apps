@@ -25,7 +25,7 @@ export class SavedViewsRepository {
   async create(userId: string, dto: CreateSavedViewDto) {
     const entity = dto.entity ?? "surveys"
     try {
-      return await this.prisma.db.$transaction(async (tx) => {
+      return await this.prisma.db.$transaction(async tx => {
         if (dto.isDefault) {
           await tx.savedView.updateMany({
             where: { userId, entity, isDefault: true },
@@ -60,7 +60,7 @@ export class SavedViewsRepository {
 
   async update(id: string, userId: string, dto: UpdateSavedViewDto) {
     const existing = await this.findOwned(id, userId)
-    return this.prisma.db.$transaction(async (tx) => {
+    return this.prisma.db.$transaction(async tx => {
       if (dto.isDefault) {
         await tx.savedView.updateMany({
           where: { userId, entity: existing.entity, isDefault: true, NOT: { id } },

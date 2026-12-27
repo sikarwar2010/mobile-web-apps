@@ -76,7 +76,7 @@ export class HealthController implements OnModuleDestroy {
       checks.storage = "down"
     }
 
-    const ready = Object.values(checks).every((value) => value === "up")
+    const ready = Object.values(checks).every(value => value === "up")
     if (ready) {
       return {
         status: "ready",

@@ -71,7 +71,7 @@ export class PortalSurveysRepository {
       this.prisma.db.survey.count({ where }),
     ])
 
-    const items: PortalSurveySummary[] = rows.map((row) => ({
+    const items: PortalSurveySummary[] = rows.map(row => ({
       id: row.id,
       propertyId: row.propertyId,
       parcelNumber: row.parcelNumber,

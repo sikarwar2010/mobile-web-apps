@@ -60,7 +60,7 @@ export class ClerkUserSyncService {
           seenClerkIds.add(clerkUser.id)
 
           const email =
-            clerkUser.emailAddresses.find((e) => e.id === clerkUser.primaryEmailAddressId)?.emailAddress ??
+            clerkUser.emailAddresses.find(e => e.id === clerkUser.primaryEmailAddressId)?.emailAddress ??
             clerkUser.emailAddresses[0]?.emailAddress
 
           if (!email) {

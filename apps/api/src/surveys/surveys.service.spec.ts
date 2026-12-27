@@ -243,7 +243,7 @@ describe("SurveysService workflow", () => {
     const error = await service.submit("s1", user).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(BadRequestException)
     const body = (error as BadRequestException).getResponse() as { errors: Array<{ message: string }> }
-    const messages = body.errors.map((item) => item.message)
+    const messages = body.errors.map(item => item.message)
     expect(messages).toEqual(
       expect.arrayContaining(["Add at least one floor", "Front photo is required.", "GPS coordinates required"])
     )
@@ -255,7 +255,7 @@ describe("SurveysService workflow", () => {
     const error = await service.submit("s1", user).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(BadRequestException)
     const body = (error as BadRequestException).getResponse() as { errors: Array<{ code: string; message: string }> }
-    expect(body.errors.some((item) => item.message === "Constructed year is required.")).toBe(true)
+    expect(body.errors.some(item => item.message === "Constructed year is required.")).toBe(true)
     expect(repo.transitionStatus).not.toHaveBeenCalled()
   })
 
@@ -274,7 +274,7 @@ describe("SurveysService workflow", () => {
     const error = await service.submit("s1", user).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(BadRequestException)
     const body = (error as BadRequestException).getResponse() as { errors: Array<{ message: string }> }
-    expect(body.errors.some((item) => item.message === "Owner name is required.")).toBe(true)
+    expect(body.errors.some(item => item.message === "Owner name is required.")).toBe(true)
   })
 
   it("accepts municipal water NO and solid waste false", async () => {

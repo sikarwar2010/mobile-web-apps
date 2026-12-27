@@ -121,7 +121,7 @@ export class ClerkWebhookService {
   private resolveEmail(data: ClerkWebhookUserData): string | null {
     const addresses = data.email_addresses ?? []
     const primaryId = data.primary_email_address_id
-    const primary = primaryId ? addresses.find((e) => e.id === primaryId) : undefined
+    const primary = primaryId ? addresses.find(e => e.id === primaryId) : undefined
     const email = (primary?.email_address ?? addresses[0]?.email_address)?.trim().toLowerCase()
     return email && email.includes("@") ? email : null
   }
@@ -129,7 +129,7 @@ export class ClerkWebhookService {
   private resolvePhone(data: ClerkWebhookUserData): string | null {
     const phones = data.phone_numbers ?? []
     const primaryId = data.primary_phone_number_id
-    const primary = primaryId ? phones.find((p) => p.id === primaryId) : undefined
+    const primary = primaryId ? phones.find(p => p.id === primaryId) : undefined
     const phone = (primary?.phone_number ?? phones[0]?.phone_number)?.trim()
     return phone || null
   }

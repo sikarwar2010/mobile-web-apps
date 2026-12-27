@@ -42,7 +42,7 @@ export class WardCatalogService {
     if (scope.isGlobal) {
       scoped = catalog
     } else if (scope.wardIds.length) {
-      const ownWards = catalog.filter((ward) => scope.wardIds.includes(ward.id))
+      const ownWards = catalog.filter(ward => scope.wardIds.includes(ward.id))
       scoped = ownWards.length
         ? ownWards
         : scope.ulbIds.includes(ulbId) ||

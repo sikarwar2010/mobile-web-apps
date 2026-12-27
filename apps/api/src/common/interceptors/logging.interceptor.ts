@@ -59,6 +59,6 @@ function requestIdOf(req: LoggedRequest): string {
 }
 
 function tenantIdOf(user: AuthenticatedUser | undefined): string {
-  const ulbId = user?.tenantRoles?.find((role) => role.ulbId)?.ulbId
+  const ulbId = user?.tenantRoles?.find(role => role.ulbId)?.ulbId
   return ulbId ?? "none"
 }

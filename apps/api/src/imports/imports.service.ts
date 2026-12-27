@@ -326,11 +326,11 @@ export class ImportsService {
     }
 
     const failedPropertyIds = [
-      ...new Set(errors.map((error) => error.propertyId).filter((id): id is string => Boolean(id))),
+      ...new Set(errors.map(error => error.propertyId).filter((id): id is string => Boolean(id))),
     ]
-    const failedLocalIds = [...new Set(errors.map((error) => error.localId).filter((id): id is string => Boolean(id)))]
+    const failedLocalIds = [...new Set(errors.map(error => error.localId).filter((id): id is string => Boolean(id)))]
     const failedRows = [
-      ...new Set(errors.map((error) => error.row).filter((row): row is number => typeof row === "number")),
+      ...new Set(errors.map(error => error.row).filter((row): row is number => typeof row === "number")),
     ]
 
     await this.prisma.db.importJob.update({
@@ -399,8 +399,8 @@ export class ImportsService {
     }
 
     const duplicates = findWorkbookDuplicates(workbook.surveys)
-    const duplicatePropertyIdCount = duplicates.filter((d) => d.kind === "propertyId").length
-    const duplicateLocalIdCount = duplicates.filter((d) => d.kind === "localId").length
+    const duplicatePropertyIdCount = duplicates.filter(d => d.kind === "propertyId").length
+    const duplicateLocalIdCount = duplicates.filter(d => d.kind === "localId").length
 
     let missingPropertyIdRows = 0
     let missingUlbOrWardRows = 0
@@ -552,10 +552,8 @@ export class ImportsService {
     let photoFailureCount = 0
 
     const duplicates = findWorkbookDuplicates(workbook.surveys)
-    const duplicatePropertyIds = new Set(
-      duplicates.filter((item) => item.kind === "propertyId").map((item) => item.key)
-    )
-    const duplicateLocalIds = new Set(duplicates.filter((item) => item.kind === "localId").map((item) => item.key))
+    const duplicatePropertyIds = new Set(duplicates.filter(item => item.kind === "propertyId").map(item => item.key))
+    const duplicateLocalIds = new Set(duplicates.filter(item => item.kind === "localId").map(item => item.key))
     const duplicatePropertyIdCount = duplicatePropertyIds.size
     const duplicateLocalIdCount = duplicateLocalIds.size
 
@@ -608,10 +606,10 @@ export class ImportsService {
         else failureCount += 1
       }
 
-      const lookupPropertyIds = mappedChunk.filter((item) => !item.forceCreate).map((item) => item.sheetPropertyId)
+      const lookupPropertyIds = mappedChunk.filter(item => !item.forceCreate).map(item => item.sheetPropertyId)
       const localIds = mappedChunk
-        .filter((item) => !item.forceCreate)
-        .map((item) => item.localId)
+        .filter(item => !item.forceCreate)
+        .map(item => item.localId)
         .filter((id): id is string => Boolean(id))
 
       const existingByProperty = lookupPropertyIds.length
@@ -620,7 +618,7 @@ export class ImportsService {
             select: { id: true, propertyId: true, localId: true },
           })
         : []
-      const byPropertyId = new Map(existingByProperty.map((s) => [s.propertyId.toUpperCase(), s]))
+      const byPropertyId = new Map(existingByProperty.map(s => [s.propertyId.toUpperCase(), s]))
 
       const existingByLocal =
         localIds.length > 0
@@ -633,9 +631,7 @@ export class ImportsService {
               select: { id: true, propertyId: true, localId: true },
             })
           : []
-      const byLocalId = new Map(
-        existingByLocal.filter((s) => s.localId).map((s) => [String(s.localId).toUpperCase(), s])
-      )
+      const byLocalId = new Map(existingByLocal.filter(s => s.localId).map(s => [String(s.localId).toUpperCase(), s]))
 
       for (const item of mappedChunk) {
         try {
@@ -644,7 +640,7 @@ export class ImportsService {
             : (byPropertyId.get(item.sheetPropertyId.toUpperCase()) ??
               (item.localId ? byLocalId.get(item.localId.toUpperCase()) : undefined))
 
-          const result = await this.prisma.db.$transaction(async (tx) => {
+          const result = await this.prisma.db.$transaction(async tx => {
             let surveyId: string
             let created = false
 
@@ -827,7 +823,7 @@ export class ImportsService {
     })
     const payloads: ImageMigrationPayload[] = photos
       .filter((p): p is typeof p & { sourceUrl: string } => Boolean(p.sourceUrl))
-      .map((p) => ({
+      .map(p => ({
         // Empty: sync imports have no ImportJob row for photo success counters.
         importJobId: "",
         surveyId: p.surveyId,

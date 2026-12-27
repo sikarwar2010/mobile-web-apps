@@ -63,7 +63,7 @@ export class UsersRepository {
       this.prisma.db.user.count({ where: { ...baseWhere, isActive: true } }),
       this.prisma.db.user.count({ where: { ...baseWhere, isActive: false } }),
       Promise.all(
-        roleNames.map((roleName) => {
+        roleNames.map(roleName => {
           const activeOnly =
             roleName === "SURVEYOR" ||
             roleName === "QC_SUPERVISOR" ||
@@ -113,7 +113,7 @@ export class UsersRepository {
       deptAdmins: byRole.DEPT_ADMIN,
       deptClerks: byRole.DEPT_CLERK,
       deptOperators: byRole.DEPT_OPERATOR,
-      locationsAssigned: locationRows.filter((r) => r.ulbId).length,
+      locationsAssigned: locationRows.filter(r => r.ulbId).length,
       byRole,
     }
   }
@@ -183,7 +183,7 @@ export class UsersRepository {
     if (roleFilters.length === 1) {
       where.tenantRoles = { some: roleFilters[0] }
     } else if (roleFilters.length > 1) {
-      where.AND = roleFilters.map((f) => ({ tenantRoles: { some: f } }))
+      where.AND = roleFilters.map(f => ({ tenantRoles: { some: f } }))
     }
 
     return where
@@ -245,7 +245,7 @@ export class UsersRepository {
     }>,
     assignedBy: string
   ) {
-    return this.prisma.db.$transaction(async (tx) => {
+    return this.prisma.db.$transaction(async tx => {
       await tx.userTenantRole.updateMany({
         where: { userId, isActive: true },
         data: { isActive: false, deactivatedAt: new Date(), deactivatedBy: assignedBy },
@@ -358,7 +358,7 @@ export class UsersRepository {
     if (!user.isActive) return "noop"
 
     const now = new Date()
-    await this.prisma.db.$transaction(async (tx) => {
+    await this.prisma.db.$transaction(async tx => {
       await tx.user.update({
         where: { id: input.userId },
         data: { isActive: false },

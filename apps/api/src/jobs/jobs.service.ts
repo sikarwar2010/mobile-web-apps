@@ -67,7 +67,7 @@ export class JobsService {
   async enqueueImageMigrationBulk(payloads: ImageMigrationPayload[]): Promise<number> {
     if (!payloads.length) return 0
     await this.imageMigrationQueue.addBulk(
-      payloads.map((payload) => ({
+      payloads.map(payload => ({
         name: JOB_NAMES.migrateImages,
         data: payload,
         opts: {

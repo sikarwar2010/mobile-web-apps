@@ -31,7 +31,7 @@ export class PhotosRepository {
   }
 
   async create(data: CreatePhotoDto) {
-    return this.prisma.db.$transaction(async (tx) => {
+    return this.prisma.db.$transaction(async tx => {
       await tx.$queryRaw(Prisma.sql`SELECT id FROM surveys WHERE id = ${data.surveyId} FOR UPDATE`)
       if (data.photoType === PhotoType.FRONT) {
         const existingFront = await tx.photo.findFirst({

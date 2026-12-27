@@ -23,7 +23,7 @@ function isPrismaUniqueConflict(error: unknown): boolean {
 function uniqueTargetIncludes(error: unknown, field: string): boolean {
   if (!isPrismaUniqueConflict(error)) return false
   const target = (error as { meta?: { target?: string[] | string } }).meta?.target
-  if (Array.isArray(target)) return target.some((entry) => entry === field || entry.includes(field))
+  if (Array.isArray(target)) return target.some(entry => entry === field || entry.includes(field))
   if (typeof target === "string") return target.includes(field)
   return false
 }
@@ -184,12 +184,12 @@ export class UlbsRepository {
   async delete(id: string, user: AuthenticatedUser) {
     await this.findById(id, user)
     try {
-      return await this.prisma.db.$transaction(async (tx) => {
+      return await this.prisma.db.$transaction(async tx => {
         const wards = await tx.ward.findMany({
           where: { ulbId: id },
           select: { id: true, kind: true, wardName: true, deletedAt: true },
         })
-        const activeGeographic = wards.filter((ward) => ward.deletedAt == null && !isSystemZeroWard(ward))
+        const activeGeographic = wards.filter(ward => ward.deletedAt == null && !isSystemZeroWard(ward))
         if (activeGeographic.length > 0) {
           throw new ConflictException(
             `Cannot delete this ULB — it has ${activeGeographic.length} ward(s). Remove wards first.`
@@ -197,9 +197,9 @@ export class UlbsRepository {
         }
         // Tombstones and the Zero Ward go with the ULB because Ward.ulb is Restrict.
         const removableWardIds = wards
-          .filter((ward) => isSystemZeroWard(ward) || ward.deletedAt != null)
-          .map((ward) => ward.id)
-        const wardIds = wards.map((ward) => ward.id)
+          .filter(ward => isSystemZeroWard(ward) || ward.deletedAt != null)
+          .map(ward => ward.id)
+        const wardIds = wards.map(ward => ward.id)
         const blockingSurveyCount = await tx.survey.count({
           where: {
             deletedAt: null,
@@ -220,7 +220,7 @@ export class UlbsRepository {
           },
           select: { id: true },
         })
-        const surveyIds = linkedSurveys.map((survey) => survey.id)
+        const surveyIds = linkedSurveys.map(survey => survey.id)
         if (wardIds.length > 0) {
           await tx.survey.updateMany({
             where: {
@@ -305,7 +305,7 @@ export class UlbsRepository {
     const generated = generateUlbApiKey()
 
     const persist = () =>
-      this.prisma.db.$transaction(async (tx) => {
+      this.prisma.db.$transaction(async tx => {
         await tx.ulbApiKey.updateMany({
           where: { ulbId, isActive: true },
           data: { isActive: false, revokedAt: new Date() },

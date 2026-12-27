@@ -52,7 +52,7 @@ describe("buildFieldMetrics", () => {
       submittedToday: 2,
       resubmitted: 1,
     })
-    expect(result.wards.map((w) => [w.wardId, w.totals.total])).toEqual([
+    expect(result.wards.map(w => [w.wardId, w.totals.total])).toEqual([
       ["w2", 6],
       ["w1", 5],
     ])
@@ -118,7 +118,7 @@ describe("buildFieldMetrics", () => {
 
   it("lists every assigned surveyor, including idle ones, and counts active today", () => {
     const result = buildFieldMetrics(input())
-    expect(result.surveyors.map((s) => [s.userId, s.totals.total, s.submittedToday])).toEqual([
+    expect(result.surveyors.map(s => [s.userId, s.totals.total, s.submittedToday])).toEqual([
       ["u2", 6, 1],
       ["u1", 5, 1],
       ["u3", 0, 0],

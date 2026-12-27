@@ -61,7 +61,7 @@ async function bootstrap() {
 
   const corsOrigin = configService.get<string>("CORS_ORIGIN") ?? "http://localhost:3000"
   app.enableCors({
-    origin: corsOrigin.split(",").map((origin) => origin.trim()),
+    origin: corsOrigin.split(",").map(origin => origin.trim()),
     credentials: true,
   })
 
@@ -81,7 +81,7 @@ async function bootstrap() {
   // Keep bootstrap generic: environment validation owns fail-fast configuration checks.
   const bootstrapAdmins = (configService.get<string>("BOOTSTRAP_ADMIN_CLERK_USER_IDS") ?? "")
     .split(",")
-    .map((id) => id.trim())
+    .map(id => id.trim())
     .filter(Boolean)
   if (bootstrapAdmins.length > 0) {
     console.log(`BOOTSTRAP_ADMIN_CLERK_USER_IDS configured (${bootstrapAdmins.length} id(s))`)

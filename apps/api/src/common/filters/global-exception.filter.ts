@@ -39,7 +39,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     }
     const target = (meta as { target?: unknown }).target
     const fields = Array.isArray(target) ? target : typeof target === "string" ? [target] : []
-    return fields.some((field) => typeof field === "string" && /(^|_)email($|_)/i.test(field))
+    return fields.some(field => typeof field === "string" && /(^|_)email($|_)/i.test(field))
   }
 
   catch(exception: unknown, host: ArgumentsHost) {

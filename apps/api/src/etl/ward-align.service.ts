@@ -123,7 +123,7 @@ export class WardAlignService {
       select: { id: true, code: true },
       orderBy: { code: "asc" },
     })
-    return { ulbIds: ulbs.map((u) => u.id), ulbCodes: ulbs.map((u) => u.code) }
+    return { ulbIds: ulbs.map(u => u.id), ulbCodes: ulbs.map(u => u.code) }
   }
 
   async dedupeWards(apply: boolean, ulbCode?: string, ulbIds?: string[]): Promise<WardDedupeResult> {
@@ -135,13 +135,13 @@ export class WardAlignService {
       orderBy: { code: "asc" },
       select: { id: true, code: true },
     })
-    const ulbById = new Map(ulbs.map((u) => [u.id, u.code]))
+    const ulbById = new Map(ulbs.map(u => [u.id, u.code]))
 
     // One query for all active wards (was N queries per ULB).
     const wards = await this.prisma.db.ward.findMany({
       where: {
         deletedAt: null,
-        ...(ulbCode || ulbIds ? { ulbId: { in: ulbs.map((u) => u.id) } } : {}),
+        ...(ulbCode || ulbIds ? { ulbId: { in: ulbs.map(u => u.id) } } : {}),
       },
       orderBy: { createdAt: "asc" },
       select: {
@@ -207,7 +207,7 @@ export class WardAlignService {
             ulb: ulbById.get(ulb.id) ?? ulb.code,
             norm,
             primary: { id: primary.id, wardNumber: primary.wardNumber, surveys: primary._count.surveys },
-            dupes: dupes.map((d) => ({ id: d.id, wardNumber: d.wardNumber, surveys: d._count.surveys })),
+            dupes: dupes.map(d => ({ id: d.id, wardNumber: d.wardNumber, surveys: d._count.surveys })),
           })
         }
 
@@ -215,7 +215,7 @@ export class WardAlignService {
           primaryId: primary.id,
           primaryNumber: primary.wardNumber === norm ? primary.wardNumber : norm,
           norm,
-          dupeIds: dupes.map((d) => d.id),
+          dupeIds: dupes.map(d => d.id),
           remapped: 0,
         })
       }
@@ -229,7 +229,7 @@ export class WardAlignService {
         byCode.set(w.wardCode, list)
       }
       for (const [code, group] of byCode) {
-        const live = group.filter((w) => !claimedAsDupe.has(w.id))
+        const live = group.filter(w => !claimedAsDupe.has(w.id))
         if (live.length < 2) continue
         duplicateGroups += 1
         const sorted = [...live].sort((a, b) => {
@@ -244,14 +244,14 @@ export class WardAlignService {
             ulb: ulbById.get(ulb.id) ?? ulb.code,
             norm: `code:${code}`,
             primary: { id: primary.id, wardNumber: primary.wardNumber, surveys: primary._count.surveys },
-            dupes: dupes.map((d) => ({ id: d.id, wardNumber: d.wardNumber, surveys: d._count.surveys })),
+            dupes: dupes.map(d => ({ id: d.id, wardNumber: d.wardNumber, surveys: d._count.surveys })),
           })
         }
         mergeOps.push({
           primaryId: primary.id,
           primaryNumber: normalizeWardNumber(primary.wardNumber),
           norm: normalizeWardNumber(primary.wardNumber),
-          dupeIds: dupes.map((d) => d.id),
+          dupeIds: dupes.map(d => d.id),
           remapped: 0,
         })
       }
@@ -263,7 +263,7 @@ export class WardAlignService {
       for (const op of mergeOps) {
         let remappedTotal = 0
         try {
-          await this.prisma.db.$transaction(async (tx) => {
+          await this.prisma.db.$transaction(async tx => {
             for (const dupeId of op.dupeIds) {
               const remapped = await tx.survey.updateMany({
                 where: { wardId: dupeId, deletedAt: null },
@@ -314,7 +314,7 @@ export class WardAlignService {
 
   private async mergeWardInto(intoId: string, fromId: string, canonicalNumber: string): Promise<void> {
     if (intoId === fromId) return
-    await this.prisma.db.$transaction(async (tx) => {
+    await this.prisma.db.$transaction(async tx => {
       await tx.survey.updateMany({
         where: { wardId: fromId, deletedAt: null },
         data: { wardId: intoId, wardNumber: canonicalNumber },
@@ -351,13 +351,13 @@ export class WardAlignService {
 
     // Prefer an existing row by normalized number or code when creating.
     if (!matchId) {
-      const byCode = wardCode ? activeOthers.find((w) => w.wardCode === wardCode) : undefined
-      const byNorm = activeOthers.find((w) => normalizeWardNumber(w.wardNumber) === wardNumber)
+      const byCode = wardCode ? activeOthers.find(w => w.wardCode === wardCode) : undefined
+      const byNorm = activeOthers.find(w => normalizeWardNumber(w.wardNumber) === wardNumber)
       matchId = byCode?.id ?? byNorm?.id ?? null
     }
 
     const normClashes = activeOthers.filter(
-      (w) =>
+      w =>
         w.id !== matchId &&
         (normalizeWardNumber(w.wardNumber) === wardNumber || (wardCode !== "" && w.wardCode === wardCode))
     )
@@ -480,7 +480,7 @@ export class WardAlignService {
           where: { code: { in: opts.ulbCodes } },
           select: { id: true },
         })
-        preDedupeUlbIds = scopedUlbs.map((u) => u.id)
+        preDedupeUlbIds = scopedUlbs.map(u => u.id)
       }
       const dedupe = await this.dedupeWards(apply, undefined, preDedupeUlbIds)
       preDedupe = {
@@ -514,7 +514,7 @@ export class WardAlignService {
     }
 
     const allowedCatalog = opts?.ulbCodes
-      ? catalog.filter((row) => {
+      ? catalog.filter(row => {
           const code = String(row.municipalityCode || "").trim()
           return code && opts.ulbCodes!.includes(code)
         })
@@ -535,7 +535,7 @@ export class WardAlignService {
       }),
     ])
 
-    const ulbByCode = new Map(ulbs.map((u) => [u.code, u.id]))
+    const ulbByCode = new Map(ulbs.map(u => [u.code, u.id]))
     const wardsByUlb = new Map<string, ActiveWard[]>()
     for (const w of allWards) {
       const list = wardsByUlb.get(w.ulbId) ?? []
@@ -589,28 +589,28 @@ export class WardAlignService {
       }
 
       const active = wardsByUlb.get(ulbId) ?? []
-      const byCode = wardCode ? (active.find((w) => w.wardCode === wardCode) ?? null) : null
-      const byNumber = active.find((w) => normalizeWardNumber(w.wardNumber) === wardNumber) ?? null
+      const byCode = wardCode ? (active.find(w => w.wardCode === wardCode) ?? null) : null
+      const byNumber = active.find(w => normalizeWardNumber(w.wardNumber) === wardNumber) ?? null
 
       if (byCode && byNumber && byCode.id !== byNumber.id) {
         merges.push({ intoId: byCode.id, fromId: byNumber.id, wardNumber, ulbId })
-        const idx = active.findIndex((w) => w.id === byNumber.id)
+        const idx = active.findIndex(w => w.id === byNumber.id)
         if (idx >= 0) active.splice(idx, 1)
         merged += 1
       }
 
       const match =
-        (wardCode ? active.find((w) => w.wardCode === wardCode) : null) ??
-        active.find((w) => normalizeWardNumber(w.wardNumber) === wardNumber) ??
+        (wardCode ? active.find(w => w.wardCode === wardCode) : null) ??
+        active.find(w => normalizeWardNumber(w.wardNumber) === wardNumber) ??
         null
 
       if (match) {
-        const numberClash = active.find((w) => w.id !== match.id && normalizeWardNumber(w.wardNumber) === wardNumber)
-        const codeClash = wardCode !== "" ? active.find((w) => w.id !== match.id && w.wardCode === wardCode) : null
+        const numberClash = active.find(w => w.id !== match.id && normalizeWardNumber(w.wardNumber) === wardNumber)
+        const codeClash = wardCode !== "" ? active.find(w => w.id !== match.id && w.wardCode === wardCode) : null
         if (numberClash || codeClash) {
           const drop = numberClash ?? codeClash!
           merges.push({ intoId: match.id, fromId: drop.id, wardNumber, ulbId })
-          const idx = active.findIndex((w) => w.id === drop.id)
+          const idx = active.findIndex(w => w.id === drop.id)
           if (idx >= 0) active.splice(idx, 1)
           merged += 1
         }
@@ -663,7 +663,7 @@ export class WardAlignService {
       // Sequential safe upserts — never abort the pipeline on unique conflicts.
       const seenFrom = new Set<string>()
       const mergedAway = new Map<string, string>() // fromId → intoId
-      const uniqueMerges = merges.filter((m) => {
+      const uniqueMerges = merges.filter(m => {
         if (seenFrom.has(m.fromId) || m.intoId === m.fromId) return false
         seenFrom.add(m.fromId)
         mergedAway.set(m.fromId, m.intoId)
@@ -713,7 +713,7 @@ export class WardAlignService {
         else skipped += 1
       }
 
-      const ulbCodeById = new Map(ulbs.map((u) => [u.id, u.code]))
+      const ulbCodeById = new Map(ulbs.map(u => [u.id, u.code]))
       for (const c of creates) {
         const ulbCode = ulbCodeById.get(c.ulbId) ?? c.ulbId
         const result = await this.upsertWardSafe({
@@ -741,9 +741,9 @@ export class WardAlignService {
           },
           orderBy: { code: "asc" },
         })
-      : ulbs.map((u) => ({
+      : ulbs.map(u => ({
           code: u.code,
-          _count: { wards: (wardsByUlb.get(u.id) ?? []).filter((w) => !w.id.startsWith("pending:")).length },
+          _count: { wards: (wardsByUlb.get(u.id) ?? []).filter(w => !w.id.startsWith("pending:")).length },
         }))
 
     // For dry-run nest counts include planned creates already pushed as pending — recount properly:

@@ -286,7 +286,7 @@ export class QcRepository {
     ])
 
     const items = await Promise.all(
-      rows.map(async (row) => {
+      rows.map(async row => {
         const upgraded = await this.surveysService.ensureFormulaPropertyId({
           id: row.id,
           propertyId: row.propertyId,
@@ -423,7 +423,7 @@ export class QcRepository {
       orderBy: [{ parcelNumber: { sort: "asc", nulls: "last" } }, { id: "asc" }],
     })
 
-    const inQueueIdx = queue.findIndex((row) => row.id === surveyId)
+    const inQueueIdx = queue.findIndex(row => row.id === surveyId)
     if (inQueueIdx >= 0) {
       return {
         prevId: queue[inQueueIdx - 1]?.id ?? null,
@@ -438,7 +438,7 @@ export class QcRepository {
       return `${a}\0${id}`
     }
     const currentKey = compareKey(current.parcelNumber, current.id)
-    let nextIdx = queue.findIndex((row) => compareKey(row.parcelNumber, row.id) > currentKey)
+    let nextIdx = queue.findIndex(row => compareKey(row.parcelNumber, row.id) > currentKey)
     if (nextIdx < 0) nextIdx = queue.length
     const prevIdx = nextIdx - 1
 
@@ -514,7 +514,7 @@ export class QcRepository {
     return {
       id: null,
       parcelNumber: normalized,
-      matches: rows.map((row) => {
+      matches: rows.map(row => {
         const originalNo = resolvePropertyWardNumber({
           currentWard: asIdentityWard(row.ward),
           originalWard: row.originalWard,
@@ -583,7 +583,7 @@ export class QcRepository {
 
     let wards = await this.wardCatalog.listScopedWards(user, f.ulbId)
     if (f.wardId) {
-      wards = wards.filter((ward) => ward.id === f.wardId)
+      wards = wards.filter(ward => ward.id === f.wardId)
     }
     if (wards.length === 0) return []
 
@@ -591,7 +591,7 @@ export class QcRepository {
     // Dropping wardId from where avoids missing surveys still on soft-deleted IDs.
     const where = this.buildWhere(user, { ...filters, wardId: undefined, ward: undefined })
     const aliasToActive = await resolveWardIdAliases(this.prisma, f.ulbId, wards)
-    const activeIdSet = new Set(wards.map((ward) => ward.id))
+    const activeIdSet = new Set(wards.map(ward => ward.id))
 
     const statusRows = await this.prisma.db.survey.groupBy({
       by: ["wardId", "surveyStatus", "qcStatus"],
@@ -619,7 +619,7 @@ export class QcRepository {
       addSurveyRowToBuckets(current, row)
     }
 
-    return wards.map((ward) => {
+    return wards.map(ward => {
       const buckets = bucketsByWard.get(ward.id) ?? emptyBucketTotals()
       const zero = isZeroWardKind(ward.kind)
       const name = zero ? "Zero Ward" : ward.wardName?.trim() || `Ward ${ward.wardNumber}`
@@ -650,7 +650,7 @@ export class QcRepository {
     })
     if (!existing) throw new NotFoundException("Survey not found")
 
-    return this.prisma.db.$transaction(async (tx) => {
+    return this.prisma.db.$transaction(async tx => {
       const survey = await tx.survey.update({
         where: { id },
         data: { deletedAt: new Date() },
@@ -698,7 +698,7 @@ export class QcRepository {
     const wardNumber = existing.wardNumber
     const originalWardId = existing.originalWardId ?? existing.wardId
 
-    return this.prisma.db.$transaction(async (tx) => {
+    return this.prisma.db.$transaction(async tx => {
       await tx.survey.update({
         where: { id },
         data: {
@@ -834,7 +834,7 @@ export class QcRepository {
     const effectiveOwnership = patch.ownershipType ?? existing.ownershipType
     const effectiveCoOwners =
       coOwnersPatch ??
-      existing.coOwners.map((o) => ({
+      existing.coOwners.map(o => ({
         id: o.id,
         name: o.name,
         fatherOrHusbandName: o.fatherOrHusbandName ?? undefined,
@@ -1008,7 +1008,7 @@ export class QcRepository {
       solidWasteCollection: existing.solidWasteCollection,
       latitude: existing.latitude != null ? Number(existing.latitude.toString()) : null,
       longitude: existing.longitude != null ? Number(existing.longitude.toString()) : null,
-      floors: existing.floors.map((f) => ({
+      floors: existing.floors.map(f => ({
         id: f.id,
         floorPosition: f.floorPosition,
         usageType: f.usageType,
@@ -1016,7 +1016,7 @@ export class QcRepository {
         constructionType: f.constructionType,
         areaSqFt: f.areaSqFt != null ? Number(f.areaSqFt.toString()) : null,
       })),
-      coOwners: existing.coOwners.map((o) => ({
+      coOwners: existing.coOwners.map(o => ({
         id: o.id,
         name: o.name,
         fatherOrHusbandName: o.fatherOrHusbandName,
@@ -1040,7 +1040,7 @@ export class QcRepository {
     }
 
     try {
-      return await this.prisma.db.$transaction(async (tx) => {
+      return await this.prisma.db.$transaction(async tx => {
         if (swapPeer) {
           const tempPropertyId = allocateTempPropertyId("TEMP-SWAP")
           await tx.survey.update({
@@ -1107,7 +1107,7 @@ export class QcRepository {
           const totalBuilt = isOpenLandPropertyUse(surveyForUse?.propertyUse)
             ? 0
             : sumBuiltUpArea(
-                floors.map((f) => ({
+                floors.map(f => ({
                   floorPosition: f.floorPosition,
                   usageFactor: f.usageFactor,
                   areaSqFt: f.areaSqFt != null ? Number(f.areaSqFt.toString()) : 0,

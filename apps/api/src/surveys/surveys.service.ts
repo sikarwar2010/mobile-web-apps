@@ -117,7 +117,7 @@ export class SurveysService {
     const scope = query.scope ?? "self"
     if (scope === "team") {
       const canSeeTeam = user.tenantRoles.some(
-        (r) =>
+        r =>
           r.isActive &&
           (r.permissions.includes(PERMISSIONS.SURVEY_ASSIGN) || r.permissions.includes(PERMISSIONS.SURVEY_APPROVE))
       )
@@ -241,7 +241,7 @@ export class SurveysService {
       legacyEvents = []
     }
 
-    const mappedAudits = audits.map((a) => ({
+    const mappedAudits = audits.map(a => ({
       action: a.action,
       changedAt: a.changedAt,
       changer: a.changer,
@@ -298,10 +298,10 @@ export class SurveysService {
       select: { fullName: true, clerkUserId: true, email: true },
     })
 
-    const byClerk = new Map(users.filter((u) => u.clerkUserId).map((u) => [u.clerkUserId, u.fullName]))
-    const byEmail = new Map(users.filter((u) => u.email).map((u) => [u.email.toLowerCase(), u.fullName]))
+    const byClerk = new Map(users.filter(u => u.clerkUserId).map(u => [u.clerkUserId, u.fullName]))
+    const byEmail = new Map(users.filter(u => u.email).map(u => [u.email.toLowerCase(), u.fullName]))
 
-    return (event) => {
+    return event => {
       const clerkId = readLegacyActorClerkId(event.metadata)
       if (clerkId && byClerk.has(clerkId)) return byClerk.get(clerkId) ?? null
       const email = readLegacyActorEmail(event.metadata)
@@ -474,7 +474,7 @@ export class SurveysService {
   async submit(id: string, user: AuthenticatedUser) {
     const survey = await this.surveysRepository.findById(id, user)
 
-    const isAdmin = user.tenantRoles.some((r) => r.isActive && r.roleName === "ADMIN")
+    const isAdmin = user.tenantRoles.some(r => r.isActive && r.roleName === "ADMIN")
     if (!isAdmin && survey.createdById !== user.id && survey.assignedToId !== user.id) {
       throw new ForbiddenException("Only the creator or assignee can submit this survey")
     }
@@ -505,8 +505,8 @@ export class SurveysService {
       latitude: survey.latitude == null ? null : Number(survey.latitude),
       longitude: survey.longitude == null ? null : Number(survey.longitude),
       floorCount: survey.floors.length,
-      hasFrontPhoto: survey.photos.some((p) => p.photoType === PhotoType.FRONT),
-      owners: survey.coOwners.map((owner) => ({
+      hasFrontPhoto: survey.photos.some(p => p.photoType === PhotoType.FRONT),
+      owners: survey.coOwners.map(owner => ({
         name: owner.name,
         fatherOrHusbandName: owner.fatherOrHusbandName,
         mobile: owner.mobile,
@@ -521,7 +521,7 @@ export class SurveysService {
     }
     if (issues.length > 1) {
       throw new BadRequestException({
-        message: `Survey is incomplete: ${issues.map((item) => item.message).join("; ")}`,
+        message: `Survey is incomplete: ${issues.map(item => item.message).join("; ")}`,
         errors: issues,
       })
     }
@@ -559,7 +559,7 @@ export class SurveysService {
     ) {
       throw new ForbiddenException("Missing permission survey:approve in this tenant scope")
     }
-    const isAdmin = user.tenantRoles.some((r) => r.isActive && r.roleName === "ADMIN")
+    const isAdmin = user.tenantRoles.some(r => r.isActive && r.roleName === "ADMIN")
     if (survey.createdById === user.id && !isAdmin) {
       throw new ForbiddenException("Creators cannot approve their own surveys")
     }
@@ -587,7 +587,7 @@ export class SurveysService {
     if (survey.surveyStatus !== "SUBMITTED") {
       throw new BadRequestException("Only SUBMITTED surveys can be rejected")
     }
-    const isAdmin = user.tenantRoles.some((r) => r.isActive && r.roleName === "ADMIN")
+    const isAdmin = user.tenantRoles.some(r => r.isActive && r.roleName === "ADMIN")
     if (survey.createdById === user.id && !isAdmin) {
       throw new ForbiddenException("Creators cannot reject their own surveys")
     }
@@ -742,7 +742,7 @@ export class SurveysService {
 
   async bulkExport(dto: BulkExportSurveysDto, user: AuthenticatedUser) {
     const accessible = await this.surveysRepository.findAccessibleByIds(dto.selectedIds, user)
-    const accessibleIds = accessible.map((s) => s.id)
+    const accessibleIds = accessible.map(s => s.id)
     if (accessibleIds.length === 0) {
       throw new BadRequestException("No accessible surveys found for export")
     }
@@ -842,7 +842,7 @@ export class SurveysService {
     }
 
     const assigneeScope = resolveTenantScope(
-      assignee.tenantRoles.map((r) => ({
+      assignee.tenantRoles.map(r => ({
         id: r.id,
         roleId: r.roleId,
         roleName: r.role.name,

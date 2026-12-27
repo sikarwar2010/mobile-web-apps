@@ -55,10 +55,10 @@ describe("UserUpsertService", () => {
         user: {
           findUnique: jest.fn(({ where }: { where: { clerkUserId?: string; email?: string } }) => {
             if (where.clerkUserId) {
-              return Promise.resolve([...users.values()].find((u) => u.clerkUserId === where.clerkUserId) ?? null)
+              return Promise.resolve([...users.values()].find(u => u.clerkUserId === where.clerkUserId) ?? null)
             }
             if (where.email) {
-              return Promise.resolve([...users.values()].find((u) => u.email === where.email) ?? null)
+              return Promise.resolve([...users.values()].find(u => u.email === where.email) ?? null)
             }
             return Promise.resolve(null)
           }),
@@ -207,7 +207,7 @@ describe("UserUpsertService", () => {
     })
 
     expect(result.action).toBe("created")
-    expect(result.warnings.some((w) => w.includes("geography"))).toBe(true)
+    expect(result.warnings.some(w => w.includes("geography"))).toBe(true)
     expect(roleProvisioning.ensurePendingApproval).not.toHaveBeenCalled()
     expect(prisma.db.userTenantRole.create).toHaveBeenCalled()
   })

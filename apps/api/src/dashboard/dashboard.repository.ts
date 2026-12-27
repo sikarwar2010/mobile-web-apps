@@ -130,13 +130,13 @@ export class DashboardRepository {
       }),
     ])
 
-    const statusMap = Object.fromEntries(byStatus.map((r) => [r.surveyStatus, r._count._all]))
-    const qcStatusMap = Object.fromEntries(byQcStatus.map((r) => [r.qcStatus, r._count._all]))
+    const statusMap = Object.fromEntries(byStatus.map(r => [r.surveyStatus, r._count._all]))
+    const qcStatusMap = Object.fromEntries(byQcStatus.map(r => [r.qcStatus, r._count._all]))
     const buckets = tallySurveyBuckets(statusMatrix)
     const wards = this.toWardCounts(wardRows).slice(0, 8)
-    const districtIds = compactIds(districtRows.map((row) => row.districtId))
-    const summaryUlbIds = compactIds(ulbRows.map((row) => row.ulbId))
-    const wardIds = compactIds(wards.map((ward) => ward.id))
+    const districtIds = compactIds(districtRows.map(row => row.districtId))
+    const summaryUlbIds = compactIds(ulbRows.map(row => row.ulbId))
+    const wardIds = compactIds(wards.map(ward => ward.id))
     const [districts, ulbs, wardDetails] = await Promise.all([
       districtIds.length
         ? this.prisma.db.district.findMany({
@@ -157,10 +157,10 @@ export class DashboardRepository {
           })
         : Promise.resolve([]),
     ])
-    const districtNames = new Map(districts.map((district) => [district.id, district.name]))
-    const ulbNames = new Map(ulbs.map((ulb) => [ulb.id, ulb.name]))
-    const wardNames = new Map(wardDetails.map((ward) => [ward.id, ward.wardName || `Ward ${ward.wardNumber}`]))
-    const byDistrict = districtRows.flatMap((row) =>
+    const districtNames = new Map(districts.map(district => [district.id, district.name]))
+    const ulbNames = new Map(ulbs.map(ulb => [ulb.id, ulb.name]))
+    const wardNames = new Map(wardDetails.map(ward => [ward.id, ward.wardName || `Ward ${ward.wardNumber}`]))
+    const byDistrict = districtRows.flatMap(row =>
       row.districtId
         ? [
             {
@@ -171,25 +171,25 @@ export class DashboardRepository {
           ]
         : []
     )
-    const byUlb = ulbRows.flatMap((row) =>
+    const byUlb = ulbRows.flatMap(row =>
       row.ulbId ? [{ id: row.ulbId, name: ulbNames.get(row.ulbId) ?? "Unknown ULB", count: row._count._all }] : []
     )
-    const byWard = wards.map((ward) => ({
+    const byWard = wards.map(ward => ({
       ...ward,
       name: wardNames.get(ward.id) ?? "Unknown ward",
     }))
 
     const monthlyTrend = this.buildMonthlyTrend(trendRows, monthsBack + 1)
 
-    const surveyorIds = compactIds(topSurveyorRows.map((row) => row.createdById))
+    const surveyorIds = compactIds(topSurveyorRows.map(row => row.createdById))
     const surveyors = surveyorIds.length
       ? await this.prisma.db.user.findMany({
           where: { id: { in: surveyorIds } },
           select: { id: true, fullName: true, email: true },
         })
       : []
-    const surveyorMap = new Map(surveyors.map((u) => [u.id, u]))
-    const topSurveyors = topSurveyorRows.map((r) => ({
+    const surveyorMap = new Map(surveyors.map(u => [u.id, u]))
+    const topSurveyors = topSurveyorRows.map(r => ({
       id: r.createdById,
       fullName: surveyorMap.get(r.createdById)?.fullName ?? "Unknown",
       email: surveyorMap.get(r.createdById)?.email ?? "",
@@ -249,7 +249,7 @@ export class DashboardRepository {
       buckets.push({ key, month: label, count: 0 })
     }
 
-    const index = new Map(buckets.map((b) => [b.key, b]))
+    const index = new Map(buckets.map(b => [b.key, b]))
     for (const row of rows) {
       const d = row.createdAt
       const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`
@@ -387,30 +387,30 @@ export class DashboardRepository {
 
     const dailyTrend = this.buildDailyTrend(start, now, createdRows, approvedRows, rejectedRows)
 
-    const approvedMap = new Map(approvedByCreator.map((r) => [r.createdById, r._count._all]))
-    const creatorIds = compactIds(submittedByCreator.map((row) => row.createdById))
+    const approvedMap = new Map(approvedByCreator.map(r => [r.createdById, r._count._all]))
+    const creatorIds = compactIds(submittedByCreator.map(row => row.createdById))
     const creators = creatorIds.length
       ? await this.prisma.db.user.findMany({
           where: { id: { in: creatorIds } },
           select: { id: true, fullName: true, email: true },
         })
       : []
-    const creatorName = new Map(creators.map((u) => [u.id, u.fullName || u.email]))
+    const creatorName = new Map(creators.map(u => [u.id, u.fullName || u.email]))
 
-    const surveyorProductivity = submittedByCreator.map((row) => ({
+    const surveyorProductivity = submittedByCreator.map(row => ({
       name: creatorName.get(row.createdById) ?? "Unknown",
       submitted: row._count._all,
       approved: approvedMap.get(row.createdById) ?? 0,
     }))
 
-    const ulbIds = compactIds(ulbRows.map((row) => row.ulbId))
+    const ulbIds = compactIds(ulbRows.map(row => row.ulbId))
     const ulbs = ulbIds.length
       ? await this.prisma.db.ulb.findMany({
           where: { id: { in: ulbIds } },
           select: { id: true, name: true },
         })
       : []
-    const ulbNames = new Map(ulbs.map((u) => [u.id, u.name]))
+    const ulbNames = new Map(ulbs.map(u => [u.id, u.name]))
     const ulbAgg = new Map<string, { approved: number; total: number }>()
     for (const row of ulbRows) {
       if (!row.ulbId) continue
@@ -448,7 +448,7 @@ export class DashboardRepository {
           select: { id: true, fullName: true, email: true },
         })
       : []
-    const supervisorNames = new Map(supervisors.map((u) => [u.id, u.fullName || u.email]))
+    const supervisorNames = new Map(supervisors.map(u => [u.id, u.fullName || u.email]))
     const qcSupervisors = [...supervisorMap.entries()]
       .map(([id, stats]) => ({
         name: supervisorNames.get(id) ?? "Unknown",
@@ -479,7 +479,7 @@ export class DashboardRepository {
       }
     }
 
-    const recentActivity = activityRows.map((row) => ({
+    const recentActivity = activityRows.map(row => ({
       id: row.id,
       title: `${row.survey.propertyId} submitted for QC`,
       actor: row.changer.fullName || row.changer.email,
@@ -520,7 +520,7 @@ export class DashboardRepository {
       cursor.setUTCDate(cursor.getUTCDate() + 1)
     }
 
-    const index = new Map(buckets.map((b) => [b.key, b]))
+    const index = new Map(buckets.map(b => [b.key, b]))
     const dayKey = (d: Date) =>
       `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`
 

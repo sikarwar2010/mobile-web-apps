@@ -141,7 +141,7 @@ describe("resolveImportGeo", () => {
         },
       },
       ward: {
-        findFirst: (args) => {
+        findFirst: args => {
           const where = args.where
           if (where.ulbId && options.wardUnderUlb) {
             return Promise.resolve(options.wardUnderUlb)

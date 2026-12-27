@@ -19,7 +19,7 @@ function isUniqueViolation(error: unknown): boolean {
 function uniqueTargetIncludesCode(error: unknown): boolean {
   if (!isUniqueViolation(error)) return false
   const target = (error as { meta?: { target?: string[] | string } }).meta?.target
-  if (Array.isArray(target)) return target.some((t) => t === "code" || t.includes("code"))
+  if (Array.isArray(target)) return target.some(t => t === "code" || t.includes("code"))
   if (typeof target === "string") return target.includes("code")
   return false
 }

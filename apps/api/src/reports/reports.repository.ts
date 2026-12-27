@@ -192,8 +192,8 @@ export class ReportsRepository {
       },
     })
 
-    const floorsBySurvey = await this.loadFloorsBySurveyId(surveys.map((survey) => survey.id))
-    return surveys.map((survey) => ({
+    const floorsBySurvey = await this.loadFloorsBySurveyId(surveys.map(survey => survey.id))
+    return surveys.map(survey => ({
       ...survey,
       floors: floorsBySurvey.get(survey.id) ?? [],
     }))
