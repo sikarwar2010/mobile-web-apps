@@ -117,7 +117,7 @@ export class RoleProvisioningService {
     const ids = new Set(
       raw
         .split(",")
-        .map((id) => id.trim())
+        .map(id => id.trim())
         .filter(Boolean)
     )
     if (ids.size === 0 && raw.length > 0) {

@@ -9,7 +9,7 @@ describe("UlbsRepository API keys", () => {
   const apiKeyFindFirst = jest.fn<(...args: unknown[]) => Promise<unknown>>()
   const updateMany = jest.fn<(...args: unknown[]) => Promise<unknown>>()
   const create = jest.fn<(...args: unknown[]) => Promise<unknown>>()
-  const transaction = jest.fn<(fn: (tx: unknown) => Promise<unknown>) => Promise<unknown>>(async (fn) =>
+  const transaction = jest.fn<(fn: (tx: unknown) => Promise<unknown>) => Promise<unknown>>(async fn =>
     fn({
       ulbApiKey: { updateMany, create },
     })

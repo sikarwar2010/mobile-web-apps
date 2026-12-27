@@ -202,12 +202,12 @@ export class SurveysRepository {
     if (top.length === 0) return []
 
     const wards = await this.prisma.db.ward.findMany({
-      where: { id: { in: top.map((w) => w.id) } },
+      where: { id: { in: top.map(w => w.id) } },
       select: { id: true, wardName: true, wardNumber: true, ulbId: true },
     })
-    const wardMap = new Map(wards.map((w) => [w.id, w]))
+    const wardMap = new Map(wards.map(w => [w.id, w]))
 
-    return top.map((ward) => {
+    return top.map(ward => {
       const detail = wardMap.get(ward.id)
       return {
         id: ward.id,
@@ -276,7 +276,7 @@ export class SurveysRepository {
     data: CreateSurveyDto & { createdById: string; assignedToId?: string; assignedAt?: Date },
     changedBy: string
   ) {
-    return this.prisma.db.$transaction(async (tx) => {
+    return this.prisma.db.$transaction(async tx => {
       const survey = await tx.survey.create({
         data: {
           ...data,
@@ -310,7 +310,7 @@ export class SurveysRepository {
   }
 
   softDelete(id: string, changedBy: string) {
-    return this.prisma.db.$transaction(async (tx) => {
+    return this.prisma.db.$transaction(async tx => {
       const survey = await tx.survey.update({
         where: { id },
         data: { deletedAt: new Date() },
@@ -338,7 +338,7 @@ export class SurveysRepository {
     })
     if (!existing) throw new NotFoundException("Deleted survey not found")
 
-    return this.prisma.db.$transaction(async (tx) => {
+    return this.prisma.db.$transaction(async tx => {
       const conflict = await findActiveSurveyIdentityConflict(tx, {
         ulbId: existing.ulbId,
         propertyId: existing.propertyId,
@@ -393,7 +393,7 @@ export class SurveysRepository {
     /** Mark every open QC remark resolved (correction resubmitted). */
     resolveOpenQcRemarks?: boolean
   }) {
-    return this.prisma.db.$transaction(async (tx) => {
+    return this.prisma.db.$transaction(async tx => {
       const updated = await tx.survey.updateMany({
         where: {
           id: params.id,
@@ -411,7 +411,7 @@ export class SurveysRepository {
 
       if (params.createQcRemarks?.length) {
         await tx.qcRemark.createMany({
-          data: params.createQcRemarks.map((remark) => ({
+          data: params.createQcRemarks.map(remark => ({
             surveyId: params.id,
             authorId: params.changedBy,
             body: remark.body,
@@ -529,14 +529,14 @@ export class SurveysRepository {
     if (missingWardSurveys > 0) {
       this.logger.warn(`fieldMetrics: ${missingWardSurveys} surveys grouped with a null wardId (scope=${opts.scope})`)
     }
-    const wardIds = [...new Set(statusRows.map((row) => row.wardId).filter((id): id is string => Boolean(id)))]
+    const wardIds = [...new Set(statusRows.map(row => row.wardId).filter((id): id is string => Boolean(id)))]
     const wardRows = wardIds.length
       ? await this.prisma.db.ward.findMany({
           where: { id: { in: wardIds } },
           select: { id: true, wardNumber: true, wardName: true, ulb: { select: { name: true } } },
         })
       : []
-    const wards: WardInfo[] = wardRows.map((w) => ({
+    const wards: WardInfo[] = wardRows.map(w => ({
       id: w.id,
       wardNumber: w.wardNumber,
       wardName: w.wardName,
@@ -575,7 +575,7 @@ export class SurveysRepository {
           }),
     }
 
-    const assigneeIds = [...new Set(statusRows.map((r) => r.assignedToId).filter((id): id is string => Boolean(id)))]
+    const assigneeIds = [...new Set(statusRows.map(r => r.assignedToId).filter((id): id is string => Boolean(id)))]
 
     const [surveyorRoles, assignees, activityRows] = await Promise.all([
       this.prisma.db.userTenantRole.findMany({
@@ -633,7 +633,7 @@ export class SurveysRepository {
   }
 
   async assignSurvey(params: { id: string; assigneeId: string; changedBy: string; previousAssigneeId: string }) {
-    return this.prisma.db.$transaction(async (tx) => {
+    return this.prisma.db.$transaction(async tx => {
       const survey = await tx.survey.update({
         where: { id: params.id },
         data: {

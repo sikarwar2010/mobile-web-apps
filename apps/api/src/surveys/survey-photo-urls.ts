@@ -143,11 +143,11 @@ export async function refreshSurveyPhotoUrls<T extends PhotoDetail>(
     return detail
   }
 
-  const rawById = new Map(rawPhotos.map((photo) => [photo.id, photo]))
+  const rawById = new Map(rawPhotos.map(photo => [photo.id, photo]))
   const storageReady = storageService.isConfigured()
 
   const photos = await Promise.all(
-    detail.photos.map(async (photo) => {
+    detail.photos.map(async photo => {
       const raw = rawById.get(photo.id)
       const importStatus = raw?.importStatus ?? photo.importStatus ?? null
       const objectKey = resolveStoredObjectKey({
@@ -186,8 +186,8 @@ export async function refreshSurveyPhotoUrls<T extends PhotoDetail>(
     })
   )
 
-  const front = photos.find((photo) => photo.photoType === "FRONT")
-  const side = photos.find((photo) => photo.photoType === "SIDE")
+  const front = photos.find(photo => photo.photoType === "FRONT")
+  const side = photos.find(photo => photo.photoType === "SIDE")
 
   return {
     ...detail,

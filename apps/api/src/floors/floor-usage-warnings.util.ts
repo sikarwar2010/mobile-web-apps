@@ -28,7 +28,7 @@ export function warningsFromSurveyRow(survey: SurveyRowForFloorWarnings): FloorU
     plotAreaSqFt: toNumber(survey.plotAreaSqFt),
     plinthAreaSqFt: toNumber(survey.plinthAreaSqFt),
     totalBuiltAreaSqFt: toNumber(survey.totalBuiltAreaSqFt),
-    floors: (survey.floors ?? []).map((floor) => ({
+    floors: (survey.floors ?? []).map(floor => ({
       floorPosition: floor.floorPosition,
       usageFactor: floor.usageFactor,
       areaSqFt: toNumber(floor.areaSqFt),

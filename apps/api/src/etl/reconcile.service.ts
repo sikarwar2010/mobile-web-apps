@@ -66,7 +66,7 @@ export class ReconcileService {
       select: { id: true, code: true, name: true },
       orderBy: { code: "asc" },
     })
-    const ulbCodeSet = new Set(ulbs.map((u) => u.code))
+    const ulbCodeSet = new Set(ulbs.map(u => u.code))
 
     const nestSurveys = await this.prisma.db.survey.findMany({
       where: { districtId: scope, deletedAt: null },
@@ -119,7 +119,7 @@ export class ReconcileService {
     for (let i = 0; i < legacyIds.length; i += batchSize) {
       const chunk = legacyIds.slice(i, i + batchSize)
       const bundles = await this.createExtractor().getSurveyBundles(chunk)
-      const bundleById = new Map(bundles.map((b) => [b._id, b]))
+      const bundleById = new Map(bundles.map(b => [b._id, b]))
 
       for (const legacyId of chunk) {
         const nest = nestByLegacyId.get(legacyId)!

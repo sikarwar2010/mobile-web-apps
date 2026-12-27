@@ -68,7 +68,7 @@ export class WardsRepository {
       },
       select: { id: true, wardNumber: true },
     })
-    const clash = active.find((w) => normalizeWardNumber(w.wardNumber) === canonical)
+    const clash = active.find(w => normalizeWardNumber(w.wardNumber) === canonical)
     if (clash) {
       throw new ConflictException(WARD_NUMBER_CONFLICT)
     }

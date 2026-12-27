@@ -41,7 +41,7 @@ export class PhotosService {
       return { photoId: photo.id, url, expiresInSeconds }
     }
 
-    const fallback = [photo.sourceUrl, photo.url].find((value) => /^https?:\/\//i.test((value ?? "").trim()))
+    const fallback = [photo.sourceUrl, photo.url].find(value => /^https?:\/\//i.test((value ?? "").trim()))
     if (fallback) {
       return { photoId: photo.id, url: fallback.trim(), expiresInSeconds: 0 }
     }

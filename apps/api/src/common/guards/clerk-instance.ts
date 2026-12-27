@@ -30,7 +30,7 @@ const logger = new Logger("ClerkInstances")
 function splitList(value: string | undefined): string[] {
   return (value ?? "")
     .split(",")
-    .map((item) => item.trim())
+    .map(item => item.trim())
     .filter(Boolean)
 }
 
@@ -158,7 +158,7 @@ export function clerkInstances(config: ConfigService): ClerkInstance[] {
     )
   }
 
-  logger.log(`Clerk JWT instances loaded: ${instances.map((instance) => instance.name).join(", ") || "none"}`)
+  logger.log(`Clerk JWT instances loaded: ${instances.map(instance => instance.name).join(", ") || "none"}`)
 
   return instances
 }

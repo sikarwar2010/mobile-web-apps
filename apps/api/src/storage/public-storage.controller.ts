@@ -70,14 +70,14 @@ function normalizeObjectKey(path: string | string[], req: Request): string | nul
 
   const decoded = raw
     .split("/")
-    .map((segment) => {
+    .map(segment => {
       try {
         return decodeURIComponent(segment)
       } catch {
         return segment
       }
     })
-    .filter((segment) => segment.length > 0)
+    .filter(segment => segment.length > 0)
     .join("/")
 
   if (!decoded || decoded.includes("..") || decoded.includes("\\")) return null
@@ -95,7 +95,7 @@ const PUBLIC_IMAGE_EXTENSION = /\.(jpe?g|png|webp|heic)$/i
 export function isPublicImageKey(objectKey: string): boolean {
   if (!looksLikeStorageKey(objectKey)) return false
   const lower = objectKey.toLowerCase()
-  if (PRIVATE_KEY_PREFIXES.some((prefix) => lower.startsWith(prefix))) return false
+  if (PRIVATE_KEY_PREFIXES.some(prefix => lower.startsWith(prefix))) return false
   return PUBLIC_IMAGE_EXTENSION.test(objectKey)
 }
 

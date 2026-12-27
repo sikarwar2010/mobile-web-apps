@@ -7,7 +7,7 @@ import type {
 } from "../interfaces/authenticated-user.interface.js"
 
 export function resolveTenantScope(roles: TenantRoleAssignment[]): TenantScope {
-  const active = roles.filter((r) => r.isActive)
+  const active = roles.filter(r => r.isActive)
   const scope: TenantScope = {
     isGlobal: false,
     stateIds: [],
@@ -105,17 +105,17 @@ export function assignmentCoversGeo(role: TenantRoleAssignment, geo: TenantGeo):
  */
 export function userHasPermissionInTenant(user: AuthenticatedUser, permission: string, geo: TenantGeo): boolean {
   return user.tenantRoles.some(
-    (role) => role.isActive && role.permissions.includes(permission) && assignmentCoversGeo(role, geo)
+    role => role.isActive && role.permissions.includes(permission) && assignmentCoversGeo(role, geo)
   )
 }
 
 /** True when the user has any active tenant role named ADMIN. */
 export function userHasAdminRole(user: AuthenticatedUser): boolean {
-  return user.tenantRoles.some((role) => role.isActive && role.roleName === "ADMIN")
+  return user.tenantRoles.some(role => role.isActive && role.roleName === "ADMIN")
 }
 
 export function userHasAnyPermissionInTenant(user: AuthenticatedUser, permissions: string[], geo: TenantGeo): boolean {
-  return permissions.some((p) => userHasPermissionInTenant(user, p, geo))
+  return permissions.some(p => userHasPermissionInTenant(user, p, geo))
 }
 
 export function canAccessTenant(scope: TenantScope, geo: TenantGeo): boolean {

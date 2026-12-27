@@ -215,7 +215,7 @@ export class TaxConfigsService {
       if (!dto.sourceWardId) throw new BadRequestException("sourceWardId is required for copy mode")
       if (!dto.cells?.length) throw new BadRequestException("cells are required for copy mode")
 
-      const targets = wards.filter((w) => w.id !== dto.sourceWardId)
+      const targets = wards.filter(w => w.id !== dto.sourceWardId)
       for (const ward of targets) {
         const config = await this.getOrCreate(ward.id, dto.assessmentYearId, actorId)
         await this.upsertCells(config.id, dto.cells, actorId)
@@ -226,7 +226,7 @@ export class TaxConfigsService {
     let updated = 0
     for (const ward of wards) {
       const config = await this.getOrCreate(ward.id, dto.assessmentYearId, actorId)
-      const zeroCells: UpsertTaxCellDto[] = config.cells.map((c) => ({
+      const zeroCells: UpsertTaxCellDto[] = config.cells.map(c => ({
         roadWidthEntryId: c.roadWidthEntryId,
         constructionEntryId: c.constructionEntryId,
         annualRatePerSqFt: 0,
@@ -247,7 +247,7 @@ export class TaxConfigsService {
         include: this.include,
       })
       if (!config) continue
-      const hasRates = config.cells.some((c) => toNumber(c.annualRatePerSqFt) > 0)
+      const hasRates = config.cells.some(c => toNumber(c.annualRatePerSqFt) > 0)
       if (hasRates) return config
     }
     return null
@@ -256,7 +256,7 @@ export class TaxConfigsService {
   async preview(dto: TaxPreviewDto) {
     const config = await this.getOrCreate(dto.wardId, dto.assessmentYearId)
     const cell = config.cells.find(
-      (c) => c.roadWidthEntryId === dto.roadWidthEntryId && c.constructionEntryId === dto.constructionEntryId
+      c => c.roadWidthEntryId === dto.roadWidthEntryId && c.constructionEntryId === dto.constructionEntryId
     )
     const annualRate = cell ? toNumber(cell.annualRatePerSqFt) : 0
     const assessablePct = toNumber(config.assessablePct) / 100
@@ -327,7 +327,7 @@ export class TaxConfigsService {
         penaltyPct: toNumber(config.penaltyPct),
         assessablePct: toNumber(config.assessablePct),
       },
-      cells: config.cells.map((c) => ({
+      cells: config.cells.map(c => ({
         roadWidthEntryId: c.roadWidthEntryId,
         constructionEntryId: c.constructionEntryId,
         annualRatePerSqFt: toNumber(c.annualRatePerSqFt),

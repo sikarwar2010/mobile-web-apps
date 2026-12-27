@@ -41,12 +41,12 @@ const UNPROVEN_STATUSES = new Set(["unverified", "failed", "expired"])
  */
 export function resolveClerkEmailVerification(user: ClerkUserEmailLike): EmailVerificationResult {
   const primary =
-    user.emailAddresses.find((address) => address.id === user.primaryEmailAddressId) ?? user.emailAddresses[0]
+    user.emailAddresses.find(address => address.id === user.primaryEmailAddressId) ?? user.emailAddresses[0]
   const email = primary?.emailAddress ? normalizeEmail(primary.emailAddress) : ""
   const primaryStatus = primary?.verification?.status ?? "none"
   const primaryStrategy = primary?.verification?.strategy ?? "none"
-  const oauthAccounts = (user.externalAccounts ?? []).filter((account) => OAUTH_STRATEGY.test(account.provider ?? ""))
-  const providers = [...new Set(oauthAccounts.map((account) => account.provider ?? ""))].filter(Boolean).sort()
+  const oauthAccounts = (user.externalAccounts ?? []).filter(account => OAUTH_STRATEGY.test(account.provider ?? ""))
+  const providers = [...new Set(oauthAccounts.map(account => account.provider ?? ""))].filter(Boolean).sort()
   const base = { email, primaryStatus, primaryStrategy, providers }
 
   if (!primary || !email) {
@@ -58,7 +58,7 @@ export function resolveClerkEmailVerification(user: ClerkUserEmailLike): EmailVe
   if (OAUTH_STRATEGY.test(primaryStrategy) && !UNPROVEN_STATUSES.has(primaryStatus)) {
     return { ...base, verified: true, via: "oauth-strategy" }
   }
-  const linkedVerifiedAccount = oauthAccounts.some((account) => {
+  const linkedVerifiedAccount = oauthAccounts.some(account => {
     const linked =
       account.identificationId === primary.id ||
       (Boolean(account.emailAddress) && normalizeEmail(account.emailAddress ?? "") === email)

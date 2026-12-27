@@ -63,7 +63,7 @@ describe("RoleProvisioningService", () => {
     existing?: Array<{ id: string; role: { name: string } }>
     signedInAdminCount?: number
   }) {
-    const existingAdmin = opts.existing?.find((row) => row.role.name === "ADMIN")
+    const existingAdmin = opts.existing?.find(row => row.role.name === "ADMIN")
     const userTenantRole = {
       findFirst: jest.fn().mockResolvedValue((existingAdmin ? { id: existingAdmin.id } : null) as never),
       create: jest.fn().mockResolvedValue({ id: "utr-new" } as never),

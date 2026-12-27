@@ -125,7 +125,7 @@ export class UsersService {
   getMe(user: AuthenticatedUser) {
     // Keep repository tenantRoles (nested `role`) for the web client.
     // Auth-context assignments use flat `roleName` and would break UI bindings.
-    return this.usersRepository.findById(user.id).then((profile) => ({
+    return this.usersRepository.findById(user.id).then(profile => ({
       ...profile,
       permissions: user.permissions,
     }))
@@ -163,11 +163,11 @@ export class UsersService {
     if (user.permissions.length > 0) {
       return false
     }
-    const active = user.tenantRoles.filter((r) => r.isActive)
+    const active = user.tenantRoles.filter(r => r.isActive)
     if (active.length === 0) {
       return true
     }
-    return active.every((r) => r.roleName === "PENDING_APPROVAL")
+    return active.every(r => r.roleName === "PENDING_APPROVAL")
   }
 
   syncFromClerk() {
@@ -208,7 +208,7 @@ export class UsersService {
       throw new ForbiddenException("Cannot assign roles to users outside your tenant scope")
     }
 
-    const actorRoleNames = actor.tenantRoles.filter((r) => r.isActive).map((r) => r.roleName)
+    const actorRoleNames = actor.tenantRoles.filter(r => r.isActive).map(r => r.roleName)
     if (!canGrantRole(actorRoleNames, role.name)) {
       throw new ForbiddenException(`Your role cannot grant ${role.name}`)
     }
@@ -309,8 +309,8 @@ export class UsersService {
     // Legacy DEPT_* grants are rejected by canGrantRole (no longer assignable).
     if (isDepartmentRole(role.name) && !actorScope.isGlobal) {
       const actorDeptUlbs = actor.tenantRoles
-        .filter((r) => r.isActive && isDepartmentRole(r.roleName) && r.ulbId)
-        .map((r) => r.ulbId as string)
+        .filter(r => r.isActive && isDepartmentRole(r.roleName) && r.ulbId)
+        .map(r => r.ulbId as string)
       if (ulbId && actorDeptUlbs.length && !actorDeptUlbs.includes(ulbId)) {
         throw new ForbiddenException("Cannot assign department roles outside your ULB")
       }
@@ -348,7 +348,7 @@ export class UsersService {
 
   private normalizeFieldAllotments(dto: AssignTenantRoleDto): FieldAllotmentGeo[] {
     if (dto.allotments?.length) {
-      return dto.allotments.map((a) => ({
+      return dto.allotments.map(a => ({
         stateId: a.stateId,
         districtId: a.districtId,
         ulbId: a.ulbId,
@@ -569,7 +569,7 @@ export class UsersService {
       return true
     }
     return target.tenantRoles.some(
-      (r) =>
+      r =>
         r.isActive &&
         canAccessTenant(scope, {
           stateId: r.stateId,
@@ -603,10 +603,10 @@ export class UsersService {
     if (actor.permissions.includes(PERMISSIONS.ROLE_ASSIGN) && this.isUnaffiliatedOrPending(target)) {
       return true
     }
-    const active = target.tenantRoles.filter((role) => role.isActive)
+    const active = target.tenantRoles.filter(role => role.isActive)
     if (active.length === 0) return false
     return active.every(
-      (role) =>
+      role =>
         Boolean(role.stateId || role.districtId || role.ulbId || role.wardId) &&
         canAccessTenant(scope, {
           stateId: role.stateId,
@@ -631,9 +631,9 @@ export class UsersService {
       role?: { name: string } | null
     }>
   }) {
-    const active = target.tenantRoles.filter((role) => role.isActive)
+    const active = target.tenantRoles.filter(role => role.isActive)
     if (active.length === 0) return true
-    return active.every((role) => role.role?.name === "PENDING_APPROVAL")
+    return active.every(role => role.role?.name === "PENDING_APPROVAL")
   }
 
   private async assertGeoHierarchy(geo: {

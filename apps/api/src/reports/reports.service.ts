@@ -435,7 +435,7 @@ export class ReportsService {
     for (const row of rows) {
       lines.push(
         headers
-          .map((h) => {
+          .map(h => {
             const text = stringifyExportField(row[h])
             return `"${text.replaceAll('"', '""')}"`
           })
@@ -455,8 +455,8 @@ export class ReportsService {
     if (reportType === "nagar_panchayat") return renderNagarPanchayatWorkbook(bundles)
     if (reportType === "survey_data") {
       const withUrls = await Promise.all(
-        bundles.map((row) =>
-          withParcelImageExportUrls(row, (objectKey) => {
+        bundles.map(row =>
+          withParcelImageExportUrls(row, objectKey => {
             if (!this.storageService.isConfigured()) return Promise.resolve(null)
             const base =
               this.config.get<string>("API_URL")?.trim() || this.config.get<string>("NEXT_PUBLIC_API_URL")?.trim() || ""

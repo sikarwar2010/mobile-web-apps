@@ -35,7 +35,7 @@ export class PermissionsGuard implements CanActivate {
     }
 
     if (anyRequired?.length) {
-      const hasAny = anyRequired.some((p) => user.permissions.includes(p))
+      const hasAny = anyRequired.some(p => user.permissions.includes(p))
       if (!hasAny) {
         this.logger.warn(
           `Authorization denied user=${user.id} requiredAny=${anyRequired.join(",")} has=${user.permissions.join(",")}`
@@ -45,7 +45,7 @@ export class PermissionsGuard implements CanActivate {
     }
 
     if (allRequired?.length) {
-      const hasAll = allRequired.every((p) => user.permissions.includes(p))
+      const hasAll = allRequired.every(p => user.permissions.includes(p))
       if (!hasAll) {
         this.logger.warn(
           `Authorization denied user=${user.id} required=${allRequired.join(",")} has=${user.permissions.join(",")}`

@@ -50,7 +50,7 @@ describe("survey audit history mapping", () => {
       },
     ])
 
-    expect(rows.map((r) => r.action)).toEqual(["QC Approved", "Submitted", "Created"])
+    expect(rows.map(r => r.action)).toEqual(["QC Approved", "Submitted", "Created"])
     expect(rows[0]?.actor).toBe("QC Reviewer")
     expect(rows[0]?.when).toBe(expectedWhen("2026-07-01T12:00:00.000Z"))
     expect(rows[1]?.when).toBe(expectedWhen("2026-06-02T08:00:00.000Z"))
@@ -89,7 +89,7 @@ describe("survey audit history mapping", () => {
           metadata: { actorClerkId: "clerk_abc" },
         },
       ],
-      (event) => {
+      event => {
         const meta = event.metadata as { actorClerkId?: string }
         return meta.actorClerkId ? (byClerk[meta.actorClerkId] ?? null) : null
       }
@@ -136,8 +136,8 @@ describe("survey audit history mapping", () => {
         metadata: { actorName: "B" },
       },
     ])
-    expect(rows.find((r) => r.action === "Submitted")?.role).toBe("Surveyor")
-    expect(rows.find((r) => r.action === "QC Approved")?.role).toBe("QC")
+    expect(rows.find(r => r.action === "Submitted")?.role).toBe("Surveyor")
+    expect(rows.find(r => r.action === "QC Approved")?.role).toBe("QC")
   })
 
   it("collects clerk/email keys only for events missing actorName", () => {
@@ -208,7 +208,7 @@ describe("survey audit history mapping", () => {
         },
       ],
     })
-    expect(rows.map((r) => r.action)).toEqual(["Submitted", "Created"])
+    expect(rows.map(r => r.action)).toEqual(["Submitted", "Created"])
   })
 
   it("falls back to Convex-preserved lifecycle timestamps when audits are empty", () => {
@@ -225,7 +225,7 @@ describe("survey audit history mapping", () => {
         surveyorName: "Surveyor One",
       },
     })
-    expect(rows.map((r) => r.action)).toEqual(["QC Approved", "Submitted", "Created"])
+    expect(rows.map(r => r.action)).toEqual(["QC Approved", "Submitted", "Created"])
     expect(rows[2]?.when).toBe(expectedWhen("2026-05-30T10:00:00.000Z"))
     expect(rows[2]?.when).not.toBe(expectedWhen("2026-07-29T10:00:00.000Z"))
   })
@@ -238,9 +238,9 @@ describe("survey audit history mapping", () => {
       creatorName: null,
       surveyorName: null,
     })
-    expect(rows.find((r) => r.action === "Created")?.actor).toBe("—")
-    expect(rows.find((r) => r.action === "Submitted")?.actor).toBe("—")
-    expect(rows.some((r) => r.actor === "Tarun sikarwar")).toBe(false)
+    expect(rows.find(r => r.action === "Created")?.actor).toBe("—")
+    expect(rows.find(r => r.action === "Submitted")?.actor).toBe("—")
+    expect(rows.some(r => r.actor === "Tarun sikarwar")).toBe(false)
   })
 
   it("drops import seeds and uses lifecycle actors instead of importer name", () => {
@@ -262,9 +262,9 @@ describe("survey audit history mapping", () => {
         surveyorName: "Surveyor One",
       },
     })
-    expect(rows.map((r) => r.action)).toEqual(["Submitted", "Created"])
-    expect(rows.every((r) => r.actor === "Surveyor One")).toBe(true)
-    expect(rows.some((r) => r.actor === "Migration Admin")).toBe(false)
+    expect(rows.map(r => r.action)).toEqual(["Submitted", "Created"])
+    expect(rows.every(r => r.actor === "Surveyor One")).toBe(true)
+    expect(rows.some(r => r.actor === "Migration Admin")).toBe(false)
   })
 
   it("formats known Convex verbs", () => {

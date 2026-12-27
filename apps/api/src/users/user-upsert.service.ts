@@ -208,7 +208,7 @@ export class UserUpsertService {
     if (!actor) {
       return { error: "Actor required to assign roles on import", warnings }
     }
-    const actorRoleNames = actor.tenantRoles.filter((r) => r.isActive).map((r) => r.roleName)
+    const actorRoleNames = actor.tenantRoles.filter(r => r.isActive).map(r => r.roleName)
     if (!canGrantRole(actorRoleNames, roleName)) {
       return { error: `Your role cannot grant ${roleName}`, warnings }
     }

@@ -99,7 +99,7 @@ export function formatAuditActionLabel(action: string): string {
     .replace(/^qc\./i, "QC ")
     .split(/[._]/)
     .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+    .map(part => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
     .join(" ")
 }
 
@@ -181,7 +181,7 @@ export function mapLegacyAuditEventsToHistory(
   events: LegacyAuditEventRow[],
   resolveFromUsers?: ResolveAuditActorName
 ): AuditHistoryDto[] {
-  const rows = events.map((event) => {
+  const rows = events.map(event => {
     const actor = resolveLegacyEventActorName(event, resolveFromUsers)
     const role = resolveLegacyEventRole(event)
     const details = formatDetails(event.metadata)
@@ -207,7 +207,7 @@ export function mapLegacyAuditEventsToHistory(
 }
 
 export function mapPersistedAuditsToHistory(propertyId: string, audits: PersistedSurveyAudit[]): AuditHistoryDto[] {
-  const rows = audits.map((audit) => ({
+  const rows = audits.map(audit => ({
     propertyId,
     when: formatWhen(audit.changedAt),
     action: formatAuditActionLabel(audit.action),
@@ -315,7 +315,7 @@ export function buildSurveyAuditHistoryFromSources(args: {
     return mapLegacyAuditEventsToHistory(args.propertyId, args.legacyEvents, args.resolveActorName)
   }
 
-  const nestAudits = args.audits.filter((a) => !isImportSeedAction(a.action))
+  const nestAudits = args.audits.filter(a => !isImportSeedAction(a.action))
 
   if (nestAudits.length > 0) {
     return mapPersistedAuditsToHistory(args.propertyId, nestAudits)

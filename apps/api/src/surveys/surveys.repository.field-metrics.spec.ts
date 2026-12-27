@@ -66,7 +66,7 @@ describe("SurveysRepository.fieldMetrics", () => {
       { id: "w1", wardNumber: "1", wardName: "Ward 1", ulb: { name: "ULB" } },
     ]
     const wardFindMany = jest.fn((args: { where: { id: { in: string[] } } }) =>
-      Promise.resolve(wardCatalog.filter((ward) => args.where.id.in.includes(ward.id)))
+      Promise.resolve(wardCatalog.filter(ward => args.where.id.in.includes(ward.id)))
     )
     const prisma = {
       db: {

@@ -388,9 +388,9 @@ describe("QcRepository.qcCorrectSurvey", () => {
         data: expect.objectContaining({ propertyId: expect.stringMatching(/^TEMP-SWAP-/) }),
       })
     )
-    expect(updateCalls.some((c) => c[0]?.data?.propertyId === "800726-001-00042-001-R")).toBe(true)
+    expect(updateCalls.some(c => c[0]?.data?.propertyId === "800726-001-00042-001-R")).toBe(true)
     expect(
-      updateCalls.some((c) => c[0]?.where?.id === "survey-peer" && c[0]?.data?.propertyId === existingSurvey.propertyId)
+      updateCalls.some(c => c[0]?.where?.id === "survey-peer" && c[0]?.data?.propertyId === existingSurvey.propertyId)
     ).toBe(true)
     expect(tx.$executeRawUnsafe).toHaveBeenCalledWith(
       expect.stringContaining('INSERT INTO "survey_audits"'),
@@ -467,7 +467,7 @@ describe("QcRepository.qcCorrectSurvey", () => {
       })
     )
     const swapCalls = tx.$executeRawUnsafe.mock.calls.filter(
-      (c) => typeof c[0] === "string" && c[0].includes("survey_audits") && c[3] === "survey.qc_identity_swapped"
+      c => typeof c[0] === "string" && c[0].includes("survey_audits") && c[3] === "survey.qc_identity_swapped"
     )
     expect(swapCalls).toHaveLength(0)
   })
@@ -592,7 +592,7 @@ describe("QcRepository.getWards", () => {
     const result = await repo.getWards(user, { ulbId: "ulb-1" })
     expect(listScopedWards).toHaveBeenCalledWith(user, "ulb-1")
     expect(result).toHaveLength(2)
-    expect(result.map((w) => w.wardId)).toEqual(["ward-1", "ward-2"])
+    expect(result.map(w => w.wardId)).toEqual(["ward-1", "ward-2"])
   })
 
   it("returns only the selected ward when wardId is set", async () => {

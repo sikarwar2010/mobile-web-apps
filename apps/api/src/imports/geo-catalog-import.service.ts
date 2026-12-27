@@ -116,7 +116,7 @@ export class GeoCatalogImportService {
             where: { stateId },
             select: { code: true },
           })
-          usedCodes = new Set(existing.map((d) => d.code))
+          usedCodes = new Set(existing.map(d => d.code))
           districtCodesByState.set(stateId, usedCodes)
         }
 
@@ -248,7 +248,7 @@ export class GeoCatalogImportService {
 
     const sheet =
       workbook.getWorksheet("GeoCatalog") ??
-      workbook.worksheets.find((s) => s.name.trim().toLowerCase() === "geocatalog") ??
+      workbook.worksheets.find(s => s.name.trim().toLowerCase() === "geocatalog") ??
       workbook.worksheets[0]
 
     if (!sheet) throw new BadRequestException("Geo catalog workbook has no sheets")
@@ -287,7 +287,7 @@ export class GeoCatalogImportService {
                 : ""
         ).trim()
       })
-      if (Object.values(record).some((v) => v !== "")) rows.push(record)
+      if (Object.values(record).some(v => v !== "")) rows.push(record)
     })
 
     if (!rows.length) throw new BadRequestException("Geo catalog has no data rows")

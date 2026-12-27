@@ -61,10 +61,10 @@ export class ConfigurationGeographyService {
         _count: { _all: true },
       }),
     ])
-    const geographicWardsByUlb = new Map(geographicWardCounts.map((row) => [row.ulbId, row._count._all]))
-    const blockingSurveysByUlb = new Map(blockingSurveyCounts.map((row) => [row.ulbId, row._count._all]))
+    const geographicWardsByUlb = new Map(geographicWardCounts.map(row => [row.ulbId, row._count._all]))
+    const blockingSurveysByUlb = new Map(blockingSurveyCounts.map(row => [row.ulbId, row._count._all]))
 
-    return states.map((state) => ({
+    return states.map(state => ({
       id: state.id,
       type: "state" as const,
       name: state.name,
@@ -74,7 +74,7 @@ export class ConfigurationGeographyService {
         districts: state._count.districts,
         surveys: state._count.surveys,
       },
-      children: state.districts.map((district) => ({
+      children: state.districts.map(district => ({
         id: district.id,
         type: "district" as const,
         name: district.name,
@@ -85,7 +85,7 @@ export class ConfigurationGeographyService {
           ulbs: district._count.ulbs,
           surveys: district._count.surveys,
         },
-        children: district.ulbs.map((ulb) => ({
+        children: district.ulbs.map(ulb => ({
           id: ulb.id,
           type: "ulb" as const,
           name: ulb.name,
@@ -118,7 +118,7 @@ export class ConfigurationGeographyService {
       },
     })
 
-    return sortWardsByNumberAsc(wards).map((ward) => ({
+    return sortWardsByNumberAsc(wards).map(ward => ({
       id: ward.id,
       type: "ward" as const,
       name: ward.wardName,

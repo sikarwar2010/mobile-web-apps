@@ -16,7 +16,7 @@ function isStateCodeConflict(error: unknown): boolean {
   if (!isUniqueViolation(error)) return false
   const target = (error as { meta?: { target?: string[] | string } }).meta?.target
   if (target === undefined || target === null) return true
-  if (Array.isArray(target)) return target.length === 0 || target.some((t) => t === "code" || t.includes("code"))
+  if (Array.isArray(target)) return target.length === 0 || target.some(t => t === "code" || t.includes("code"))
   if (typeof target === "string") return target.includes("code") || target.length === 0
   return true
 }
@@ -97,7 +97,7 @@ export class StatesRepository {
     if (scope.isGlobal) return
     if (scope.stateIds.includes(stateId)) return
 
-    const source = user.tenantRoles.find((r) => r.isActive && r.roleName !== "PENDING_APPROVAL")
+    const source = user.tenantRoles.find(r => r.isActive && r.roleName !== "PENDING_APPROVAL")
     if (!source) return
 
     const existing = await this.prisma.db.userTenantRole.findFirst({

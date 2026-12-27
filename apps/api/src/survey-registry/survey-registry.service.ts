@@ -71,7 +71,7 @@ export class SurveyRegistryService {
     }
 
     const assigneeScope = resolveTenantScope(
-      assignee.tenantRoles.map((r) => ({
+      assignee.tenantRoles.map(r => ({
         id: r.id,
         roleId: r.roleId,
         roleName: r.role.name,

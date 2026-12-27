@@ -414,7 +414,7 @@ export class DemandNoticesService {
       }
 
       const cell = taxConfig.cells.find(
-        (c) => c.roadWidthEntryId === roadEntry.id && c.constructionEntryId === constructionEntry.id
+        c => c.roadWidthEntryId === roadEntry.id && c.constructionEntryId === constructionEntry.id
       )
       const annualRate = cell ? toNumber(cell.annualRatePerSqFt) : 0
       if (!cell || annualRate <= 0) {
@@ -449,7 +449,7 @@ export class DemandNoticesService {
 
     if (floorRows.length === 0) {
       // Fallback: use total built area with first available cell for zone
-      const anyCell = taxConfig.cells.find((c) => c.roadWidthEntryId === roadEntry.id)
+      const anyCell = taxConfig.cells.find(c => c.roadWidthEntryId === roadEntry.id)
       const annualRate = anyCell ? toNumber(anyCell.annualRatePerSqFt) : 0
       if (!anyCell || annualRate <= 0) return empty("No floors and no usable rate cell")
       const areaSqFt = toNumber(survey.totalBuiltAreaSqFt) || toNumber(survey.plinthAreaSqFt)
@@ -524,7 +524,7 @@ export class DemandNoticesService {
     }>
   ): Promise<{ front: string | null; side: string | null }> {
     const pick = async (type: PhotoType): Promise<string | null> => {
-      const photo = photos.find((p) => p.photoType === type)
+      const photo = photos.find(p => p.photoType === type)
       if (!photo) return null
       if (photo.sourceUrl && /^https?:\/\//i.test(photo.sourceUrl)) return photo.sourceUrl
       if (photo.url && /^https?:\/\//i.test(photo.url)) return photo.url

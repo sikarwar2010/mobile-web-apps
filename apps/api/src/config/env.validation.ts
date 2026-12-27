@@ -314,7 +314,7 @@ export function validateEnv(config: Record<string, unknown>) {
   const errors = validateSync(validated, { skipMissingProperties: false })
   if (errors.length > 0) {
     const messages = errors
-      .map((e) => Object.values(e.constraints ?? {}).join(", "))
+      .map(e => Object.values(e.constraints ?? {}).join(", "))
       .filter(Boolean)
       .join("; ")
     throw new Error(`Environment validation failed: ${messages}`)

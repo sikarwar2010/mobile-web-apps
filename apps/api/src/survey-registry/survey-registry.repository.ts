@@ -181,7 +181,7 @@ export class SurveyRegistryRepository {
     ])
 
     const items = await Promise.all(
-      rows.map(async (row) => {
+      rows.map(async row => {
         const upgraded = await this.surveysService.ensureFormulaPropertyId({
           id: row.id,
           propertyId: row.propertyId,
@@ -266,18 +266,18 @@ export class SurveyRegistryRepository {
       _count: { _all: true },
     })
 
-    const ids = grouped.map((g) => g.assignedToId).filter((id): id is string => Boolean(id))
+    const ids = grouped.map(g => g.assignedToId).filter((id): id is string => Boolean(id))
     const users = ids.length
       ? await this.prisma.db.user.findMany({
           where: { id: { in: ids } },
           select: { id: true, fullName: true },
         })
       : []
-    const nameById = new Map(users.map((u) => [u.id, u.fullName]))
+    const nameById = new Map(users.map(u => [u.id, u.fullName]))
 
     return grouped
-      .filter((g) => g.assignedToId)
-      .map((g) => ({
+      .filter(g => g.assignedToId)
+      .map(g => ({
         id: g.assignedToId!,
         fullName: nameById.get(g.assignedToId!) ?? "Unknown surveyor",
         draftCount: g._count._all,
@@ -322,7 +322,7 @@ export class SurveyRegistryRepository {
     let transferred = 0
     for (const draft of drafts) {
       if (draft.assignedToId === params.toSurveyorId) continue
-      await this.prisma.db.$transaction(async (tx) => {
+      await this.prisma.db.$transaction(async tx => {
         await tx.survey.update({
           where: { id: draft.id },
           data: {
