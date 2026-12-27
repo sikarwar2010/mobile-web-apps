@@ -4,6 +4,7 @@ import { isZeroWardName, normalizeWardNumber } from "@workspace/validation"
 import type { PaginationQueryDto } from "../common/dto/pagination-query.dto.js"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
 import { buildOrderBy, getSkipTake, toPaginatedResult } from "../common/utils/pagination.util.js"
+import { prismaUniqueFields } from "../common/utils/prisma-error.util.js"
 import { resolveTenantScope } from "../common/utils/tenant-scope.util.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import type { CreateWardDto, UpdateWardDto } from "../states/dto/geo.dto.js"
@@ -135,8 +136,7 @@ export class WardsRepository {
       })
     } catch (error) {
       if (isPrismaUniqueViolation(error)) {
-        const target = (error as { meta?: { target?: string[] } }).meta?.target
-        if (target?.includes("wardCode")) {
+        if (prismaUniqueFields(error).includes("wardCode")) {
           throw new ConflictException(WARD_CODE_CONFLICT)
         }
         throw new ConflictException(WARD_NUMBER_CONFLICT)
@@ -172,8 +172,7 @@ export class WardsRepository {
       })
     } catch (error) {
       if (isPrismaUniqueViolation(error)) {
-        const target = (error as { meta?: { target?: string[] } }).meta?.target
-        if (target?.includes("wardCode")) {
+        if (prismaUniqueFields(error).includes("wardCode")) {
           throw new ConflictException(WARD_CODE_CONFLICT)
         }
         throw new ConflictException(WARD_NUMBER_CONFLICT)

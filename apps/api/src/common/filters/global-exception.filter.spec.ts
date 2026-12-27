@@ -62,6 +62,12 @@ describe("GlobalExceptionFilter unique vs prisma dump", () => {
     expect(body.message).toMatch(/database operation failed/i)
   })
 
+  it("hides the text of unexpected errors from clients", () => {
+    filter.catch(new Error("connect ECONNREFUSED 10.0.3.7:5432 user=postgres"), host as never)
+    expect(statusCode).toBe(HttpStatus.INTERNAL_SERVER_ERROR)
+    expect(body.message).toBe("Internal server error")
+  })
+
   it("maps missing REFRESH_PENDING enum to an actionable migrate message", () => {
     filter.catch(
       new Error(

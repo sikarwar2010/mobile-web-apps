@@ -2,6 +2,7 @@ import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logge
 import type { Request, Response } from "express"
 import type { ApiResponse } from "../interfaces/api-response.interface.js"
 import { safeLogText } from "../logging/safe-log-text.js"
+import { prismaErrorCode, prismaUniqueFields } from "../utils/prisma-error.util.js"
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
@@ -23,23 +24,10 @@ export class GlobalExceptionFilter implements ExceptionFilter {
   }
 
   private uniqueConflictMessage(exception: unknown): string {
-    if (this.prismaUniqueTargetIncludesEmail(exception)) {
+    if (prismaUniqueFields(exception).includes("email")) {
       return "An account with this email already exists."
     }
     return "A duplicate code or name already exists. Use the existing record, or run Dedupe Wards before Sync Wards."
-  }
-
-  private prismaUniqueTargetIncludesEmail(exception: unknown): boolean {
-    if (typeof exception !== "object" || exception === null || !("meta" in exception)) {
-      return false
-    }
-    const meta = (exception as { meta?: unknown }).meta
-    if (typeof meta !== "object" || meta === null || !("target" in meta)) {
-      return false
-    }
-    const target = (meta as { target?: unknown }).target
-    const fields = Array.isArray(target) ? target : typeof target === "string" ? [target] : []
-    return fields.some(field => typeof field === "string" && /(^|_)email($|_)/i.test(field))
   }
 
   catch(exception: unknown, host: ArgumentsHost) {
@@ -86,6 +74,14 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       status = HttpStatus.CONFLICT
       message = this.uniqueConflictMessage(exception)
       this.logger.warn(`Prisma unique conflict ${request.method} ${request.url}`)
+    } else if (prismaErrorCode(exception) === "P2025") {
+      status = HttpStatus.NOT_FOUND
+      message = "The record no longer exists. Refresh and try again."
+      this.logger.warn(`Prisma record not found ${request.method} ${routeOf(request)}`)
+    } else if (prismaErrorCode(exception) === "P2003") {
+      status = HttpStatus.CONFLICT
+      message = "This record refers to, or is used by, another record that does not allow the change."
+      this.logger.warn(`Prisma foreign key conflict ${request.method} ${routeOf(request)}`)
     } else if (exception instanceof Error) {
       // Do not map every Prisma invocation dump to "duplicate" — only real unique failures above.
       const raw = exception.message
@@ -104,8 +100,11 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         }
         this.logger.error(`Prisma error ${request.method} ${request.url}: ${raw.slice(0, 400)}`, exception.stack)
       } else {
-        message = raw
-        this.logger.error(exception.message, exception.stack)
+        // Unexpected errors can name hosts, paths, keys or SQL. Clients get the generic text; logs get the rest.
+        this.logger.error(
+          `requestId=${requestIdOf(request)} method=${request.method} route=${routeOf(request)} status=500 message=${safeLogText(raw)}`,
+          exception.stack
+        )
       }
     } else {
       this.logger.error("Unknown exception", String(exception))
@@ -130,8 +129,8 @@ function routeOf(request: Request): string {
 }
 
 function requestIdOf(request: Request): string {
-  const header = request.header("x-request-id")
-  return header && header.length > 0 ? header : "none"
+  const header = request.headers?.["x-request-id"]
+  return typeof header === "string" && header.length > 0 ? header : "none"
 }
 
 function isFileTooLarge(exception: unknown): boolean {
