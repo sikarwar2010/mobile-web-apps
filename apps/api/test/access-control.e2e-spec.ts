@@ -197,6 +197,12 @@ describe("Access control (e2e)", () => {
     })
   })
 
+  it("counts only users inside the caller's scope in the directory summary", async () => {
+    const res = await http().get("/users/stats").set("authorization", as("dept-admin-a")).expect(200)
+    const stats = (res.body as Body<{ total: number; surveyors: number; admins: number; pending: number }>).data
+    expect(stats).toMatchObject({ total: 3, surveyors: 1, qcSupervisors: 1, admins: 0, pending: 0 })
+  })
+
   describe("filters below a wider assignment", () => {
     it.each([
       ["state-admin", "districtId", () => GEO.A.districtId],

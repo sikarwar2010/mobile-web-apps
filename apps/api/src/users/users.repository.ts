@@ -71,15 +71,15 @@ export class UsersRepository {
             roleName === "ADMIN"
 
           return this.prisma.db.user.count({
+            // baseWhere may itself hold a tenantRoles scope filter, so it must not share an object with the role filter.
             where: {
-              ...baseWhere,
-              ...(activeOnly ? { isActive: true } : {}),
-              tenantRoles: {
-                some: {
-                  isActive: true,
-                  role: { name: roleName },
+              AND: [
+                baseWhere,
+                {
+                  ...(activeOnly ? { isActive: true } : {}),
+                  tenantRoles: { some: { isActive: true, role: { name: roleName } } },
                 },
-              },
+              ],
             },
           })
         })
