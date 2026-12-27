@@ -90,8 +90,25 @@ export class PhotosService {
     })
   }
 
+  /**
+   * Metadata routes take the object key from the client. A photo row makes its object readable and deletable
+   * through the API, so the key must be one of this survey's own uploads (see StorageService.buildKey).
+   */
+  private assertOwnObjectKey(objectKey: string | undefined, surveyId: string): void {
+    if (objectKey === undefined) return
+    const segments = objectKey.split("/")
+    const own =
+      segments.length === 8 &&
+      segments[0] === "uploads" &&
+      segments[5] === "survey" &&
+      segments[6] === surveyId &&
+      segments.every(segment => segment !== "" && segment !== "." && segment !== "..")
+    if (!own) throw new BadRequestException("objectKey does not belong to this survey")
+  }
+
   async create(dto: CreatePhotoDto, user: AuthenticatedUser) {
     await this.surveysService.assertEditableSurvey(dto.surveyId, user)
+    this.assertOwnObjectKey(dto.objectKey, dto.surveyId)
     return this.photosRepository.create(dto)
   }
 
@@ -151,6 +168,7 @@ export class PhotosService {
   async update(id: string, dto: UpdatePhotoDto, user: AuthenticatedUser) {
     const photo = await this.photosRepository.findById(id)
     await this.surveysService.assertEditableSurvey(photo.surveyId, user)
+    this.assertOwnObjectKey(dto.objectKey, photo.surveyId)
     return this.photosRepository.update(id, dto)
   }
 

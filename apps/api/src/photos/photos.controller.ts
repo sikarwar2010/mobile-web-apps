@@ -13,7 +13,16 @@ import {
   UseInterceptors,
 } from "@nestjs/common"
 import { FileInterceptor } from "@nestjs/platform-express"
-import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiPropertyOptional, ApiTags } from "@nestjs/swagger"
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
+  ApiOperation,
+  ApiPropertyOptional,
+  ApiTags,
+  OmitType,
+  PartialType,
+} from "@nestjs/swagger"
 import { Throttle } from "@nestjs/throttler"
 import { PhotoType } from "@workspace/database"
 import { Type } from "class-transformer"
@@ -57,6 +66,8 @@ class UploadPhotoMetaDto {
   @IsDateString()
   capturedAt?: string
 }
+
+class ReplacePhotoMetaDto extends PartialType(OmitType(UploadPhotoMetaDto, ["surveyId"])) {}
 
 @ApiTags("photos")
 @ApiBearerAuth()
@@ -156,7 +167,7 @@ export class PhotosController {
   replace(
     @Param("id") id: string,
     @UploadedFile() file: Express.Multer.File,
-    @Body() body: { photoType?: PhotoType; width?: number; height?: number; capturedAt?: string },
+    @Body() body: ReplacePhotoMetaDto,
     @CurrentUser() user: AuthenticatedUser
   ) {
     return this.photosService.replace(id, file, user, body)
