@@ -23,6 +23,9 @@
 #   backend.sdvedutech.in → api:4000
 # Traefik is the only ingress; no application ports are published on the host.
 #
+# Restarts: `restart: unless-stopped` only. A `deploy.restart_policy` overrides it, and `on-failure`
+# leaves every service stopped after a server reboot or a Docker upgrade.
+#
 # Postgres 17 note: volumes created with Postgres 16 are not binary-compatible.
 # Dump/restore or recreate the volume before first PG17 start.
 
@@ -57,11 +60,6 @@ services:
       start_period: 10s
     networks:
       - app
-    deploy:
-      restart_policy:
-        condition: on-failure
-        delay: 5s
-        max_attempts: 10
 
   redis:
     image: redis:8-alpine
@@ -79,11 +77,6 @@ services:
       start_period: 5s
     networks:
       - app
-    deploy:
-      restart_policy:
-        condition: on-failure
-        delay: 5s
-        max_attempts: 10
 
   minio:
     # Quay minio/* anonymous pull returns 401; Docker Hub minio/* is gone.
@@ -109,11 +102,6 @@ services:
       start_period: 10s
     networks:
       - app
-    deploy:
-      restart_policy:
-        condition: on-failure
-        delay: 5s
-        max_attempts: 10
 
   minio-init:
     # Same image as server (includes mc). One-shot bucket create; idempotent.
@@ -242,10 +230,6 @@ services:
       - app
       - dokploy-network
     deploy:
-      restart_policy:
-        condition: on-failure
-        delay: 5s
-        max_attempts: 10
       update_config:
         order: start-first
         failure_action: rollback
@@ -297,10 +281,6 @@ services:
     networks:
       - app
     deploy:
-      restart_policy:
-        condition: on-failure
-        delay: 5s
-        max_attempts: 10
       update_config:
         order: start-first
         failure_action: rollback
@@ -357,10 +337,6 @@ services:
       - app
       - dokploy-network
     deploy:
-      restart_policy:
-        condition: on-failure
-        delay: 5s
-        max_attempts: 10
       update_config:
         order: start-first
         failure_action: rollback
