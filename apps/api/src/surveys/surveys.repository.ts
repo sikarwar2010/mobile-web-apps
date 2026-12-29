@@ -3,7 +3,7 @@ import type { Prisma, SurveyStatus } from "@workspace/database"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
 import { buildOrderBy, getSkipTake, toPaginatedResult } from "../common/utils/pagination.util.js"
 import { allocateTempPropertyId, findActiveSurveyIdentityConflict } from "../common/utils/survey-identity.util.js"
-import { buildTenantWhere, canAccessTenant, resolveTenantScope } from "../common/utils/tenant-scope.util.js"
+import { buildTenantWhere, isGeoInScope, resolveTenantScope } from "../common/utils/tenant-scope.util.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import type { CreateSurveyDto, SurveyQueryDto, UpdateSurveyDto } from "./dto/survey.dto.js"
 import type { FieldMetricsScope, SurveyorInfo, WardInfo } from "./field-metrics.js"
@@ -113,6 +113,8 @@ export class SurveysRepository {
                 { respondentName: { contains: query.search, mode: "insensitive" } },
                 { mobileNumber: { contains: query.search, mode: "insensitive" } },
                 { houseDoorNo: { contains: query.search, mode: "insensitive" } },
+                { parcelNumber: { contains: query.search, mode: "insensitive" } },
+                { coOwners: { some: { name: { contains: query.search, mode: "insensitive" } } } },
               ],
             }
           : {},
@@ -202,12 +204,12 @@ export class SurveysRepository {
     if (top.length === 0) return []
 
     const wards = await this.prisma.db.ward.findMany({
-      where: { id: { in: top.map((w) => w.id) } },
+      where: { id: { in: top.map(w => w.id) } },
       select: { id: true, wardName: true, wardNumber: true, ulbId: true },
     })
-    const wardMap = new Map(wards.map((w) => [w.id, w]))
+    const wardMap = new Map(wards.map(w => [w.id, w]))
 
-    return top.map((ward) => {
+    return top.map(ward => {
       const detail = wardMap.get(ward.id)
       return {
         id: ward.id,
@@ -252,7 +254,7 @@ export class SurveysRepository {
     if (!survey) throw new NotFoundException("Survey not found")
 
     if (
-      !canAccessTenant(scope, {
+      !isGeoInScope(scope, {
         stateId: survey.stateId,
         districtId: survey.districtId,
         ulbId: survey.ulbId,
@@ -276,7 +278,7 @@ export class SurveysRepository {
     data: CreateSurveyDto & { createdById: string; assignedToId?: string; assignedAt?: Date },
     changedBy: string
   ) {
-    return this.prisma.db.$transaction(async (tx) => {
+    return this.prisma.db.$transaction(async tx => {
       const survey = await tx.survey.create({
         data: {
           ...data,
@@ -309,8 +311,63 @@ export class SurveysRepository {
     })
   }
 
+  /**
+   * Patch fields, bump `serverVersion`, optionally move DRAFT → IN_PROGRESS, and write audit rows
+   * in one transaction. A stale version loses with count 0.
+   */
+  async updateWithConcurrency(params: {
+    id: string
+    data: UpdateSurveyDto
+    expectedVersion: number
+    changedBy: string
+    fromStatus: SurveyStatus
+    nextStatus?: SurveyStatus
+  }) {
+    const { capturedAt, ...rest } = params.data
+    return this.prisma.db.$transaction(async tx => {
+      const updated = await tx.survey.updateMany({
+        where: {
+          id: params.id,
+          deletedAt: null,
+          serverVersion: params.expectedVersion,
+          surveyStatus: params.fromStatus,
+        },
+        data: {
+          ...(rest as Prisma.SurveyUpdateManyMutationInput),
+          ...(capturedAt !== undefined ? { capturedAt: capturedAt ? new Date(capturedAt) : null } : {}),
+          serverVersion: { increment: 1 },
+          ...(params.nextStatus ? { surveyStatus: params.nextStatus } : {}),
+        },
+      })
+      if (updated.count === 0) {
+        return null
+      }
+
+      await createSurveyAuditRow(tx, {
+        surveyId: params.id,
+        action: "UPDATED",
+        newValue: { serverVersion: params.expectedVersion + 1 },
+        changedBy: params.changedBy,
+      })
+      if (params.nextStatus) {
+        await createSurveyAuditRow(tx, {
+          surveyId: params.id,
+          action: "STATUS_IN_PROGRESS",
+          oldValue: { surveyStatus: params.fromStatus },
+          newValue: { surveyStatus: params.nextStatus },
+          changedBy: params.changedBy,
+        })
+      }
+
+      return tx.survey.findFirstOrThrow({
+        where: { id: params.id },
+        include: surveyInclude,
+      })
+    })
+  }
+
   softDelete(id: string, changedBy: string) {
-    return this.prisma.db.$transaction(async (tx) => {
+    return this.prisma.db.$transaction(async tx => {
       const survey = await tx.survey.update({
         where: { id },
         data: { deletedAt: new Date() },
@@ -338,7 +395,7 @@ export class SurveysRepository {
     })
     if (!existing) throw new NotFoundException("Deleted survey not found")
 
-    return this.prisma.db.$transaction(async (tx) => {
+    return this.prisma.db.$transaction(async tx => {
       const conflict = await findActiveSurveyIdentityConflict(tx, {
         ulbId: existing.ulbId,
         propertyId: existing.propertyId,
@@ -393,7 +450,7 @@ export class SurveysRepository {
     /** Mark every open QC remark resolved (correction resubmitted). */
     resolveOpenQcRemarks?: boolean
   }) {
-    return this.prisma.db.$transaction(async (tx) => {
+    return this.prisma.db.$transaction(async tx => {
       const updated = await tx.survey.updateMany({
         where: {
           id: params.id,
@@ -411,7 +468,7 @@ export class SurveysRepository {
 
       if (params.createQcRemarks?.length) {
         await tx.qcRemark.createMany({
-          data: params.createQcRemarks.map((remark) => ({
+          data: params.createQcRemarks.map(remark => ({
             surveyId: params.id,
             authorId: params.changedBy,
             body: remark.body,
@@ -529,14 +586,14 @@ export class SurveysRepository {
     if (missingWardSurveys > 0) {
       this.logger.warn(`fieldMetrics: ${missingWardSurveys} surveys grouped with a null wardId (scope=${opts.scope})`)
     }
-    const wardIds = [...new Set(statusRows.map((row) => row.wardId).filter((id): id is string => Boolean(id)))]
+    const wardIds = [...new Set(statusRows.map(row => row.wardId).filter((id): id is string => Boolean(id)))]
     const wardRows = wardIds.length
       ? await this.prisma.db.ward.findMany({
           where: { id: { in: wardIds } },
           select: { id: true, wardNumber: true, wardName: true, ulb: { select: { name: true } } },
         })
       : []
-    const wards: WardInfo[] = wardRows.map((w) => ({
+    const wards: WardInfo[] = wardRows.map(w => ({
       id: w.id,
       wardNumber: w.wardNumber,
       wardName: w.wardName,
@@ -575,7 +632,7 @@ export class SurveysRepository {
           }),
     }
 
-    const assigneeIds = [...new Set(statusRows.map((r) => r.assignedToId).filter((id): id is string => Boolean(id)))]
+    const assigneeIds = [...new Set(statusRows.map(r => r.assignedToId).filter((id): id is string => Boolean(id)))]
 
     const [surveyorRoles, assignees, activityRows] = await Promise.all([
       this.prisma.db.userTenantRole.findMany({
@@ -633,7 +690,7 @@ export class SurveysRepository {
   }
 
   async assignSurvey(params: { id: string; assigneeId: string; changedBy: string; previousAssigneeId: string }) {
-    return this.prisma.db.$transaction(async (tx) => {
+    return this.prisma.db.$transaction(async tx => {
       const survey = await tx.survey.update({
         where: { id: params.id },
         data: {

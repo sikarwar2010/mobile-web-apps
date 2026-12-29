@@ -24,7 +24,7 @@ type TrackerRequest = {
  */
 @Injectable()
 export class UserThrottlerGuard extends ThrottlerGuard {
-  private readonly logger = new Logger(UserThrottlerGuard.name)
+  protected override readonly logger = new Logger(UserThrottlerGuard.name)
   private readonly allowDevAuth: boolean
   private readonly clockSkewInMs: number
   private instances: ClerkInstance[] | null = null
@@ -131,5 +131,5 @@ function readBearerToken(req: TrackerRequest): string | null {
 
 function looksLikeJwt(token: string): boolean {
   const parts = token.split(".")
-  return parts.length === 3 && parts.every((part) => part.length > 0)
+  return parts.length === 3 && parts.every(part => part.length > 0)
 }

@@ -1,4 +1,5 @@
 import { ApiUrlConfigurationError, getApiBaseUrl } from "@/lib/env"
+import { randomUUID } from "expo-crypto"
 import { fetch as expoFetch } from "expo/fetch"
 import { friendlyHttpMessage } from "./error-messages"
 
@@ -80,6 +81,8 @@ async function buildHeaders(init?: HeadersInit, body?: RequestInit["body"]): Pro
   if (!headers.has("Content-Type") && !(body instanceof FormData)) {
     headers.set("Content-Type", "application/json")
   }
+  // Random per attempt. The API writes it to its logs, so a failed request can be traced without personal data.
+  if (!headers.has("X-Request-Id")) headers.set("X-Request-Id", randomUUID())
   // Prefer an explicit Authorization header (one-token profile loads) over a second getToken().
   if (!headers.has("Authorization") && tokenGetter) {
     const token = await tokenGetter()
@@ -148,6 +151,17 @@ async function parseEnvelope<T>(response: Response): Promise<T> {
   return envelope.data
 }
 
+/** `?a=1&b=2`, leaving out empty values. */
+export function toQuery(params: Record<string, string | number | boolean | undefined | null>): string {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === "") continue
+    search.set(key, String(value))
+  }
+  const text = search.toString()
+  return text ? `?${text}` : ""
+}
+
 type FetchImpl = (
   url: string,
   init: { method?: string; headers: Headers; body?: BodyInit | null; signal: AbortSignal }
@@ -159,11 +173,19 @@ export async function apiRequest<T>(
   timeoutMs = DEFAULT_TIMEOUT_MS,
   fetchImpl: FetchImpl = fetch
 ): Promise<T> {
-  const headers = await buildHeaders(init.headers, init.body)
   const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
+  let timedOut = false
+  const timeoutId = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, timeoutMs)
+  const callerSignal = init.signal
+  const onCallerAbort = () => controller.abort()
+  if (callerSignal?.aborted) controller.abort()
+  else callerSignal?.addEventListener("abort", onCallerAbort)
 
   try {
+    const headers = await buildHeaders(init.headers, init.body)
     const response = await fetchImpl(resolveUrl(path), {
       ...init,
       headers,
@@ -171,20 +193,30 @@ export async function apiRequest<T>(
     })
     return await parseEnvelope<T>(response)
   } catch (error) {
-    if (isApiClientError(error)) {
+    // A body cut off by the timeout surfaces as a parse error, so the timeout is checked first.
+    if (isApiClientError(error) && !(timedOut && error.kind === "parse")) {
       throw error
     }
-    if (error instanceof Error && error.name === "AbortError") {
+    if (callerSignal?.aborted && !timedOut) {
+      throw error
+    }
+    if (timedOut || (error instanceof Error && error.name === "AbortError")) {
       throw new ApiClientError("The request timed out. Check your connection and try again.", 0, null, "timeout")
     }
-    throw new ApiClientError("Unable to reach the server. Check your network and API URL.", 0, null, "network")
+    throw new ApiClientError(
+      "Unable to reach the server. Check your internet connection and try again.",
+      0,
+      null,
+      "network"
+    )
   } finally {
     clearTimeout(timeoutId)
+    callerSignal?.removeEventListener("abort", onCallerAbort)
   }
 }
 
-export async function apiGet<T>(path: string): Promise<T> {
-  return apiRequest<T>(path, { method: "GET" })
+export async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
+  return apiRequest<T>(path, { method: "GET", signal })
 }
 
 export async function apiPost<T>(path: string, body?: unknown): Promise<T> {

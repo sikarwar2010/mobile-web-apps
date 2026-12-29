@@ -12,8 +12,18 @@ import {
   UploadedFile,
   UseInterceptors,
 } from "@nestjs/common"
+import { Public } from "../common/decorators/public.decorator.js"
 import { FileInterceptor } from "@nestjs/platform-express"
-import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiPropertyOptional, ApiTags } from "@nestjs/swagger"
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
+  ApiOperation,
+  ApiPropertyOptional,
+  ApiTags,
+  OmitType,
+  PartialType,
+} from "@nestjs/swagger"
 import { Throttle } from "@nestjs/throttler"
 import { PhotoType } from "@workspace/database"
 import { Type } from "class-transformer"
@@ -58,6 +68,8 @@ class UploadPhotoMetaDto {
   capturedAt?: string
 }
 
+class ReplacePhotoMetaDto extends PartialType(OmitType(UploadPhotoMetaDto, ["surveyId"])) {}
+
 @ApiTags("photos")
 @ApiBearerAuth()
 @Controller("photos")
@@ -68,6 +80,18 @@ export class PhotosController {
   @RequirePermission(PERMISSIONS.SURVEY_VIEW)
   findAll(@Query() query: PhotoQueryDto, @CurrentUser() user: AuthenticatedUser) {
     return this.photosService.findAll(query, user, query.surveyId)
+  }
+
+  @Public()
+  @Get("access/:id")
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @ApiOperation({ summary: "Stream a survey photo using a short-lived HMAC token (Excel Parcel Images)" })
+  async streamByAccessToken(@Param("id") id: string, @Query("token") token: string | undefined) {
+    const file = await this.photosService.getFileStreamByAccessToken(id, token)
+    return new StreamableFile(file.stream, {
+      type: file.contentType,
+      length: file.contentLength,
+    })
   }
 
   @Get(":id/download")
@@ -156,7 +180,7 @@ export class PhotosController {
   replace(
     @Param("id") id: string,
     @UploadedFile() file: Express.Multer.File,
-    @Body() body: { photoType?: PhotoType; width?: number; height?: number; capturedAt?: string },
+    @Body() body: ReplacePhotoMetaDto,
     @CurrentUser() user: AuthenticatedUser
   ) {
     return this.photosService.replace(id, file, user, body)

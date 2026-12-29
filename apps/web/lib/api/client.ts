@@ -8,9 +8,11 @@ export const apiClient = axios.create({
   headers: { "Content-Type": "application/json" },
 })
 
-let tokenGetter: (() => Promise<string | null>) | null = null
+type TokenGetter = (options?: { skipCache?: boolean }) => Promise<string | null>
 
-export function setApiTokenGetter(getter: () => Promise<string | null>) {
+let tokenGetter: TokenGetter | null = null
+
+export function setApiTokenGetter(getter: TokenGetter) {
   tokenGetter = getter
 }
 
@@ -42,7 +44,8 @@ apiClient.interceptors.response.use(
 
     if (config && error.response?.status === 401 && !config._retry401 && tokenGetter) {
       config._retry401 = true
-      const token = await tokenGetter()
+      // The cached token was just refused, so ask Clerk for a new one.
+      const token = await tokenGetter({ skipCache: true })
       if (token) {
         if (typeof config.headers?.set === "function") {
           config.headers.set("Authorization", `Bearer ${token}`)

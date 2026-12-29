@@ -1,73 +1,75 @@
-import { colors, radius, spacing } from "@/theme";
-import type { ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
-import { AuthBrandHeader } from "./AuthBrandHeader";
+import { Screen, Text } from "@/components/ui"
+import { useI18n } from "@/lib/i18n"
+import { spacing, touchTarget } from "@/theme"
+import type { ReactNode } from "react"
+import { Pressable, StyleSheet, View } from "react-native"
+import { BrandLogo } from "./BrandLogo"
 
-type Props = {
-  caption: string;
-  title?: string;
-  children: ReactNode;
-  footer?: ReactNode;
-};
-
-/**
- * Enterprise auth layout: navy wash, brand hero, elevated form panel.
- */
-export function AuthScreenShell({ caption, title, children, footer }: Props) {
+/** Layout of every signed-out screen: logo, title, form, link to the other form, credits. */
+export function AuthScreenShell({
+  title,
+  caption,
+  children,
+  footer,
+}: {
+  title: string
+  caption: string
+  children: ReactNode
+  footer?: { prompt?: string; actionLabel: string; onPress: () => void }
+}) {
+  const { t, language, setLanguage } = useI18n()
   return (
-    <View style={styles.root}>
-      <View style={styles.heroWash} pointerEvents="none" />
-      <View style={styles.accentBar} pointerEvents="none" />
-      <AuthBrandHeader caption={caption} title={title} />
-      <View style={styles.panel}>{children}</View>
-      {footer ? <View style={styles.footer}>{footer}</View> : null}
-    </View>
-  );
+    <Screen scroll keyboard>
+      <View style={styles.body}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={language === "en" ? "हिन्दी में देखें" : "Show in English"}
+          onPress={() => setLanguage(language === "en" ? "hi" : "en")}
+          style={styles.language}
+        >
+          <Text variant="label" tone="action">
+            {language === "en" ? "हिन्दी" : "English"}
+          </Text>
+        </Pressable>
+        <BrandLogo />
+        <View style={styles.intro}>
+          <Text variant="title" accessibilityRole="header">
+            {t(title)}
+          </Text>
+          <Text tone="secondary">{t(caption)}</Text>
+        </View>
+        <View style={styles.form}>{children}</View>
+        {footer ? (
+          <View style={styles.footer}>
+            {footer.prompt ? <Text tone="secondary">{t(footer.prompt)}</Text> : null}
+            <AuthLink label={footer.actionLabel} onPress={footer.onPress} />
+          </View>
+        ) : null}
+        <Text variant="caption" tone="secondary" style={styles.credit}>
+          Powered by RingerLabs Technologies
+        </Text>
+      </View>
+    </Screen>
+  )
+}
+
+export function AuthLink({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+  const { t } = useI18n()
+  return (
+    <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={styles.link}>
+      <Text variant="bodyStrong" tone="action">
+        {t(label)}
+      </Text>
+    </Pressable>
+  )
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    position: "relative",
-  },
-  heroWash: {
-    position: "absolute",
-    top: -spacing.xxl,
-    left: -spacing.xl,
-    right: -spacing.xl,
-    height: 220,
-    backgroundColor: colors.surfaceMuted,
-    borderBottomLeftRadius: radius.xl,
-    borderBottomRightRadius: radius.xl,
-    opacity: 0.9,
-  },
-  accentBar: {
-    position: "absolute",
-    top: 0,
-    left: spacing.xl,
-    right: spacing.xl,
-    height: 3,
-    backgroundColor: colors.primary,
-    borderRadius: radius.full,
-    opacity: 0.85,
-  },
-  panel: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.xl,
-    gap: spacing.lg,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.06,
-    shadowRadius: 16,
-    elevation: 2,
-  },
-  footer: {
-    marginTop: spacing.xl,
-    paddingBottom: spacing.xl,
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-});
+  body: { flexGrow: 1, gap: spacing.xl, width: "100%", maxWidth: 480, alignSelf: "center" },
+  language: { alignSelf: "flex-end", minHeight: touchTarget, justifyContent: "center", paddingHorizontal: spacing.sm },
+  intro: { gap: spacing.xs },
+  form: { gap: spacing.lg },
+  footer: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: spacing.xs },
+  link: { minHeight: touchTarget, justifyContent: "center", paddingHorizontal: spacing.xs },
+  credit: { textAlign: "center", marginTop: "auto" },
+})

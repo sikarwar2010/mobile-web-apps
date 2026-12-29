@@ -18,6 +18,7 @@ import {
   type FloorAssessmentRowDto,
 } from "./demand-notice.types.js"
 import type { DemandNoticeListQueryDto, DemandNoticePrintTokenDto } from "./dto/demand-notice.dto.js"
+import { AssessmentLookups } from "./lib/assessment-lookups.js"
 import { DEMAND_NOTICE_WARD_PDF_MAX, PRINT_TOKEN_TTL_MS, signPrintToken, verifyPrintToken } from "./lib/print-token.js"
 import {
   computeDemandTotals,
@@ -77,12 +78,13 @@ export class DemandNoticesService {
       }),
     ])
 
+    const lookups = new AssessmentLookups(this.prisma.db)
     const rows: DemandNoticeRegisterRowDto[] = []
     let pageDemandSum = 0
     let rateMissingCount = 0
 
     for (const survey of surveys) {
-      const doc = await this.buildDocumentFromSurvey(survey, { skipPhotos: true })
+      const doc = await this.buildDocumentFromSurvey(survey, lookups, { skipPhotos: true })
       const rateMissing = doc.assessment.rateMissing
       if (rateMissing) rateMissingCount += 1
       else pageDemandSum += doc.assessment.totalAnnualDemand
@@ -131,7 +133,7 @@ export class DemandNoticesService {
       }
     }
 
-    return this.buildDocumentFromSurvey(survey)
+    return this.buildDocumentFromSurvey(survey, new AssessmentLookups(this.prisma.db))
   }
 
   async listWardDocuments(
@@ -152,9 +154,10 @@ export class DemandNoticesService {
         `Ward has more than ${DEMAND_NOTICE_WARD_PDF_MAX} approved notices. Narrow the filter.`
       )
     }
+    const lookups = new AssessmentLookups(this.prisma.db)
     const docs: DemandNoticeDocumentDto[] = []
     for (const survey of surveys) {
-      docs.push(await this.buildDocumentFromSurvey(survey))
+      docs.push(await this.buildDocumentFromSurvey(survey, lookups))
     }
     return docs
   }
@@ -276,6 +279,7 @@ export class DemandNoticesService {
 
   private async buildDocumentFromSurvey(
     survey: SurveyWithRelations,
+    lookups: AssessmentLookups,
     opts?: { skipPhotos?: boolean }
   ): Promise<DemandNoticeDocumentDto> {
     const primaryOwner = survey.coOwners[0]
@@ -287,7 +291,7 @@ export class DemandNoticesService {
       .join(", ")
 
     const office = this.buildOffice(survey)
-    const assessment = await this.computeAssessment(survey)
+    const assessment = await this.computeAssessment(survey, lookups)
 
     let frontPhotoUrl: string | null = null
     let sidePhotoUrl: string | null = null
@@ -341,7 +345,10 @@ export class DemandNoticesService {
     }
   }
 
-  private async computeAssessment(survey: SurveyWithRelations): Promise<DemandNoticeAssessmentDto> {
+  private async computeAssessment(
+    survey: SurveyWithRelations,
+    lookups: AssessmentLookups
+  ): Promise<DemandNoticeAssessmentDto> {
     const empty = (reason: string): DemandNoticeAssessmentDto => ({
       floorRows: [],
       totalArea: 0,
@@ -362,23 +369,10 @@ export class DemandNoticesService {
       rateMissingReason: reason,
     })
 
-    const ayEntry = await this.prisma.db.referenceEntry.findFirst({
-      where: {
-        code: survey.assessmentYear,
-        status: "ACTIVE",
-        category: { code: "ASSESSMENT_YEAR" },
-      },
-    })
+    const ayEntry = await lookups.activeEntry("ASSESSMENT_YEAR", survey.assessmentYear)
     if (!ayEntry) return empty(`Assessment year catalog entry missing for ${survey.assessmentYear}`)
 
-    const taxConfig = await this.prisma.db.taxConfig.findUnique({
-      where: {
-        wardId_assessmentYearId: { wardId: survey.wardId, assessmentYearId: ayEntry.id },
-      },
-      include: {
-        cells: { include: { roadWidthEntry: true, constructionEntry: true } },
-      },
-    })
+    const taxConfig = await lookups.taxConfig(survey.wardId, ayEntry.id)
     if (!taxConfig || taxConfig.status !== "PUBLISHED") {
       return empty("Published tax config not found for this ward and assessment year")
     }
@@ -392,9 +386,7 @@ export class DemandNoticesService {
     const zoneCode = survey.taxRateZone
     if (!zoneCode) return empty("Survey tax rate zone is missing")
 
-    const roadEntry = await this.prisma.db.referenceEntry.findFirst({
-      where: { code: zoneCode, status: "ACTIVE", category: { code: "TAX_RATE_ZONE" } },
-    })
+    const roadEntry = await lookups.activeEntry("TAX_RATE_ZONE", zoneCode)
     if (!roadEntry) return empty(`Tax rate zone catalog entry missing for ${zoneCode}`)
 
     const floorRows: FloorAssessmentRowDto[] = []
@@ -406,15 +398,13 @@ export class DemandNoticesService {
       if (!constructionCode) {
         return empty(`Floor ${floor.floorPosition} missing construction type`)
       }
-      const constructionEntry = await this.prisma.db.referenceEntry.findFirst({
-        where: { code: constructionCode, status: "ACTIVE", category: { code: "CONSTRUCTION_TYPE" } },
-      })
+      const constructionEntry = await lookups.activeEntry("CONSTRUCTION_TYPE", constructionCode)
       if (!constructionEntry) {
         return empty(`Construction catalog entry missing for ${constructionCode}`)
       }
 
       const cell = taxConfig.cells.find(
-        (c) => c.roadWidthEntryId === roadEntry.id && c.constructionEntryId === constructionEntry.id
+        c => c.roadWidthEntryId === roadEntry.id && c.constructionEntryId === constructionEntry.id
       )
       const annualRate = cell ? toNumber(cell.annualRatePerSqFt) : 0
       if (!cell || annualRate <= 0) {
@@ -449,7 +439,7 @@ export class DemandNoticesService {
 
     if (floorRows.length === 0) {
       // Fallback: use total built area with first available cell for zone
-      const anyCell = taxConfig.cells.find((c) => c.roadWidthEntryId === roadEntry.id)
+      const anyCell = taxConfig.cells.find(c => c.roadWidthEntryId === roadEntry.id)
       const annualRate = anyCell ? toNumber(anyCell.annualRatePerSqFt) : 0
       if (!anyCell || annualRate <= 0) return empty("No floors and no usable rate cell")
       const areaSqFt = toNumber(survey.totalBuiltAreaSqFt) || toNumber(survey.plinthAreaSqFt)
@@ -524,7 +514,7 @@ export class DemandNoticesService {
     }>
   ): Promise<{ front: string | null; side: string | null }> {
     const pick = async (type: PhotoType): Promise<string | null> => {
-      const photo = photos.find((p) => p.photoType === type)
+      const photo = photos.find(p => p.photoType === type)
       if (!photo) return null
       if (photo.sourceUrl && /^https?:\/\//i.test(photo.sourceUrl)) return photo.sourceUrl
       if (photo.url && /^https?:\/\//i.test(photo.url)) return photo.url

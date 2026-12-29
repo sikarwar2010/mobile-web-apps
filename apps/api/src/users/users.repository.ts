@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from "@nestjs/common"
 import type { Prisma } from "@workspace/database"
 import { buildOrderBy, getSkipTake, toPaginatedResult } from "../common/utils/pagination.util.js"
 import { PrismaService } from "../prisma/prisma.service.js"
-import type { AssignTenantRoleDto, CreateUserDto, ListUsersQueryDto, UpdateUserDto } from "./dto/user.dto.js"
+import type { CreateUserDto, ListUsersQueryDto, UpdateUserDto } from "./dto/user.dto.js"
 
 const tenantRoleInclude = {
   role: true,
@@ -63,7 +63,7 @@ export class UsersRepository {
       this.prisma.db.user.count({ where: { ...baseWhere, isActive: true } }),
       this.prisma.db.user.count({ where: { ...baseWhere, isActive: false } }),
       Promise.all(
-        roleNames.map((roleName) => {
+        roleNames.map(roleName => {
           const activeOnly =
             roleName === "SURVEYOR" ||
             roleName === "QC_SUPERVISOR" ||
@@ -71,15 +71,15 @@ export class UsersRepository {
             roleName === "ADMIN"
 
           return this.prisma.db.user.count({
+            // baseWhere may itself hold a tenantRoles scope filter, so it must not share an object with the role filter.
             where: {
-              ...baseWhere,
-              ...(activeOnly ? { isActive: true } : {}),
-              tenantRoles: {
-                some: {
-                  isActive: true,
-                  role: { name: roleName },
+              AND: [
+                baseWhere,
+                {
+                  ...(activeOnly ? { isActive: true } : {}),
+                  tenantRoles: { some: { isActive: true, role: { name: roleName } } },
                 },
-              },
+              ],
             },
           })
         })
@@ -113,7 +113,7 @@ export class UsersRepository {
       deptAdmins: byRole.DEPT_ADMIN,
       deptClerks: byRole.DEPT_CLERK,
       deptOperators: byRole.DEPT_OPERATOR,
-      locationsAssigned: locationRows.filter((r) => r.ulbId).length,
+      locationsAssigned: locationRows.filter(r => r.ulbId).length,
       byRole,
     }
   }
@@ -183,7 +183,7 @@ export class UsersRepository {
     if (roleFilters.length === 1) {
       where.tenantRoles = { some: roleFilters[0] }
     } else if (roleFilters.length > 1) {
-      where.AND = roleFilters.map((f) => ({ tenantRoles: { some: f } }))
+      where.AND = roleFilters.map(f => ({ tenantRoles: { some: f } }))
     }
 
     return where
@@ -215,83 +215,78 @@ export class UsersRepository {
     return this.prisma.db.user.update({ where: { id }, data })
   }
 
-  async assignTenantRole(dto: AssignTenantRoleDto, assignedBy: string) {
-    return this.prisma.db.userTenantRole.create({
-      data: {
-        userId: dto.userId,
-        roleId: dto.roleId,
-        stateId: dto.stateId,
-        districtId: dto.districtId,
-        ulbId: dto.ulbId,
-        wardId: dto.wardId,
-        assignedBy,
-      },
-      include: tenantRoleInclude,
-    })
-  }
-
   /**
-   * Deactivate all active roles for the user, then create one row per allotment
-   * (same roleId, different geography). Runs in a single transaction.
+   * Deactivate all active roles for the user, create one row per allotment (same roleId, different
+   * geography) and write the audit row. One transaction: a failure must not leave the user role-less.
    */
-  async replaceActiveTenantRoles(
-    userId: string,
-    roleId: string,
+  async replaceActiveTenantRoles(input: {
+    userId: string
+    roleId: string
     allotments: Array<{
-      stateId: string
-      districtId: string
-      ulbId: string
+      stateId: string | null
+      districtId: string | null
+      ulbId: string | null
       wardId: string | null
-    }>,
+    }>
     assignedBy: string
-  ) {
-    return this.prisma.db.$transaction(async (tx) => {
+    audit: Prisma.InputJsonObject
+  }) {
+    const { userId, roleId, allotments, assignedBy, audit } = input
+    return this.prisma.db.$transaction(async tx => {
       await tx.userTenantRole.updateMany({
         where: { userId, isActive: true },
         data: { isActive: false, deactivatedAt: new Date(), deactivatedBy: assignedBy },
       })
 
-      const created: Array<{
-        id: string
-        userId: string
-        roleId: string
-        stateId: string | null
-        districtId: string | null
-        ulbId: string | null
-        wardId: string | null
-        isActive: boolean
-      }> = []
+      const created: Array<Prisma.UserTenantRoleGetPayload<{ include: typeof tenantRoleInclude }>> = []
       for (const geo of allotments) {
         created.push(
           await tx.userTenantRole.create({
-            data: {
-              userId,
-              roleId,
-              stateId: geo.stateId,
-              districtId: geo.districtId,
-              ulbId: geo.ulbId,
-              wardId: geo.wardId,
-              assignedBy,
-            },
+            data: { userId, roleId, ...geo, assignedBy },
             include: tenantRoleInclude,
           })
         )
       }
+
+      await tx.securityAudit.create({
+        data: {
+          action: "ROLE_ASSIGNED",
+          actorId: assignedBy,
+          targetType: "UserTenantRole",
+          targetId: userId,
+          newValue: audit,
+        },
+      })
+      await tx.configAuditLog.create({
+        data: {
+          entityType: "UserTenantRole",
+          entityId: userId,
+          action: "ROLE_ASSIGNED",
+          newValue: audit,
+          actorId: assignedBy,
+        },
+      })
       return created
     })
   }
 
-  async deactivateActiveRolesForUser(userId: string, deactivatedBy: string) {
-    return this.prisma.db.userTenantRole.updateMany({
-      where: { userId, isActive: true },
-      data: { isActive: false, deactivatedAt: new Date(), deactivatedBy },
-    })
-  }
-
-  async deactivateTenantRole(id: string, deactivatedBy: string) {
-    return this.prisma.db.userTenantRole.update({
-      where: { id },
-      data: { isActive: false, deactivatedAt: new Date(), deactivatedBy },
+  async deactivateTenantRole(id: string, deactivatedBy: string, previous: Prisma.InputJsonObject) {
+    return this.prisma.db.$transaction(async tx => {
+      const updated = await tx.userTenantRole.update({
+        where: { id },
+        data: { isActive: false, deactivatedAt: new Date(), deactivatedBy },
+      })
+      await tx.securityAudit.create({
+        data: {
+          action: "ROLE_DEACTIVATED",
+          actorId: deactivatedBy,
+          targetType: "UserTenantRole",
+          targetId: id,
+          oldValue: { ...previous, isActive: true },
+          newValue: { isActive: false },
+        },
+      })
+      return updated
     })
   }
 
@@ -358,7 +353,7 @@ export class UsersRepository {
     if (!user.isActive) return "noop"
 
     const now = new Date()
-    await this.prisma.db.$transaction(async (tx) => {
+    await this.prisma.db.$transaction(async tx => {
       await tx.user.update({
         where: { id: input.userId },
         data: { isActive: false },
@@ -397,5 +392,36 @@ export class UsersRepository {
   async hardDelete(id: string) {
     await this.findById(id)
     return this.prisma.db.user.delete({ where: { id } })
+  }
+
+  /** Read-only: active field-role rows missing State, District, or ULB. Never remediates. */
+  async findInvalidFieldAssignments() {
+    const rows = await this.prisma.db.userTenantRole.findMany({
+      where: {
+        isActive: true,
+        user: { isActive: true },
+        role: { name: { in: ["SURVEYOR", "FIELD_SUPERVISOR", "QC_SUPERVISOR"] } },
+      },
+      include: {
+        user: { select: { id: true, email: true, fullName: true } },
+        role: { select: { name: true } },
+      },
+      orderBy: { assignedAt: "asc" },
+    })
+
+    return rows
+      .filter(row => !row.stateId || !row.districtId || !row.ulbId)
+      .map(row => ({
+        assignmentId: row.id,
+        userId: row.user.id,
+        email: row.user.email,
+        fullName: row.user.fullName,
+        roleName: row.role.name,
+        stateId: row.stateId,
+        districtId: row.districtId,
+        ulbId: row.ulbId,
+        wardId: row.wardId,
+        reason: "Field role is missing State, District, or ULB",
+      }))
   }
 }

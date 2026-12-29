@@ -4,9 +4,8 @@ import { NestFactory } from "@nestjs/core"
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger"
 import compression from "compression"
 import helmet from "helmet"
-import { randomUUID } from "node:crypto"
-import { pinoHttp } from "pino-http"
 import { AppModule } from "./app.module.js"
+import { createHttpLogger } from "./common/logging/http-logger.js"
 import { TRAEFIK_TRUST_PROXY } from "./config/trust-proxy.js"
 
 async function bootstrap() {
@@ -37,18 +36,7 @@ async function bootstrap() {
 
   app.use(helmet())
   app.use(compression())
-  app.use(
-    pinoHttp({
-      genReqId: (req, res) => {
-        const header = req.headers["x-request-id"]
-        const fromHeader = Array.isArray(header) ? header[0] : header
-        const requestId = typeof fromHeader === "string" && fromHeader.length > 0 ? fromHeader : randomUUID()
-        res.setHeader("x-request-id", requestId)
-        return requestId
-      },
-      level: configService.get<string>("LOG_LEVEL") ?? (nodeEnv === "production" ? "info" : "debug"),
-    })
-  )
+  app.use(createHttpLogger(configService.get<string>("LOG_LEVEL") ?? (nodeEnv === "production" ? "info" : "debug")))
 
   app.useGlobalPipes(
     new ValidationPipe({
@@ -61,7 +49,7 @@ async function bootstrap() {
 
   const corsOrigin = configService.get<string>("CORS_ORIGIN") ?? "http://localhost:3000"
   app.enableCors({
-    origin: corsOrigin.split(",").map((origin) => origin.trim()),
+    origin: corsOrigin.split(",").map(origin => origin.trim()),
     credentials: true,
   })
 
@@ -81,13 +69,15 @@ async function bootstrap() {
   // Keep bootstrap generic: environment validation owns fail-fast configuration checks.
   const bootstrapAdmins = (configService.get<string>("BOOTSTRAP_ADMIN_CLERK_USER_IDS") ?? "")
     .split(",")
-    .map((id) => id.trim())
+    .map(id => id.trim())
     .filter(Boolean)
   if (bootstrapAdmins.length > 0) {
     console.log(`BOOTSTRAP_ADMIN_CLERK_USER_IDS configured (${bootstrapAdmins.length} id(s))`)
   } else {
     console.warn(
-      "BOOTSTRAP_ADMIN_CLERK_USER_IDS is empty — until an ADMIN has signed in, the first admin-instance Clerk sign-in becomes ADMIN"
+      configService.get<string>("NODE_ENV") === "production"
+        ? "BOOTSTRAP_ADMIN_CLERK_USER_IDS is empty — new accounts wait for approval; create the first ADMIN with `pnpm admin:promote`"
+        : "BOOTSTRAP_ADMIN_CLERK_USER_IDS is empty — until an ADMIN has signed in, the first admin-instance Clerk sign-in becomes ADMIN"
     )
   }
 

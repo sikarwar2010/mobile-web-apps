@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 
 ARG NODE_VERSION=24
-ARG PNPM_VERSION=12.5.1
-ARG TURBO_VERSION=2.10.12
+ARG PNPM_VERSION=12.28.0
+ARG TURBO_VERSION=2.11.17
 
 FROM node:${NODE_VERSION}-bookworm-slim AS base
 # ARG before FROM is not in stage scope — redeclare for corepack.
@@ -64,6 +64,7 @@ RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
   && if [ -d /app/packages/database/dist ]; then cp -r /app/packages/database/dist /deploy/packages/database/dist; fi \
   && if [ -d /app/packages/database/src/generated ]; then cp -r /app/packages/database/src/generated /deploy/packages/database/src/generated; fi \
   && cp /app/packages/database/package.json /deploy/packages/database/package.json \
+  && sed -i 's/\r$//' /deploy/apps/worker/docker-entrypoint.sh \
   && chmod +x /deploy/apps/worker/docker-entrypoint.sh \
   && rm -rf /deploy/node_modules/.cache \
   && find /deploy -type d \( -name 'ms-playwright' -o -name '.local-chromium' \) -print0 2>/dev/null \

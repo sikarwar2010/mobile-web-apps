@@ -11,7 +11,7 @@ import {
 } from "@workspace/ui/components/dialog"
 import { Input } from "@workspace/ui/components/input"
 import { Label } from "@workspace/ui/components/label"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 
 export function BulkConfirmDialog({
   open,
@@ -33,10 +33,11 @@ export function BulkConfirmDialog({
   onConfirm: () => void | Promise<void>
 }) {
   const [typed, setTyped] = useState("")
-
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
     if (!open) setTyped("")
-  }, [open])
+  }
 
   const matched = typed.trim().toUpperCase() === confirmWord
 

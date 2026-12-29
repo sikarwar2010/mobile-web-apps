@@ -3,6 +3,7 @@ import type { Prisma } from "@workspace/database"
 import type { PaginationQueryDto } from "../common/dto/pagination-query.dto.js"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
 import { buildOrderBy, getSkipTake, toPaginatedResult } from "../common/utils/pagination.util.js"
+import { prismaUniqueFields } from "../common/utils/prisma-error.util.js"
 import { resolveTenantScope } from "../common/utils/tenant-scope.util.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import type { CreateStateDto, UpdateStateDto } from "./dto/geo.dto.js"
@@ -14,11 +15,8 @@ function isUniqueViolation(error: unknown): boolean {
 /** State.code is the only unique field — any P2002 on state write is a code conflict. */
 function isStateCodeConflict(error: unknown): boolean {
   if (!isUniqueViolation(error)) return false
-  const target = (error as { meta?: { target?: string[] | string } }).meta?.target
-  if (target === undefined || target === null) return true
-  if (Array.isArray(target)) return target.length === 0 || target.some((t) => t === "code" || t.includes("code"))
-  if (typeof target === "string") return target.includes("code") || target.length === 0
-  return true
+  const fields = prismaUniqueFields(error)
+  return fields.length === 0 || fields.includes("code")
 }
 
 const STATE_CODE_CONFLICT =
@@ -97,7 +95,7 @@ export class StatesRepository {
     if (scope.isGlobal) return
     if (scope.stateIds.includes(stateId)) return
 
-    const source = user.tenantRoles.find((r) => r.isActive && r.roleName !== "PENDING_APPROVAL")
+    const source = user.tenantRoles.find(r => r.isActive && r.roleName !== "PENDING_APPROVAL")
     if (!source) return
 
     const existing = await this.prisma.db.userTenantRole.findFirst({

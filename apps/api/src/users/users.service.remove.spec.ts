@@ -5,6 +5,7 @@ import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.
 const deleteUser = jest.fn(() => Promise.resolve(undefined))
 
 jest.unstable_mockModule("@clerk/backend", () => ({
+  verifyToken: jest.fn(),
   createClerkClient: () => ({
     users: { deleteUser },
   }),

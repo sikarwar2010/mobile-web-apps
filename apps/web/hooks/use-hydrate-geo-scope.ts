@@ -19,24 +19,23 @@ export type HydratedGeoScope = {
  */
 export function useHydrateGeoScopeFromSearchParams(onHydrate: (scope: HydratedGeoScope) => void) {
   const searchParams = useSearchParams()
-  const applied = useRef(false)
-  const onHydrateRef = useRef(onHydrate)
-  onHydrateRef.current = onHydrate
+  const appliedKeyRef = useRef<string | null>(null)
 
   const fromUrl = useMemo(() => readScopeFromSearchParams(searchParams), [searchParams])
   const hasUrlScope = Boolean(fromUrl.ulbId || fromUrl.wardId || fromUrl.status)
+  const urlKey = `${fromUrl.ulbId ?? ""}:${fromUrl.wardId ?? ""}:${fromUrl.status ?? ""}`
 
-  const ulbQuery = useUlb(!applied.current && fromUrl.ulbId ? fromUrl.ulbId : undefined)
+  const ulbQuery = useUlb(fromUrl.ulbId)
   const districtQuery = useDistrict(ulbQuery.data?.districtId)
 
   useEffect(() => {
-    if (applied.current || !hasUrlScope) return
+    if (appliedKeyRef.current === urlKey || !hasUrlScope) return
 
     if (fromUrl.ulbId) {
       if (ulbQuery.isLoading) return
       if (ulbQuery.isError || !ulbQuery.data) {
-        applied.current = true
-        onHydrateRef.current({
+        appliedKeyRef.current = urlKey
+        onHydrate({
           ulbId: fromUrl.ulbId,
           wardId: fromUrl.wardId,
           status: fromUrl.status && isQcRegistryTab(fromUrl.status) ? fromUrl.status : fromUrl.status,
@@ -45,8 +44,8 @@ export function useHydrateGeoScopeFromSearchParams(onHydrate: (scope: HydratedGe
       }
       if (districtQuery.isLoading) return
 
-      applied.current = true
-      onHydrateRef.current({
+      appliedKeyRef.current = urlKey
+      onHydrate({
         stateId: districtQuery.data?.stateId,
         districtId: ulbQuery.data.districtId,
         ulbId: fromUrl.ulbId,
@@ -56,14 +55,16 @@ export function useHydrateGeoScopeFromSearchParams(onHydrate: (scope: HydratedGe
       return
     }
 
-    applied.current = true
-    onHydrateRef.current({
+    appliedKeyRef.current = urlKey
+    onHydrate({
       wardId: fromUrl.wardId,
       status: fromUrl.status && isQcRegistryTab(fromUrl.status) ? fromUrl.status : fromUrl.status,
     })
   }, [
+    urlKey,
     hasUrlScope,
     fromUrl,
+    onHydrate,
     ulbQuery.isLoading,
     ulbQuery.isError,
     ulbQuery.data,

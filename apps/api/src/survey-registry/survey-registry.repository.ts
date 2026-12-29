@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common"
 import type { Prisma, SurveyStatus } from "@workspace/database"
-import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
+import type { AuthenticatedUser, TenantScope } from "../common/interfaces/authenticated-user.interface.js"
 import { getSkipTake, toPaginatedResult } from "../common/utils/pagination.util.js"
 import { parcelNumberVariants } from "../common/utils/parcel-search.util.js"
 import { buildTenantWhere, resolveTenantScope } from "../common/utils/tenant-scope.util.js"
@@ -181,7 +181,7 @@ export class SurveyRegistryRepository {
     ])
 
     const items = await Promise.all(
-      rows.map(async (row) => {
+      rows.map(async row => {
         const upgraded = await this.surveysService.ensureFormulaPropertyId({
           id: row.id,
           propertyId: row.propertyId,
@@ -266,18 +266,18 @@ export class SurveyRegistryRepository {
       _count: { _all: true },
     })
 
-    const ids = grouped.map((g) => g.assignedToId).filter((id): id is string => Boolean(id))
+    const ids = grouped.map(g => g.assignedToId).filter((id): id is string => Boolean(id))
     const users = ids.length
       ? await this.prisma.db.user.findMany({
           where: { id: { in: ids } },
           select: { id: true, fullName: true },
         })
       : []
-    const nameById = new Map(users.map((u) => [u.id, u.fullName]))
+    const nameById = new Map(users.map(u => [u.id, u.fullName]))
 
     return grouped
-      .filter((g) => g.assignedToId)
-      .map((g) => ({
+      .filter(g => g.assignedToId)
+      .map(g => ({
         id: g.assignedToId!,
         fullName: nameById.get(g.assignedToId!) ?? "Unknown surveyor",
         draftCount: g._count._all,
@@ -294,6 +294,8 @@ export class SurveyRegistryRepository {
       ulbId?: string
       wardId?: string
       scopeId?: string
+      /** Drafts outside the target surveyor's own allotments stay where they are. */
+      assigneeScope: TenantScope
     }
   ) {
     const wardId = params.wardId || params.scopeId
@@ -306,6 +308,7 @@ export class SurveyRegistryRepository {
     const where: Prisma.SurveyWhereInput = {
       AND: [
         base,
+        buildTenantWhere(params.assigneeScope) ?? {},
         { surveyStatus: { in: EDITABLE } },
         params.fromSurveyorId
           ? { assignedToId: params.fromSurveyorId }
@@ -322,7 +325,7 @@ export class SurveyRegistryRepository {
     let transferred = 0
     for (const draft of drafts) {
       if (draft.assignedToId === params.toSurveyorId) continue
-      await this.prisma.db.$transaction(async (tx) => {
+      await this.prisma.db.$transaction(async tx => {
         await tx.survey.update({
           where: { id: draft.id },
           data: {

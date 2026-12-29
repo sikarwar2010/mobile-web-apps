@@ -2,22 +2,34 @@ import { Injectable, Logger } from "@nestjs/common"
 import { ConfigService } from "@nestjs/config"
 import { JobStatus, Prisma, SurveyStatus } from "@workspace/database"
 import {
+  addUlbSummarySheet,
   assertExportRowCount,
   buildExportFilename,
-  buildPublicStorageUrl,
+  PHOTO_EXPORT_URL_TTL_SECONDS,
+  buildPhotoAccessUrl,
+  buildUlbSummary,
   renderConvexFullWorkbook,
   renderNagarPanchayatWorkbook,
   renderSurveyDataWorkbook,
+  resolvePhotoAccessSecret,
   resolveStoredObjectKey,
+  signPhotoAccessToken,
   sanitizeExportPathSegment,
   streamQcFinalWideWorkbookToFile,
   streamSurveyDataWorkbookToFile,
+  toCsvDocument,
   wardSurveyDataZipEntry,
   withParcelImageExportUrls,
   type PhotoExportRow,
   type SurveyExportBundle,
 } from "@workspace/excel-reports"
-import { computeExportTaxSummary, taxRateKey, toTaxNumber, type ExportTaxRateTable } from "@workspace/validation"
+import {
+  computeExportTaxSummary,
+  reportDateRange,
+  taxRateKey,
+  toTaxNumber,
+  type ExportTaxRateTable,
+} from "@workspace/validation"
 import type { ExportFiltersPayload, ExportJobPayload, ExportReportType } from "@workspace/jobs"
 import { ZipArchive } from "archiver"
 import ExcelJS from "exceljs"
@@ -33,7 +45,12 @@ import { buildTenantWhere, resolveTenantScope } from "../tenant/tenant-scope.js"
 import { renderWardDemandNoticePdf } from "./demand-notice-pdf.js"
 
 const EXPORT_BATCH_SIZE = 500
+const FLAT_EXPORT_BATCH_SIZE = 2_000
 const DEFAULT_EXPORT_MAX_ROWS = 500_000
+/** Formats built in memory from full survey records. Larger scopes fail with a message instead of dropping rows. */
+const IN_MEMORY_EXPORT_MAX_ROWS = 10_000
+/** Reports whose Excel and CSV files are a flat survey list. */
+const FLAT_REPORT_TYPES: readonly ExportReportType[] = ["surveys", "ward", "ulb", "district", "summary"]
 /** Bound concurrent Convex→MinIO copies during survey_data export. */
 const PHOTO_ENSURE_CONCURRENCY = 4
 
@@ -63,8 +80,7 @@ type ExportRow = {
   createdAt: Date
 }
 
-/** Floors are loaded via raw SQL (text cast) so legacy FIFTH_FLOOR_PLUS does not crash Prisma enum decoding. */
-const SURVEY_EXPORT_SELECT = {
+const SURVEY_FLAT_SELECT = {
   id: true,
   propertyId: true,
   surveyStatus: true,
@@ -78,6 +94,11 @@ const SURVEY_EXPORT_SELECT = {
   submittedAt: true,
   approvedAt: true,
   createdAt: true,
+} satisfies Prisma.SurveySelect
+
+/** Floors are loaded via raw SQL (text cast) so legacy FIFTH_FLOOR_PLUS does not crash Prisma enum decoding. */
+const SURVEY_EXPORT_SELECT = {
+  ...SURVEY_FLAT_SELECT,
   localId: true,
   propertyIdOld: true,
   parcelNumber: true,
@@ -201,7 +222,7 @@ export class ExportWorkerService {
         return
       }
 
-      const rows = await this.findRows(payload, { take: 10_000 })
+      const rows = await this.findRows(payload)
       await updateProgress(35)
 
       const artifact = await this.renderArtifact(payload, rows)
@@ -285,13 +306,7 @@ export class ExportWorkerService {
       filters = rest
     }
 
-    const dateFilter: Prisma.SurveyWhereInput = {}
-    if (filters.dateFrom || filters.dateTo) {
-      dateFilter.createdAt = {
-        ...(filters.dateFrom ? { gte: new Date(filters.dateFrom) } : {}),
-        ...(filters.dateTo ? { lte: new Date(filters.dateTo) } : {}),
-      }
-    }
+    const createdAt = reportDateRange(filters.dateFrom, filters.dateTo)
 
     return {
       deletedAt: null,
@@ -304,7 +319,7 @@ export class ExportWorkerService {
       ...(filters.wardId ? { wardId: filters.wardId } : {}),
       ...(filters.surveyorId ? { createdById: filters.surveyorId } : {}),
       ...(filters.selectedIds?.length ? { id: { in: filters.selectedIds } } : {}),
-      ...dateFilter,
+      ...(createdAt ? { createdAt } : {}),
       ...(filters.search
         ? {
             OR: [
@@ -523,20 +538,23 @@ export class ExportWorkerService {
     }
   }
 
-  /** Public Nest proxy URL for Excel — never expose internal minio:9000 or X-Amz-* signatures. */
-  private publicStorageUrlForObjectKey(objectKey: string): string | null {
+  /** HMAC photo-id URL for Excel. Never emit object keys or `/api/storage/` paths. */
+  private signExportPhoto(photoId: string | null | undefined): string | null {
+    const id = photoId?.trim()
+    if (!id) return null
     const base =
       this.config.get<string>("API_URL")?.trim() || this.config.get<string>("NEXT_PUBLIC_API_URL")?.trim() || ""
-    if (!base) {
-      this.logger.warn("API_URL / NEXT_PUBLIC_API_URL unset; Parcel Images URL left empty")
+    const secret = resolvePhotoAccessSecret({
+      PHOTO_ACCESS_TOKEN_SECRET: this.config.get<string>("PHOTO_ACCESS_TOKEN_SECRET"),
+      DEMAND_NOTICE_PRINT_SECRET: this.config.get<string>("DEMAND_NOTICE_PRINT_SECRET"),
+      CLERK_SECRET_KEY: this.config.get<string>("CLERK_SECRET_KEY"),
+    })
+    if (!base || !secret) {
+      this.logger.warn("API_URL or PHOTO_ACCESS_TOKEN_SECRET unset; Parcel Images URL left empty")
       return null
     }
-    const url = buildPublicStorageUrl(base, objectKey)
-    return url || null
-  }
-
-  private signExportPhoto(objectKey: string): Promise<string | null> {
-    return Promise.resolve(this.publicStorageUrlForObjectKey(objectKey))
+    const token = signPhotoAccessToken({ photoId: id, exp: Date.now() + PHOTO_EXPORT_URL_TTL_SECONDS * 1000 }, secret)
+    return buildPhotoAccessUrl(base, id, token) || null
   }
 
   /**
@@ -621,7 +639,7 @@ export class ExportWorkerService {
     const cache = new Map<string, string | null>()
     for await (const row of this.iterateSurveyBundles(where)) {
       const withKeys = await this.ensureSurveyPhotosForExport(row, cache)
-      yield await withParcelImageExportUrls(withKeys, (objectKey) => this.signExportPhoto(objectKey))
+      yield await withParcelImageExportUrls(withKeys, (photo) => Promise.resolve(this.signExportPhoto(photo.id)))
     }
   }
 
@@ -857,14 +875,58 @@ export class ExportWorkerService {
     }
   }
 
-  private async findRows(payload: ExportJobPayload, options: { take?: number } = {}): Promise<ExportRow[]> {
+  private async findRows(payload: ExportJobPayload): Promise<ExportRow[]> {
+    const where = this.buildSurveyWhere(payload)
+
+    if (FLAT_REPORT_TYPES.includes(payload.reportType) && (payload.format === "xlsx" || payload.format === "csv")) {
+      await this.assertRowBudget(where)
+      return this.findFlatRows(where)
+    }
+
+    const total = await this.prisma.db.survey.count({ where })
+    if (total > IN_MEMORY_EXPORT_MAX_ROWS) {
+      throw new Error(
+        `This export covers ${total} surveys; the limit is ${IN_MEMORY_EXPORT_MAX_ROWS}. Choose a smaller area or date range.`
+      )
+    }
     const rows = await this.prisma.db.survey.findMany({
-      where: this.buildSurveyWhere(payload),
+      where,
       orderBy: { createdAt: "desc" },
-      take: options.take ?? 10_000,
       select: SURVEY_EXPORT_SELECT,
     })
     return await this.attachFloors(rows)
+  }
+
+  private async findFlatRows(where: Prisma.SurveyWhereInput): Promise<ExportRow[]> {
+    const rows: ExportRow[] = []
+    for (;;) {
+      const cursorId = rows.at(-1)?.id
+      const batch: ExportRow[] = await this.prisma.db.survey.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: FLAT_EXPORT_BATCH_SIZE,
+        ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
+        select: SURVEY_FLAT_SELECT,
+      })
+      rows.push(...batch)
+      if (batch.length < FLAT_EXPORT_BATCH_SIZE) return rows
+    }
+  }
+
+  private async loadUlbSummary(payload: ExportJobPayload) {
+    const groups = await this.prisma.db.survey.groupBy({
+      by: ["ulbId", "surveyStatus", "qcStatus"],
+      where: this.buildSurveyWhere(payload),
+      _count: { _all: true },
+    })
+    const ulbs = await this.prisma.db.ulb.findMany({
+      where: { id: { in: [...new Set(groups.map((group) => group.ulbId))] } },
+      select: { id: true, code: true, name: true },
+    })
+    return buildUlbSummary(
+      groups.map(({ _count, ...group }) => ({ ...group, count: _count._all })),
+      ulbs
+    )
   }
 
   private async renderArtifact(payload: ExportJobPayload, rows: ExportRow[]) {
@@ -886,7 +948,7 @@ export class ExportWorkerService {
       return {
         contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         filename: `${payload.reportType}-export.xlsx`,
-        buffer: await this.toExcel(rows, payload.reportType),
+        buffer: await this.toExcel(rows, payload),
       }
     }
     return {
@@ -925,28 +987,11 @@ export class ExportWorkerService {
       "approvedAt",
       "createdAt",
     ]
-    const lines = [headers.join(",")]
-    for (const row of rows) {
-      const record = row as unknown as Record<string, unknown>
-      lines.push(
-        headers
-          .map((header) => {
-            const value = record[header]
-            const text =
-              value == null
-                ? ""
-                : typeof value === "string" || typeof value === "number" || typeof value === "boolean"
-                  ? String(value)
-                  : JSON.stringify(value)
-            return `"${text.replaceAll('"', '""')}"`
-          })
-          .join(",")
-      )
-    }
-    return lines.join("\n")
+    return toCsvDocument(headers, rows)
   }
 
-  private async toExcel(rows: ExportRow[], reportType: string) {
+  private async toExcel(rows: ExportRow[], payload: ExportJobPayload) {
+    const { reportType } = payload
     const bundles = rows as unknown as SurveyExportBundle[]
     if (reportType === "convex_full") return renderConvexFullWorkbook(bundles)
     if (reportType === "nagar_panchayat") return renderNagarPanchayatWorkbook(bundles)
@@ -954,7 +999,9 @@ export class ExportWorkerService {
       const cache = new Map<string, string | null>()
       const withKeys = await Promise.all(bundles.map((row) => this.ensureSurveyPhotosForExport(row, cache)))
       const withUrls = await Promise.all(
-        withKeys.map((row) => withParcelImageExportUrls(row, (objectKey) => this.signExportPhoto(objectKey)))
+        withKeys.map((row) =>
+          withParcelImageExportUrls(row, (photo) => Promise.resolve(this.signExportPhoto(photo.id)))
+        )
       )
       return renderSurveyDataWorkbook(withUrls)
     }
@@ -963,6 +1010,7 @@ export class ExportWorkerService {
     }
     const workbook = new ExcelJS.Workbook()
     workbook.creator = "Municipal Property Tax Survey Worker"
+    if (reportType === "ulb") addUlbSummarySheet(workbook, await this.loadUlbSummary(payload))
     const sheet = workbook.addWorksheet(reportType)
     sheet.columns = [
       { header: "ID", key: "id", width: 28 },

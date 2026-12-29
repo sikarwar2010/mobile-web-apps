@@ -138,7 +138,7 @@ services:
   api:
     image: ${APP_IMAGE_API:-api-survey-api:prod}
     env_file:
-      - ${API_ENV_FILE:-deploy/env/api.env}
+      - ${API_ENV_FILE:-env/api.env}
     environment:
       NODE_ENV: production
       PORT: "4000"
@@ -178,7 +178,7 @@ services:
   worker:
     image: ${APP_IMAGE_WORKER:-api-survey-worker:prod}
     env_file:
-      - ${WORKER_ENV_FILE:-deploy/env/worker.env}
+      - ${WORKER_ENV_FILE:-env/worker.env}
     environment:
       NODE_ENV: production
       WORKER_PORT: "4001"
@@ -205,7 +205,7 @@ services:
   web:
     image: ${APP_IMAGE_WEB:-api-survey-web:prod}
     env_file:
-      - ${WEB_ENV_FILE:-deploy/env/web.env}
+      - ${WEB_ENV_FILE:-env/web.env}
     environment:
       NODE_ENV: production
       PORT: "3000"

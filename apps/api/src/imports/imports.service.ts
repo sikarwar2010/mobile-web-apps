@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common"
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from "@nestjs/common"
 import {
   AssessmentYear,
   ConstructionType,
@@ -61,7 +61,7 @@ import {
 } from "@workspace/validation"
 import { randomUUID } from "node:crypto"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
-import { canAccessTenant, resolveTenantScope } from "../common/utils/tenant-scope.util.js"
+import { isGeoInScope, resolveTenantScope, userHasAdminRole } from "../common/utils/tenant-scope.util.js"
 import { JobsService } from "../jobs/jobs.service.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import { StorageService } from "../storage/storage.service.js"
@@ -77,6 +77,27 @@ import {
 const SYNC_IMPORT_MAX_ROWS = 500
 const SYNC_IMPORT_MAX_BYTES = 2 * 1024 * 1024
 const CHUNK_SIZE = 50
+
+function canImportUpdateExisting(
+  existing: { createdById: string; assignedToId: string | null; surveyStatus: string },
+  user: AuthenticatedUser
+): boolean {
+  if (existing.surveyStatus === "APPROVED") return false
+  if (userHasAdminRole(user)) return true
+  if (existing.createdById === user.id || existing.assignedToId === user.id) {
+    return (
+      existing.surveyStatus === "DRAFT" ||
+      existing.surveyStatus === "IN_PROGRESS" ||
+      existing.surveyStatus === "REOPENED"
+    )
+  }
+  return (
+    user.permissions.includes("survey:approve") &&
+    (existing.surveyStatus === "SUBMITTED" ||
+      existing.surveyStatus === "REJECTED" ||
+      existing.surveyStatus === "REOPENED")
+  )
+}
 
 export interface ImportRowError {
   row: number
@@ -326,11 +347,11 @@ export class ImportsService {
     }
 
     const failedPropertyIds = [
-      ...new Set(errors.map((error) => error.propertyId).filter((id): id is string => Boolean(id))),
+      ...new Set(errors.map(error => error.propertyId).filter((id): id is string => Boolean(id))),
     ]
-    const failedLocalIds = [...new Set(errors.map((error) => error.localId).filter((id): id is string => Boolean(id)))]
+    const failedLocalIds = [...new Set(errors.map(error => error.localId).filter((id): id is string => Boolean(id)))]
     const failedRows = [
-      ...new Set(errors.map((error) => error.row).filter((row): row is number => typeof row === "number")),
+      ...new Set(errors.map(error => error.row).filter((row): row is number => typeof row === "number")),
     ]
 
     await this.prisma.db.importJob.update({
@@ -399,8 +420,8 @@ export class ImportsService {
     }
 
     const duplicates = findWorkbookDuplicates(workbook.surveys)
-    const duplicatePropertyIdCount = duplicates.filter((d) => d.kind === "propertyId").length
-    const duplicateLocalIdCount = duplicates.filter((d) => d.kind === "localId").length
+    const duplicatePropertyIdCount = duplicates.filter(d => d.kind === "propertyId").length
+    const duplicateLocalIdCount = duplicates.filter(d => d.kind === "localId").length
 
     let missingPropertyIdRows = 0
     let missingUlbOrWardRows = 0
@@ -552,10 +573,8 @@ export class ImportsService {
     let photoFailureCount = 0
 
     const duplicates = findWorkbookDuplicates(workbook.surveys)
-    const duplicatePropertyIds = new Set(
-      duplicates.filter((item) => item.kind === "propertyId").map((item) => item.key)
-    )
-    const duplicateLocalIds = new Set(duplicates.filter((item) => item.kind === "localId").map((item) => item.key))
+    const duplicatePropertyIds = new Set(duplicates.filter(item => item.kind === "propertyId").map(item => item.key))
+    const duplicateLocalIds = new Set(duplicates.filter(item => item.kind === "localId").map(item => item.key))
     const duplicatePropertyIdCount = duplicatePropertyIds.size
     const duplicateLocalIdCount = duplicateLocalIds.size
 
@@ -608,19 +627,26 @@ export class ImportsService {
         else failureCount += 1
       }
 
-      const lookupPropertyIds = mappedChunk.filter((item) => !item.forceCreate).map((item) => item.sheetPropertyId)
+      const lookupPropertyIds = mappedChunk.filter(item => !item.forceCreate).map(item => item.sheetPropertyId)
       const localIds = mappedChunk
-        .filter((item) => !item.forceCreate)
-        .map((item) => item.localId)
+        .filter(item => !item.forceCreate)
+        .map(item => item.localId)
         .filter((id): id is string => Boolean(id))
 
       const existingByProperty = lookupPropertyIds.length
         ? await this.prisma.db.survey.findMany({
             where: { deletedAt: null, propertyId: { in: lookupPropertyIds } },
-            select: { id: true, propertyId: true, localId: true },
+            select: {
+              id: true,
+              propertyId: true,
+              localId: true,
+              createdById: true,
+              assignedToId: true,
+              surveyStatus: true,
+            },
           })
         : []
-      const byPropertyId = new Map(existingByProperty.map((s) => [s.propertyId.toUpperCase(), s]))
+      const byPropertyId = new Map(existingByProperty.map(s => [s.propertyId.toUpperCase(), s]))
 
       const existingByLocal =
         localIds.length > 0
@@ -630,12 +656,17 @@ export class ImportsService {
                 localId: { in: localIds },
                 NOT: lookupPropertyIds.length ? { propertyId: { in: lookupPropertyIds } } : undefined,
               },
-              select: { id: true, propertyId: true, localId: true },
+              select: {
+                id: true,
+                propertyId: true,
+                localId: true,
+                createdById: true,
+                assignedToId: true,
+                surveyStatus: true,
+              },
             })
           : []
-      const byLocalId = new Map(
-        existingByLocal.filter((s) => s.localId).map((s) => [String(s.localId).toUpperCase(), s])
-      )
+      const byLocalId = new Map(existingByLocal.filter(s => s.localId).map(s => [String(s.localId).toUpperCase(), s]))
 
       for (const item of mappedChunk) {
         try {
@@ -644,11 +675,14 @@ export class ImportsService {
             : (byPropertyId.get(item.sheetPropertyId.toUpperCase()) ??
               (item.localId ? byLocalId.get(item.localId.toUpperCase()) : undefined))
 
-          const result = await this.prisma.db.$transaction(async (tx) => {
+          const result = await this.prisma.db.$transaction(async tx => {
             let surveyId: string
             let created = false
 
             if (existing) {
+              if (!canImportUpdateExisting(existing, user)) {
+                throw new ForbiddenException("Import cannot modify another surveyor's draft or an approved survey")
+              }
               const { createdById, assignedToId, assignedAt, ...updateFields } = item.data
               void createdById
               void assignedToId
@@ -771,6 +805,9 @@ export class ImportsService {
                 id: result.surveyId,
                 propertyId: item.propertyId,
                 localId: item.localId ?? null,
+                createdById: user.id,
+                assignedToId: user.id,
+                surveyStatus: item.data.surveyStatus ?? "DRAFT",
               })
             }
           } else updatedSurveyIds.push(result.surveyId)
@@ -827,7 +864,7 @@ export class ImportsService {
     })
     const payloads: ImageMigrationPayload[] = photos
       .filter((p): p is typeof p & { sourceUrl: string } => Boolean(p.sourceUrl))
-      .map((p) => ({
+      .map(p => ({
         // Empty: sync imports have no ImportJob row for photo success counters.
         importJobId: "",
         surveyId: p.surveyId,
@@ -942,7 +979,7 @@ export class ImportsService {
       rowErrors.push(`Invalid Property Type: ${row["Property Type"]}`)
     }
 
-    if (geo && !canAccessTenant(scope, geo)) {
+    if (geo && !isGeoInScope(scope, geo)) {
       rowErrors.push("Row is outside your tenant scope")
     }
 

@@ -4,7 +4,9 @@ import {
   assertQcMandatoryFields,
   assertUniqueSurveyId,
   buildExportFilename,
+  buildPhotoAccessUrl,
   buildPublicStorageUrl,
+  signPhotoAccessToken,
   COMMON_SURVEY_COLUMNS,
   FIXED_HEADERS,
   formatWardNumberAndName,
@@ -120,7 +122,7 @@ function cellText(value: ExcelJS.CellValue): string {
 function rowValues(sheet: ExcelJS.Worksheet, rowNumber: number): string[] {
   const values = sheet.getRow(rowNumber).values
   if (!Array.isArray(values)) return []
-  return values.slice(1).map((value) => cellText(value))
+  return values.slice(1).map(value => cellText(value))
 }
 
 async function loadFromBuffer(buffer: Buffer): Promise<ExcelJS.Workbook> {
@@ -143,7 +145,7 @@ describe("Excel report templates", () => {
   it("renders the exact Convex multi-sheet contract", async () => {
     const workbook = await loadFromBuffer(await renderConvexFullWorkbook([bundle]))
 
-    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(["Surveys", "CoOwners", "Floors", "Photos", "Guide"])
+    expect(workbook.worksheets.map(sheet => sheet.name)).toEqual(["Surveys", "CoOwners", "Floors", "Photos", "Guide"])
     expect(workbook.getWorksheet("Surveys")?.getRow(1).values).toContain("Survey ID")
     expect(workbook.getWorksheet("Surveys")?.getRow(2).values).toContain(bundle.propertyId)
     expect(workbook.getWorksheet("CoOwners")?.getRow(2).values).toContain("Asha Devi")
@@ -155,7 +157,7 @@ describe("Excel report templates", () => {
 
     const generated = await loadFromBuffer(await renderConvexFullWorkbook([bundle]))
 
-    expect(generated.worksheets.map((sheet) => sheet.name)).toEqual(golden.worksheets.map((sheet) => sheet.name))
+    expect(generated.worksheets.map(sheet => sheet.name)).toEqual(golden.worksheets.map(sheet => sheet.name))
     for (const name of ["Surveys", "CoOwners", "Floors", "Photos"] as const) {
       expect(rowValues(generated.getWorksheet(name)!, 1)).toEqual(rowValues(golden.getWorksheet(name)!, 1))
     }
@@ -187,7 +189,7 @@ describe("Excel report templates", () => {
 
   it("renders Survey Data with floor narrative in Floors column", async () => {
     const workbook = await loadFromBuffer(await renderSurveyDataWorkbook([bundle]))
-    expect(workbook.worksheets.map((s) => s.name)).toEqual(["Survey Data", "Parcel Images"])
+    expect(workbook.worksheets.map(s => s.name)).toEqual(["Survey Data", "Parcel Images"])
     const sheet = workbook.getWorksheet("Survey Data")!
     expect(sheet.autoFilter).toBeFalsy()
     expect(sheet.views?.[0]).toMatchObject({ state: "frozen", ySplit: 1, xSplit: 5 })
@@ -198,7 +200,7 @@ describe("Excel report templates", () => {
     expect(headerRow[29]).toBe("Floors")
     expect(headerRow[38]).toBe("Latitude")
     expect(headerRow[39]).toBe("Longitude")
-    expect(headerRow).toEqual(COMMON_SURVEY_COLUMNS.map((c) => c.header))
+    expect(headerRow).toEqual(COMMON_SURVEY_COLUMNS.map(c => c.header))
     expect(COMMON_SURVEY_COLUMNS).toHaveLength(40)
     expect(sheet.getRow(2).getCell(1).value).toBe(1)
     expect(sheet.getRow(2).getCell(2).value).not.toBe("Status")
@@ -312,7 +314,8 @@ describe("Excel report templates", () => {
   it("exports public Nest storage URL when objectKey exists beside Convex sourceUrl", async () => {
     const convexUrl = "https://api.sdvedutech.in/api/storage/f7d6f101-12d7-4a39-b802-e1a02f9b0870"
     const objectKey = "etah-images/district-ETA/ward-1/s1/front.jpg"
-    const publicUrl = buildPublicStorageUrl("http://backend.sdvedutech.in", objectKey)
+    const token = signPhotoAccessToken({ photoId: "photo-front", exp: Date.now() + 60_000 }, "test-secret")
+    const publicUrl = buildPhotoAccessUrl("http://backend.sdvedutech.in", "photo-front", token)
     const withUrls = await withParcelImageExportUrls(
       {
         ...bundle,
@@ -326,7 +329,7 @@ describe("Excel report templates", () => {
           },
         ],
       },
-      (key) => Promise.resolve(buildPublicStorageUrl("http://backend.sdvedutech.in", key))
+      photo => Promise.resolve(buildPhotoAccessUrl("http://backend.sdvedutech.in", photo.id ?? "", token))
     )
     const workbook = await loadFromBuffer(await renderSurveyDataWorkbook([withUrls]))
     const images = workbook.getWorksheet("Parcel Images")!
@@ -338,8 +341,8 @@ describe("Excel report templates", () => {
     expect(workbook.getWorksheet("Survey Data")!.getRow(2).getCell(5).value).toBe(bundle.propertyId)
   })
 
-  it("keeps an existing public storage exportUrl unchanged", async () => {
-    const publicUrl = "http://backend.sdvedutech.in/api/storage/uploads/a/front.jpg"
+  it("drops closed public storage export URLs and keeps HMAC photo-id links", async () => {
+    const publicUrl = "http://backend.sdvedutech.in/photos/access/photo-front?token=abc.def"
     const workbook = await loadFromBuffer(
       await renderSurveyDataWorkbook([
         {
@@ -437,13 +440,20 @@ describe("Excel report templates", () => {
           },
         ],
       },
-      (objectKey) => Promise.resolve(buildPublicStorageUrl("http://backend.sdvedutech.in", objectKey))
+      photo => {
+        const token = signPhotoAccessToken({ photoId: photo.id ?? "", exp: Date.now() + 60_000 }, "test-secret")
+        return Promise.resolve(buildPhotoAccessUrl("http://backend.sdvedutech.in", photo.id ?? "", token))
+      }
     )
     const workbook = await loadFromBuffer(await renderSurveyDataWorkbook([withUrls]))
     const images = workbook.getWorksheet("Parcel Images")!
-    expect(rowValues(images, 2)[7]).toBe("http://backend.sdvedutech.in/api/storage/uploads/ulb/ward/survey/front.jpg")
-    expect(rowValues(images, 3)[7]).toBe("http://backend.sdvedutech.in/api/storage/uploads/ulb/ward/survey/side.jpg")
-    expect(String(rowValues(images, 2)[7])).not.toMatch(/X-Amz-|minio:9000/)
+    expect(String(rowValues(images, 2)[7])).toMatch(
+      /^http:\/\/backend\.sdvedutech\.in\/photos\/access\/photo-front\?token=/
+    )
+    expect(String(rowValues(images, 3)[7])).toMatch(
+      /^http:\/\/backend\.sdvedutech\.in\/photos\/access\/photo-side\?token=/
+    )
+    expect(String(rowValues(images, 2)[7])).not.toMatch(/\/api\/storage\/|uploads\/|X-Amz-|minio:9000/)
     const survey = workbook.getWorksheet("Survey Data")!
     const headerRow = rowValues(survey, 1)
     expect(survey.getRow(2).getCell(headerRow.indexOf("Property Id") + 1).value).toBe(bundle.propertyId)
@@ -461,7 +471,7 @@ describe("Excel report templates", () => {
     if (wardIndex >= 0 && expected[wardIndex + 1] !== "Sector Number") {
       expected.splice(wardIndex + 1, 0, "Sector Number")
     }
-    expect(COMMON_SURVEY_COLUMNS.map((c) => c.header)).toEqual(expected)
+    expect(COMMON_SURVEY_COLUMNS.map(c => c.header)).toEqual(expected)
   })
 
   it("sets AutoFilter when enableAutoFilter is true", async () => {
@@ -484,13 +494,13 @@ describe("Excel report templates", () => {
       parcelNumber: null,
     }
     const workbook = await loadFromBuffer(await renderQcFinalWideWorkbook([incomplete], { rates: sampleRates }))
-    expect(workbook.worksheets.map((s) => s.name)).toEqual(["QC Final Report"])
+    expect(workbook.worksheets.map(s => s.name)).toEqual(["QC Final Report"])
     const sheet = workbook.getWorksheet("QC Final Report")!
     expect(sheet.autoFilter).toBeFalsy()
     expect(sheet.views?.[0]).toMatchObject({ state: "frozen", ySplit: 1, xSplit: 5 })
     const headers = rowValues(sheet, 1)
-    expect(headers.slice(0, COMMON_SURVEY_COLUMNS.length)).toEqual(COMMON_SURVEY_COLUMNS.map((c) => c.header))
-    expect(headers).toEqual(QC_FINAL_COLUMNS.map((c) => c.header))
+    expect(headers.slice(0, COMMON_SURVEY_COLUMNS.length)).toEqual(COMMON_SURVEY_COLUMNS.map(c => c.header))
+    expect(headers).toEqual(QC_FINAL_COLUMNS.map(c => c.header))
     expect(headers).toContain("QC Status")
     expect(headers).toContain("QC Approved By")
     expect(headers).toContain("QC Approval Date")
@@ -635,7 +645,7 @@ describe("Survey / QC shared capture mapping", () => {
       penalty: 0,
       totalDemand: 160,
     })
-    const floorsIdx = COMMON_SURVEY_COLUMNS.findIndex((c) => c.header === "Floors")
+    const floorsIdx = COMMON_SURVEY_COLUMNS.findIndex(c => c.header === "Floors")
     const floorsValue = surveyRow[floorsIdx]
     expect(typeof floorsValue).toBe("string")
     const floorsText = floorsValue as string
@@ -686,7 +696,7 @@ describe("Survey / QC shared capture mapping", () => {
     const workbook = await loadFromBuffer(await renderSurveyDataWorkbook([reversedFloors, secondProperty]))
     const sheet = workbook.getWorksheet("Survey Data")!
     const headerRow = rowValues(sheet, 1)
-    expect(headerRow).toEqual(COMMON_SURVEY_COLUMNS.map((c) => c.header))
+    expect(headerRow).toEqual(COMMON_SURVEY_COLUMNS.map(c => c.header))
     expect(workbook.getWorksheet("Parcel Images")).toBeDefined()
     const propertyIdCol = headerRow.indexOf("Property Id") + 1
     const floorsCol = headerRow.indexOf("Floors") + 1
@@ -702,25 +712,25 @@ describe("Survey / QC shared capture mapping", () => {
 
   it("preserves leading-zero parcel and unit as text IDs", () => {
     const row = toCommonSurveyRow({ ...bundle, parcelNumber: "4", unitSubNo: "1", pinCode: "012345" }, 1)
-    expect(row[COMMON_SURVEY_COLUMNS.findIndex((c) => c.header === "Parcel No")]).toBe("00004")
-    expect(row[COMMON_SURVEY_COLUMNS.findIndex((c) => c.header === "Unit No")]).toBe("001")
-    expect(row[COMMON_SURVEY_COLUMNS.findIndex((c) => c.header === "Pincode")]).toBe("012345")
+    expect(row[COMMON_SURVEY_COLUMNS.findIndex(c => c.header === "Parcel No")]).toBe("00004")
+    expect(row[COMMON_SURVEY_COLUMNS.findIndex(c => c.header === "Unit No")]).toBe("001")
+    expect(row[COMMON_SURVEY_COLUMNS.findIndex(c => c.header === "Pincode")]).toBe("012345")
   })
 
   it("formats Ward Name as ward number and name combined", () => {
     expect(formatWardNumberAndName("1", "Ward 1 - Etah")).toBe("1 - Ward 1 - Etah")
     expect(formatWardNumberAndName("001", "Ward 1")).toBe("001 - Ward 1")
     expect(formatWardNumberAndName(null, null)).toBe("N/A")
-    expect(toCommonSurveyRow(bundle, 1)[COMMON_SURVEY_COLUMNS.findIndex((c) => c.header === "Ward Name")]).toBe(
+    expect(toCommonSurveyRow(bundle, 1)[COMMON_SURVEY_COLUMNS.findIndex(c => c.header === "Ward Name")]).toBe(
       "001 - Ward 1"
     )
   })
 
   it("writes Sector Number after Ward Name and keeps later columns aligned when sector is blank", () => {
     const row = toCommonSurveyRow(bundle, 1)
-    const wardIndex = COMMON_SURVEY_COLUMNS.findIndex((column) => column.header === "Ward Name")
-    const sectorIndex = COMMON_SURVEY_COLUMNS.findIndex((column) => column.header === "Sector Number")
-    const parcelIndex = COMMON_SURVEY_COLUMNS.findIndex((column) => column.header === "Parcel No")
+    const wardIndex = COMMON_SURVEY_COLUMNS.findIndex(column => column.header === "Ward Name")
+    const sectorIndex = COMMON_SURVEY_COLUMNS.findIndex(column => column.header === "Sector Number")
+    const parcelIndex = COMMON_SURVEY_COLUMNS.findIndex(column => column.header === "Parcel No")
     expect(sectorIndex).toBe(wardIndex + 1)
     expect(row[sectorIndex]).toBe("3")
     expect(row[parcelIndex]).toBe("00004")

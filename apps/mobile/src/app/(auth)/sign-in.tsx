@@ -1,240 +1,132 @@
-import { Button, PasswordInput, Screen, Text, TextField } from "@/components/ui"
+import { Button, Notice, PasswordInput, TextField } from "@/components/ui"
 import { useGoogleAuth } from "@/features/auth/hooks/use-google-auth"
 import { useSignInForm } from "@/features/auth/hooks/use-sign-in-form"
-import { ENTER_DEVICE_TRUST_CODE_MESSAGE } from "@/features/auth/lib/clerk-auth-copy"
 import { isValidEmail, normalizeAuthEmail } from "@/features/auth/lib/clerk-errors"
-import { AuthDivider } from "@/features/auth/ui/AuthDivider"
-import { AuthError } from "@/features/auth/ui/AuthError"
-import { AuthFooterLinkRow } from "@/features/auth/ui/AuthFooter"
-import { AuthScreenShell } from "@/features/auth/ui/AuthScreenShell"
-import { GoogleSignInButton } from "@/features/auth/ui/GoogleSignInButton"
-import { OtpInput, isCompleteOtp } from "@/features/auth/ui/OtpInput"
+import { isCompleteOtpCode } from "@/features/auth/lib/otp"
+import { AuthLink, AuthScreenShell } from "@/features/auth/ui/AuthScreenShell"
+import { GoogleSection } from "@/features/auth/ui/GoogleSection"
+import { OtpField } from "@/features/auth/ui/OtpField"
+import { useI18n } from "@/lib/i18n"
 import { spacing } from "@/theme"
-import { Link, useLocalSearchParams } from "expo-router"
+import { useLocalSearchParams, useRouter } from "expo-router"
 import { useState } from "react"
-import { Pressable, StyleSheet, View } from "react-native"
-
-function emailFromParam(value: string | string[] | undefined): string {
-  const raw = Array.isArray(value) ? value[0] : value
-  if (!raw) {
-    return ""
-  }
-  return normalizeAuthEmail(raw)
-}
+import { StyleSheet, View } from "react-native"
 
 export default function SignInScreen() {
-  const params = useLocalSearchParams<{ email?: string | string[] }>()
-  const [email, setEmail] = useState(() => emailFromParam(params.email))
+  const { t } = useI18n()
+  const router = useRouter()
+  const params = useLocalSearchParams<{ email?: string }>()
+  const [email, setEmail] = useState(() => normalizeAuthEmail(params.email ?? ""))
   const [password, setPassword] = useState("")
   const [code, setCode] = useState("")
-  const {
-    isLoaded,
-    error,
-    loading,
-    resending,
-    cooldownSeconds,
-    step,
-    emailUsed,
-    trustChannel,
-    submit,
-    submitEmailCode,
-    resendEmailCode,
-    backToCredentials,
-    setError,
-  } = useSignInForm()
-  const {
-    error: googleError,
-    loading: googleLoading,
-    resending: googleResending,
-    cooldownSeconds: googleCooldownSeconds,
-    step: googleStep,
-    emailUsed: googleEmailUsed,
-    trustChannel: googleTrustChannel,
-    signInWithGoogle,
-    submitDeviceTrustCode: submitGoogleDeviceTrustCode,
-    resendDeviceTrustCode: resendGoogleDeviceTrustCode,
-    cancelDeviceTrust: cancelGoogleDeviceTrust,
-    setError: setGoogleError,
-  } = useGoogleAuth()
+  const [showErrors, setShowErrors] = useState(false)
+  const form = useSignInForm()
+  const google = useGoogleAuth()
+  const busy = form.loading || form.resending || google.loading || google.resending
+  const error = google.error ?? form.error
 
-  const busy = loading || resending || googleLoading || googleResending
-  const displayError = googleError ?? error
-  const canSubmitCredentials = isValidEmail(email) && Boolean(password) && isLoaded && !googleLoading
-
-  const isGoogleDeviceTrust = googleStep === "device_trust"
-  const isDeviceTrust = step === "device_trust" || isGoogleDeviceTrust
-  const isMfaEmailCode = step === "email_code"
-
-  if (isDeviceTrust || isMfaEmailCode) {
-    const verificationEmail = isGoogleDeviceTrust ? googleEmailUsed : emailUsed
-    const activeChannel = isGoogleDeviceTrust ? googleTrustChannel : trustChannel
-    const activeCooldown = isGoogleDeviceTrust ? googleCooldownSeconds : cooldownSeconds
-    const activeResending = isGoogleDeviceTrust ? googleResending : resending
-    const activeLoading = isGoogleDeviceTrust ? googleLoading : loading
-    const cooldownActive = activeCooldown > 0
-    const title = isDeviceTrust ? "Verify this device" : "Verify sign-in"
-    const deviceTrustBody =
-      activeChannel === "phone_code"
-        ? "For security, verify this device using the code sent to your phone."
-        : "For security, verify this device using the code sent to your email."
-    const caption = isDeviceTrust
-      ? `${deviceTrustBody} ${ENTER_DEVICE_TRUST_CODE_MESSAGE}`
-      : verificationEmail
-        ? `Enter the 6-digit code we sent to ${verificationEmail} to finish signing in.`
-        : "Enter the 6-digit code from your email to finish signing in."
-
+  const googleCode = google.step === "device_trust"
+  if (googleCode || form.step !== "credentials") {
+    const active = googleCode ? google : form
+    const deviceTrust = googleCode || form.step === "device_trust"
+    const sentTo = active.trustChannel === "phone_code" ? t("your phone") : active.emailUsed || t("your email")
+    const verify = () => {
+      google.setError(null)
+      void (googleCode ? google.submitDeviceTrustCode(code) : form.submitEmailCode(code))
+    }
     return (
-      <Screen scroll keyboard>
-        <AuthScreenShell
-          title={title}
-          caption={caption}
-          footer={
-            <AuthFooterLinkRow
-              prompt=""
-              action={
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={busy}
-                  onPress={() => {
-                    setCode("")
-                    if (isGoogleDeviceTrust) {
-                      cancelGoogleDeviceTrust()
-                    } else {
-                      backToCredentials()
-                    }
-                  }}
-                >
-                  <Text variant="bodyStrong" tone="primary">
-                    Back to sign in
-                  </Text>
-                </Pressable>
-              }
-            />
+      <AuthScreenShell
+        title={deviceTrust ? "Verify this phone" : "Verify sign-in"}
+        caption={t("Enter the 6-digit code we sent to {target}.", { target: sentTo })}
+        footer={{
+          actionLabel: "Back to sign in",
+          onPress: () => {
+            setCode("")
+            if (googleCode) google.cancelDeviceTrust()
+            else form.backToCredentials()
+          },
+        }}
+      >
+        <OtpField value={code} onChange={setCode} disabled={busy} />
+        {error ? <Notice tone="danger" message={error} /> : null}
+        <Button
+          title="Verify"
+          loading={active.loading}
+          disabled={!form.isLoaded || active.resending || !isCompleteOtpCode(code)}
+          onPress={verify}
+        />
+        <Button
+          title={
+            active.cooldownSeconds > 0
+              ? t("Send a new code in {seconds} s", { seconds: active.cooldownSeconds })
+              : "Send a new code"
           }
-        >
-          {verificationEmail ? (
-            <Text variant="body" tone="secondary">
-              {verificationEmail}
-            </Text>
-          ) : null}
-          <OtpInput value={code} onChange={setCode} disabled={busy} />
-          {displayError ? <AuthError message={displayError} /> : null}
-          <Button
-            title={activeLoading ? "Verifying…" : "Verify"}
-            loading={activeLoading}
-            disabled={!isLoaded || activeResending || !isCompleteOtp(code)}
-            onPress={() => {
-              setGoogleError(null)
-              if (isGoogleDeviceTrust) {
-                void submitGoogleDeviceTrustCode(code)
-              } else {
-                void submitEmailCode(code)
-              }
-            }}
-          />
-          <Button
-            title={
-              cooldownActive
-                ? `Resend code (${activeCooldown}s)`
-                : activeResending
-                  ? "Sending…"
-                  : "Resend code"
-            }
-            variant="ghost"
-            loading={activeResending}
-            disabled={!isLoaded || activeLoading || cooldownActive}
-            onPress={() => {
-              if (isGoogleDeviceTrust) {
-                void resendGoogleDeviceTrustCode()
-              } else {
-                void resendEmailCode()
-              }
-            }}
-          />
-        </AuthScreenShell>
-      </Screen>
+          variant="ghost"
+          loading={active.resending}
+          disabled={!form.isLoaded || active.loading || active.cooldownSeconds > 0}
+          onPress={() => void (googleCode ? google.resendDeviceTrustCode() : form.resendEmailCode())}
+        />
+      </AuthScreenShell>
     )
   }
 
+  const emailError = !email.trim() ? "Required" : !isValidEmail(email) ? "Enter a valid email address." : undefined
+  const submit = () => {
+    setShowErrors(true)
+    google.setError(null)
+    if (emailError || !password) return
+    void form.submit(email, password)
+  }
   return (
-    <Screen scroll keyboard>
-      <AuthScreenShell
-        title="Sign in"
-        caption="Municipal survey field access — sign in with your assigned email or Google account."
-        footer={
-          <AuthFooterLinkRow
-            prompt="Do not have an account?"
-            action={
-              <Link href="/(auth)/sign-up">
-                <Text variant="bodyStrong" tone="primary">
-                  Sign up
-                </Text>
-              </Link>
-            }
-          />
-        }
-      >
-        <TextField
-          label="Email *"
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
-          textContentType="emailAddress"
-          autoComplete="email"
-          placeholder="you@example.com"
-          editable={!busy}
-        />
+    <AuthScreenShell
+      title="Sign in"
+      caption="Property survey for municipal field teams"
+      footer={{
+        prompt: "No account yet?",
+        actionLabel: "Create account",
+        onPress: () => router.push("/(auth)/sign-up"),
+      }}
+    >
+      <TextField
+        label="Email"
+        required
+        value={email}
+        onChangeText={setEmail}
+        keyboardType="email-address"
+        textContentType="emailAddress"
+        autoComplete="email"
+        editable={!busy}
+        error={showErrors ? emailError : undefined}
+      />
+      <View>
         <PasswordInput
-          label="Password *"
+          label="Password"
+          required
           value={password}
           onChangeText={setPassword}
           textContentType="password"
           autoComplete="password"
-          placeholder="••••••••"
           editable={!busy}
+          returnKeyType="go"
+          onSubmitEditing={submit}
+          error={showErrors && !password ? "Required" : undefined}
         />
-
-        <View style={styles.forgotRow}>
-          <Link href="/(auth)/forgot-password">
-            <Text variant="bodyStrong" tone="primary" style={styles.forgotLink}>
-              Forgot password?
-            </Text>
-          </Link>
+        <View style={styles.forgot}>
+          <AuthLink label="Forgot password?" disabled={busy} onPress={() => router.push("/(auth)/forgot-password")} />
         </View>
-
-        {displayError ? <AuthError message={displayError} /> : null}
-
-        <Button
-          title={loading ? "Signing in…" : "Sign in"}
-          loading={loading}
-          disabled={!canSubmitCredentials}
-          onPress={() => {
-            setGoogleError(null)
-            void submit(email, password)
-          }}
-        />
-
-        <AuthDivider />
-
-        <GoogleSignInButton
-          loading={googleLoading}
-          disabled={!isLoaded || loading}
-          onPress={() => {
-            setError(null)
-            void signInWithGoogle()
-          }}
-        />
-      </AuthScreenShell>
-    </Screen>
+      </View>
+      {error ? <Notice tone="danger" message={error} /> : null}
+      <Button title="Sign in" loading={form.loading} disabled={!form.isLoaded || google.loading} onPress={submit} />
+      <GoogleSection
+        loading={google.loading}
+        disabled={!form.isLoaded || form.loading}
+        onPress={() => {
+          form.setError(null)
+          void google.signInWithGoogle()
+        }}
+      />
+    </AuthScreenShell>
   )
 }
 
-const styles = StyleSheet.create({
-  forgotRow: {
-    alignItems: "flex-end",
-    marginTop: -spacing.sm,
-  },
-  forgotLink: {
-    fontSize: 14,
-  },
-})
+const styles = StyleSheet.create({ forgot: { alignItems: "flex-end", marginBottom: -spacing.md } })

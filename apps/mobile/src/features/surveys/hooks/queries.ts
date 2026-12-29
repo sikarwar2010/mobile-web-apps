@@ -1,17 +1,27 @@
 import type { QcStatus, SurveyRecord, SurveyStatus } from "@/features/surveys/types"
 import {
   getFieldMetrics,
+  getSurveyAuditHistory,
   getSurveyRecord,
   listSurveys,
   listUlbPinCodes,
   listWards,
   type SurveyListParams,
 } from "@/services/api/surveys"
+import { saveOfflineCopy, withOfflineCopy } from "@/lib/storage/offline-copy"
 import { useAuth } from "@clerk/expo"
-import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import {
+  queryOptions,
+  useInfiniteQuery,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query"
 import { useCallback, useMemo } from "react"
 
 import { mergeCoOwners } from "../lib/owner-mapping"
+import { isLocalId } from "../offline/outbox"
 
 /**
  * Survey data is user-owned: every key carries the Clerk userId so one user's cached
@@ -37,7 +47,7 @@ function useCacheOwner(): string {
   return userId ?? ""
 }
 
-function localDayStartIso(): string {
+export function localDayStartIso(): string {
   const now = new Date()
   return new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString()
 }
@@ -46,7 +56,7 @@ export function useFieldMetrics(scope: "self" | "team") {
   const owner = useCacheOwner()
   return useQuery({
     queryKey: surveyKeys.metrics(owner, scope),
-    queryFn: () => getFieldMetrics(scope, localDayStartIso()),
+    queryFn: () => withOfflineCopy(owner, `metrics:${scope}`, () => getFieldMetrics(scope, localDayStartIso())),
     enabled: Boolean(owner),
     staleTime: 60_000,
   })
@@ -56,8 +66,8 @@ export function useSurveyRecord(id: string | undefined) {
   const owner = useCacheOwner()
   return useQuery({
     queryKey: surveyKeys.record(owner, id ?? ""),
-    queryFn: () => getSurveyRecord(id ?? ""),
-    enabled: Boolean(owner && id),
+    queryFn: () => withOfflineCopy(owner, `record:${id ?? ""}`, () => getSurveyRecord(id ?? "")),
+    enabled: Boolean(owner && id && !isLocalId(id)),
     staleTime: 5 * 60_000,
   })
 }
@@ -75,7 +85,12 @@ export function useSurveyList(filter: SurveyListFilter, enabled = true) {
   const owner = useCacheOwner()
   return useInfiniteQuery({
     queryKey: surveyKeys.list(owner, filter),
-    queryFn: ({ pageParam }) => listSurveys({ ...filter, cursor: pageParam, limit: 20 }),
+    queryFn: ({ pageParam, signal }) => {
+      const load = () => listSurveys({ ...filter, cursor: pageParam, limit: 20 }, signal)
+      // Only the first page of an unsearched list is worth keeping for offline use.
+      if (pageParam || filter.search) return load()
+      return withOfflineCopy(owner, `list:${JSON.stringify(filter)}`, load)
+    },
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.meta.nextCursor,
     enabled: enabled && Boolean(owner),
@@ -88,60 +103,89 @@ function listItems(data: { pages: { items: SurveyRecord[] }[] } | undefined): Su
 }
 
 /**
- * Draft-mode surveys created since local midnight.
- * The list endpoint accepts one status, so DRAFT and IN_PROGRESS are loaded separately and merged.
+ * One list built from one or two status filters. The endpoint accepts a single status, and "Drafts" and
+ * "Needs correction" each cover two.
  */
-export function useTodayDrafts(surveyorId: string | null, enabled = true) {
-  const dateFrom = localDayStartIso()
-  const scope = {
-    dateFrom,
-    ...(surveyorId ? { surveyorId } : {}),
-  }
-  const drafts = useSurveyList({ ...scope, surveyStatus: "DRAFT" }, enabled)
-  const inProgress = useSurveyList({ ...scope, surveyStatus: "IN_PROGRESS" }, enabled)
+export function useMergedSurveyList(first: SurveyListFilter, second: SurveyListFilter | null, enabled = true) {
+  const a = useSurveyList(first, enabled)
+  const b = useSurveyList(second ?? first, enabled && second !== null)
+  const useSecond = second !== null
   const items = useMemo(() => {
     const merged = new Map<string, SurveyRecord>()
-    for (const item of listItems(drafts.data)) merged.set(item.id, item)
-    for (const item of listItems(inProgress.data)) merged.set(item.id, item)
+    for (const item of listItems(a.data)) merged.set(item.id, item)
+    if (useSecond) for (const item of listItems(b.data)) merged.set(item.id, item)
     return [...merged.values()].sort((left, right) => right.createdAt.localeCompare(left.createdAt))
-  }, [drafts.data, inProgress.data])
-  const refetch = () => {
-    void drafts.refetch()
-    void inProgress.refetch()
-  }
-  const fetchNextPage = () => {
-    if (drafts.hasNextPage && !drafts.isFetchingNextPage) void drafts.fetchNextPage()
-    if (inProgress.hasNextPage && !inProgress.isFetchingNextPage) void inProgress.fetchNextPage()
-  }
+  }, [a.data, b.data, useSecond])
   return {
     items,
-    isLoading: enabled && (drafts.isLoading || inProgress.isLoading),
-    isError: drafts.isError || inProgress.isError,
-    error: drafts.error ?? inProgress.error,
-    isRefetching: drafts.isRefetching || inProgress.isRefetching,
-    isFetchingNextPage: drafts.isFetchingNextPage || inProgress.isFetchingNextPage,
-    hasNextPage: Boolean(drafts.hasNextPage || inProgress.hasNextPage),
-    refetch,
-    fetchNextPage,
+    isLoading: a.isLoading || (useSecond && b.isLoading),
+    isError: a.isError || (useSecond && b.isError),
+    error: a.error ?? (useSecond ? b.error : null),
+    isFetchingNextPage: a.isFetchingNextPage || (useSecond && b.isFetchingNextPage),
+    refetch: () => Promise.all([a.refetch(), useSecond ? b.refetch() : null]),
+    fetchNextPage: () => {
+      if (a.hasNextPage && !a.isFetchingNextPage) void a.fetchNextPage()
+      if (useSecond && b.hasNextPage && !b.isFetchingNextPage) void b.fetchNextPage()
+    },
   }
+}
+
+export function useSurveyHistory(id: string) {
+  const owner = useCacheOwner()
+  return useQuery({
+    queryKey: [...surveyKeys.record(owner, id), "history"],
+    queryFn: () => getSurveyAuditHistory(id),
+    enabled: Boolean(owner && id && !isLocalId(id)),
+  })
+}
+
+function wardsQuery(owner: string, ulbId: string | null) {
+  return queryOptions({
+    queryKey: surveyKeys.wards(ulbId ?? ""),
+    queryFn: () => withOfflineCopy(owner, `wards:${ulbId ?? ""}`, () => listWards(ulbId ?? "")),
+    enabled: Boolean(owner && ulbId),
+    staleTime: 30 * 60_000,
+  })
+}
+
+function pinCodesQuery(owner: string, ulbId: string | null) {
+  return queryOptions({
+    queryKey: surveyKeys.pinCodes(ulbId ?? ""),
+    queryFn: () => withOfflineCopy(owner, `pins:${ulbId ?? ""}`, () => listUlbPinCodes(ulbId ?? "")),
+    enabled: Boolean(owner && ulbId),
+    staleTime: 30 * 60_000,
+  })
 }
 
 export function useUlbWards(ulbId: string | null) {
-  return useQuery({
-    queryKey: surveyKeys.wards(ulbId ?? ""),
-    queryFn: () => listWards(ulbId ?? ""),
-    enabled: Boolean(ulbId),
-    staleTime: 30 * 60_000,
-  })
+  return useQuery(wardsQuery(useCacheOwner(), ulbId))
 }
 
 export function useUlbPinCodes(ulbId: string | null) {
-  return useQuery({
-    queryKey: surveyKeys.pinCodes(ulbId ?? ""),
-    queryFn: () => listUlbPinCodes(ulbId ?? ""),
-    enabled: Boolean(ulbId),
-    staleTime: 30 * 60_000,
-  })
+  return useQuery(pinCodesQuery(useCacheOwner(), ulbId))
+}
+
+/**
+ * Downloads the lists the survey form needs for every assigned city, so a survey can be filled in from start
+ * to finish without a connection even when those steps were never opened online.
+ */
+export function useOfflineReferenceData(ulbIds: readonly string[]): void {
+  const owner = useCacheOwner()
+  useQueries({ queries: ulbIds.map((id) => wardsQuery(owner, id)) })
+  useQueries({ queries: ulbIds.map((id) => pinCodesQuery(owner, id)) })
+}
+
+/** Saved changes must also reach the offline copy, or reopening without a connection would show older answers. */
+function keepRecordOffline(queryClient: QueryClient, owner: string, id: string): void {
+  const record = queryClient.getQueryData<SurveyRecord>(surveyKeys.record(owner, id))
+  if (record) void saveOfflineCopy(owner, `record:${id}`, record)
+}
+
+/** Replaces the cached record with a complete one from the server. */
+export function replaceRecordCache(queryClient: QueryClient, owner: string, record: SurveyRecord): void {
+  if (!owner) return
+  queryClient.setQueryData<SurveyRecord>(surveyKeys.record(owner, record.id), record)
+  keepRecordOffline(queryClient, owner, record.id)
 }
 
 /** Writes a server-confirmed survey row into the record cache, keeping the QC thread the PATCH response omits. */
@@ -152,6 +196,7 @@ export function writeRecordCache(queryClient: QueryClient, owner: string, next: 
     qcRemarkThread: next.qcRemarkThread ?? prev?.qcRemarkThread,
     coOwners: mergeCoOwners(prev?.coOwners, next.coOwners),
   }))
+  keepRecordOffline(queryClient, owner, next.id)
 }
 
 /** Applies a server-confirmed child change (floor, co-owner, photo) to the cached record. */
@@ -163,6 +208,7 @@ export function updateRecordCache(
 ): void {
   if (!owner) return
   queryClient.setQueryData<SurveyRecord>(surveyKeys.record(owner, id), (prev) => (prev ? update(prev) : prev))
+  keepRecordOffline(queryClient, owner, id)
 }
 
 export type RecordCache = {
@@ -183,6 +229,16 @@ export function useRecordCache(): RecordCache {
   )
 }
 
+/** Refetches one survey and its history, for a screen that changed it on the server. */
+export function useRefreshSurvey(id: string) {
+  const queryClient = useQueryClient()
+  const owner = useCacheOwner()
+  return useCallback(
+    () => queryClient.invalidateQueries({ queryKey: surveyKeys.record(owner, id) }),
+    [queryClient, owner, id]
+  )
+}
+
 /** After a lifecycle change (create/submit/reopen) the dashboards and lists must re-read the server. */
 export function useInvalidateSurveyLists() {
   const queryClient = useQueryClient()
@@ -191,5 +247,7 @@ export function useInvalidateSurveyLists() {
     if (!owner) return
     void queryClient.invalidateQueries({ queryKey: surveyKeys.lists(owner) })
     void queryClient.invalidateQueries({ queryKey: surveyKeys.metricsAll(owner) })
+    void queryClient.invalidateQueries({ queryKey: ["notifications", owner] })
+    void queryClient.invalidateQueries({ queryKey: ["admin", owner] })
   }, [queryClient, owner])
 }

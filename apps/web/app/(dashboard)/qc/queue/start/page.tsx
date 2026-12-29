@@ -22,10 +22,7 @@ function QcQueueStartInner() {
 
   useEffect(() => {
     if (!canApprove) return
-    if (!wardId) {
-      setError("Ward is required to start QC.")
-      return
-    }
+    if (!wardId) return
 
     let cancelled = false
     const run = async () => {
@@ -56,6 +53,10 @@ function QcQueueStartInner() {
 
   if (!canApprove) {
     return <EmptyState title="QC Review unavailable" description="You need survey approval permission to start QC." />
+  }
+
+  if (!wardId) {
+    return <EmptyState title="Unable to start QC" description="Ward is required to start QC." />
   }
 
   if (error) {

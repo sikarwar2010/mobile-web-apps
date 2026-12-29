@@ -4,16 +4,9 @@ import { DemandNoticeDocumentView } from "@/components/demand-notice/demand-noti
 import type { DemandNoticeDocument } from "@/lib/demand-notice/types"
 import { apiGet } from "@/lib/api/client"
 import { useQuery } from "@tanstack/react-query"
+import { notoSansDevanagari } from "@/lib/fonts"
 import { useSearchParams } from "next/navigation"
-import { Noto_Sans_Devanagari } from "next/font/google"
 import { use } from "react"
-
-const notoDevanagari = Noto_Sans_Devanagari({
-  subsets: ["devanagari"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-devanagari",
-  display: "swap",
-})
 
 export default function PrintDemandNoticePage({ params }: { params: Promise<{ surveyId: string }> }) {
   const { surveyId } = use(params)
@@ -38,7 +31,7 @@ export default function PrintDemandNoticePage({ params }: { params: Promise<{ su
 
   return (
     <div
-      className={`${notoDevanagari.variable} bg-white p-0`}
+      className={`${notoSansDevanagari.variable} bg-white p-0`}
       style={{ fontFamily: "var(--font-devanagari), system-ui, sans-serif" }}
     >
       <DemandNoticeDocumentView doc={data} />

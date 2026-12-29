@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 
 ARG NODE_VERSION=24
-ARG PNPM_VERSION=12.5.1
-ARG TURBO_VERSION=2.10.12
+ARG PNPM_VERSION=12.28.0
+ARG TURBO_VERSION=2.11.17
 
 FROM node:${NODE_VERSION}-alpine AS base
 # ARG before FROM is not in stage scope — redeclare for corepack.

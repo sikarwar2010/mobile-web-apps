@@ -33,6 +33,7 @@ describe("autosave retry", () => {
     assert.equal(isAutosaveAutoRetryable({ kind: "http", statusCode: 429 }), false)
     assert.equal(isAutosaveAutoRetryable({ kind: "http", statusCode: 413 }), false)
     assert.equal(isAutosaveAutoRetryable({ kind: "http", statusCode: 400 }), false)
+    assert.equal(isAutosaveAutoRetryable({ kind: "http", statusCode: 409 }), true)
   })
 })
 

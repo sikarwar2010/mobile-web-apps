@@ -24,7 +24,7 @@ async function withServer(trust: string | boolean, run: (baseUrl: string) => Pro
     await run(`http://127.0.0.1:${address.port}`)
   } finally {
     await new Promise<void>((resolve, reject) => {
-      server.close((error) => (error ? reject(error) : resolve()))
+      server.close(error => (error ? reject(error) : resolve()))
     })
   }
 }
@@ -36,7 +36,7 @@ describe("TRAEFIK_TRUST_PROXY", () => {
   })
 
   it("reads the client from X-Forwarded-For when the peer is loopback, as Traefik is on a private network", async () => {
-    await withServer(TRAEFIK_TRUST_PROXY, async (baseUrl) => {
+    await withServer(TRAEFIK_TRUST_PROXY, async baseUrl => {
       const first = await fetch(`${baseUrl}/ip`, { headers: { "x-forwarded-for": "203.0.113.10" } })
       const second = await fetch(`${baseUrl}/ip`, { headers: { "x-forwarded-for": "203.0.113.11" } })
       expect(((await first.json()) as { ip: string }).ip).toBe("203.0.113.10")
@@ -45,7 +45,7 @@ describe("TRAEFIK_TRUST_PROXY", () => {
   })
 
   it("ignores X-Forwarded-For when the proxy is not trusted", async () => {
-    await withServer(false, async (baseUrl) => {
+    await withServer(false, async baseUrl => {
       const response = await fetch(`${baseUrl}/ip`, { headers: { "x-forwarded-for": "203.0.113.10" } })
       const body = (await response.json()) as { ip: string }
       expect(body.ip).not.toBe("203.0.113.10")

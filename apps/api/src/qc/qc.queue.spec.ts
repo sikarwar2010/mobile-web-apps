@@ -114,7 +114,7 @@ describe("QcRepository queue first/neighbors", () => {
       id: "s2",
       parcelNumber: "00002",
     })
-    const parcelCall = findMany.mock.calls.find((call) => {
+    const parcelCall = findMany.mock.calls.find(call => {
       const where = (call[0] as { where?: { AND?: unknown } })?.where
       return Array.isArray(where?.AND)
     })
@@ -142,7 +142,7 @@ describe("QcRepository queue first/neighbors", () => {
       id: "s3",
       parcelNumber: "00003",
     })
-    const call = findMany.mock.calls.find((entry) =>
+    const call = findMany.mock.calls.find(entry =>
       Array.isArray((entry[0] as { where?: { AND?: unknown } })?.where?.AND)
     )?.[0] as { where: { AND: Array<Record<string, unknown>> } }
     expect(call.where.AND[0]).toEqual(
@@ -159,7 +159,7 @@ describe("QcRepository queue first/neighbors", () => {
       id: "s2",
       parcelNumber: "00002",
     })
-    const call = findMany.mock.calls.find((entry) =>
+    const call = findMany.mock.calls.find(entry =>
       Array.isArray((entry[0] as { where?: { AND?: unknown } })?.where?.AND)
     )?.[0] as { where: { AND: Array<Record<string, unknown>> } }
     expect(call.where.AND[0]).toEqual(
@@ -180,7 +180,7 @@ describe("QcRepository queue first/neighbors", () => {
 
     await expect(repo.findQueueByParcel(user, wardId, "269")).resolves.toEqual(approved)
 
-    const parcelCalls = findMany.mock.calls.filter((entry) =>
+    const parcelCalls = findMany.mock.calls.filter(entry =>
       Array.isArray((entry[0] as { where?: { AND?: unknown } })?.where?.AND)
     )
     const pendingCall = parcelCalls[0]?.[0] as { where: { AND: Array<Record<string, unknown>> } }
@@ -205,7 +205,7 @@ describe("QcRepository queue first/neighbors", () => {
   it("returns null when the parcel does not exist in the active ward", async () => {
     findMany.mockResolvedValue([] as never)
     await expect(repo.findQueueByParcel(user, "ward-7", "00269")).resolves.toBeNull()
-    const parcelCalls = findMany.mock.calls.filter((entry) =>
+    const parcelCalls = findMany.mock.calls.filter(entry =>
       Array.isArray((entry[0] as { where?: { AND?: unknown } })?.where?.AND)
     )
     expect(parcelCalls).toHaveLength(2)

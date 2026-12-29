@@ -139,7 +139,7 @@ export function TenantScopeBadge() {
       return formatWardOptionLabel(primary.ward)
     }
     return "Selected ward"
-  }, [activeWardId, activeWards?.items, primary?.ward, primary?.wardId])
+  }, [activeWardId, activeWards?.items, primary])
 
   const showQcLinks = hasPermission("survey:approve")
   const headerLine = display ? scopeHeaderLine(display) : null

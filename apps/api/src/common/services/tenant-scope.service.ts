@@ -30,8 +30,8 @@ export class TenantScopeService {
     })
 
     const permissionSet = new Set<string>()
-    const tenantRoles: TenantRoleAssignment[] = assignments.map((a) => {
-      const permissions = a.role.permissions.map((rp) => rp.permission.name)
+    const tenantRoles: TenantRoleAssignment[] = assignments.map(a => {
+      const permissions = a.role.permissions.map(rp => rp.permission.name)
       for (const name of permissions) permissionSet.add(name)
       return {
         id: a.id,

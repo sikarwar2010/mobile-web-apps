@@ -59,6 +59,9 @@ import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from "reac
 
 type ViewFilter = "all" | "changed" | "granted"
 
+/** Stable fallback so memoised callbacks do not change on every render. */
+const NO_LOCKED_IDS: ReadonlySet<string> = new Set()
+
 const MODULE_ICONS: Record<MatrixModuleIcon, LucideIcon> = {
   "layout-dashboard": LayoutDashboard,
   users: Users,
@@ -110,7 +113,7 @@ export function PermissionMatrixTable({
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [liveMessage, setLiveMessage] = useState("")
   const tableRef = useRef<HTMLDivElement>(null)
-  const locked = protectedIds ?? new Set<string>()
+  const locked = protectedIds ?? NO_LOCKED_IDS
   const editable = !readOnly && !loading && typeof onChange === "function"
 
   const byName = useMemo(() => {

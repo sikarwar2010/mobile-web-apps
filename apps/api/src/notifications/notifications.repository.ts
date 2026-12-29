@@ -62,7 +62,7 @@ export class NotificationsRepository {
       this.prisma.db.surveyAudit.count({ where }),
     ])
 
-    const notifications = items.map((item) => ({
+    const notifications = items.map(item => ({
       id: item.id,
       type: item.action,
       message: this.formatMessage(item.action, item.survey.propertyId),

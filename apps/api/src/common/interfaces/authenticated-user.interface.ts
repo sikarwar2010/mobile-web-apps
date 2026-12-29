@@ -27,7 +27,7 @@ export interface AuthenticatedUser {
 }
 
 export interface TenantScope {
-  /** True when user has at least one active role with all geo fields null (global). */
+  /** True when the user has an active ADMIN assignment with all geo fields null. */
   isGlobal: boolean
   stateIds: string[]
   districtIds: string[]

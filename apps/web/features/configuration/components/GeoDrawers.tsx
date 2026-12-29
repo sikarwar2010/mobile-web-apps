@@ -13,7 +13,7 @@ import {
   SheetTitle,
 } from "@workspace/ui/components/sheet"
 import { isZeroWardName, normalizeWardNumber } from "@workspace/validation"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 
 type GeoDrawerMode = "create" | "edit"
 
@@ -99,12 +99,15 @@ export function StateDrawer({
 }) {
   const [name, setName] = useState("")
   const [code, setCode] = useState("")
-  useEffect(() => {
+  const hydrateKey = open ? `${initial?.name ?? ""}:${initial?.code ?? ""}` : ""
+  const [hydratedKey, setHydratedKey] = useState("")
+  if (hydrateKey !== hydratedKey) {
+    setHydratedKey(hydrateKey)
     if (open) {
       setName(initial?.name ?? "")
       setCode(initial?.code ?? "")
     }
-  }, [open, initial])
+  }
 
   return (
     <GeoDrawerShell
@@ -169,12 +172,15 @@ export function DistrictDrawer({
 }) {
   const [name, setName] = useState("")
   const [code, setCode] = useState("")
-  useEffect(() => {
+  const hydrateKey = open ? `${initial?.name ?? ""}:${initial?.code ?? ""}` : ""
+  const [hydratedKey, setHydratedKey] = useState("")
+  if (hydrateKey !== hydratedKey) {
+    setHydratedKey(hydrateKey)
     if (open) {
       setName(initial?.name ?? "")
       setCode(initial?.code ?? "")
     }
-  }, [open, initial])
+  }
 
   return (
     <GeoDrawerShell
@@ -294,13 +300,16 @@ export function ULBDrawer({
   const [code, setCode] = useState("")
   const [type, setType] = useState("MUNICIPAL_COUNCIL")
   const readOnly = mode === "view"
-  useEffect(() => {
+  const hydrateKey = open ? `${initial?.name ?? ""}:${initial?.code ?? ""}:${initial?.type ?? ""}` : ""
+  const [hydratedKey, setHydratedKey] = useState("")
+  if (hydrateKey !== hydratedKey) {
+    setHydratedKey(hydrateKey)
     if (open) {
       setName(initial?.name ?? "")
       setCode(initial?.code ?? "")
       setType(initial?.type ?? "MUNICIPAL_COUNCIL")
     }
-  }, [open, initial])
+  }
 
   const title = mode === "create" ? "Create ULB" : mode === "view" ? "View ULB" : "Edit ULB"
 
@@ -436,12 +445,15 @@ export function WardDrawer({
 }) {
   const [wardNumber, setWardNumber] = useState("")
   const [wardName, setWardName] = useState("")
-  useEffect(() => {
+  const hydrateKey = open ? `${initial?.wardNumber ?? ""}:${initial?.wardName ?? ""}` : ""
+  const [hydratedKey, setHydratedKey] = useState("")
+  if (hydrateKey !== hydratedKey) {
+    setHydratedKey(hydrateKey)
     if (open) {
       setWardNumber(initial?.wardNumber ?? "")
       setWardName(initial?.wardName ?? "")
     }
-  }, [open, initial])
+  }
 
   const duplicateNameMessage = "A ward with this name already exists. Please use a different name."
 

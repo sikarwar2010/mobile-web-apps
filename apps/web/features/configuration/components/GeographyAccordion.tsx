@@ -7,7 +7,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { isSystemZeroWard } from "@workspace/validation"
 import { ChevronDown, ChevronRight, Eye, Pencil, Plus, Trash2 } from "lucide-react"
 import Link from "next/link"
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { useGeographyUlbWards } from "../hooks/use-configuration"
 import { ulbTypeBadge } from "../lib/geo-display"
 import type { GeographyTreeNode } from "../lib/types"
@@ -80,14 +80,12 @@ export function GeographyAccordion({
 
   const { nodes: filtered, expandIds } = useMemo(() => filterGeographyTree(nodes, query), [nodes, query])
 
-  useEffect(() => {
-    if (!query.trim()) return
-    setExpanded((prev) => {
-      const next = new Set(prev)
-      for (const id of expandIds) next.add(id)
-      return next
-    })
-  }, [query, expandIds])
+  const visibleExpanded = useMemo(() => {
+    if (!query.trim()) return expanded
+    const next = new Set(expanded)
+    for (const id of expandIds) next.add(id)
+    return next
+  }, [expanded, expandIds, query])
 
   const toggle = (id: string) => {
     setExpanded((prev) => {
@@ -114,7 +112,7 @@ export function GeographyAccordion({
           <StateCard
             key={state.id}
             state={state}
-            expanded={expanded}
+            expanded={visibleExpanded}
             onToggle={toggle}
             canManage={canManage}
             onEdit={onEdit}

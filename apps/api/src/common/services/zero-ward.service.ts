@@ -48,10 +48,10 @@ export async function createZeroWard(db: ZeroWardDb, ulbId: string): Promise<War
     where: { ulbId, deletedAt: null },
     select: wardSelect,
   })
-  if (active.some((ward) => normalizeWardNumber(ward.wardNumber) === ZERO_WARD_NUMBER)) {
+  if (active.some(ward => normalizeWardNumber(ward.wardNumber) === ZERO_WARD_NUMBER)) {
     throw new ConflictException("Cannot create Zero Ward — ward number 0 is already used by another ward.")
   }
-  if (active.some((ward) => isZeroWardName(ward.wardName))) {
+  if (active.some(ward => isZeroWardName(ward.wardName))) {
     throw new ConflictException("Cannot create Zero Ward — the name Zero Ward is already used by another ward.")
   }
 
@@ -123,7 +123,7 @@ export async function listUnresolvedQuarantineSurveys(
       wardNumber: true,
     },
   })
-  return rows.map((row) => ({
+  return rows.map(row => ({
     id: row.id,
     propertyId: row.propertyId,
     parcelNumber: row.parcelNumber,

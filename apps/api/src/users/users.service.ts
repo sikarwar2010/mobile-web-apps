@@ -11,7 +11,7 @@ import { ConfigService } from "@nestjs/config"
 import { PERMISSIONS } from "../common/constants/permissions.js"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
 import {
-  canAccessTenant,
+  isGeoInScope,
   canGrantRole,
   isDepartmentRole,
   resolveTenantScope,
@@ -33,6 +33,7 @@ import {
   type FieldAllotmentGeo,
 } from "./field-allotments.util.js"
 import { isPendingClerkUserId } from "./pending-clerk-id.util.js"
+import { canManageUser, canViewUser } from "./user-access.util.js"
 import { UserImportService } from "./user-import.service.js"
 import { UsersRepository } from "./users.repository.js"
 
@@ -64,6 +65,11 @@ export class UsersService {
     return this.usersRepository.getStats(scope)
   }
 
+  listFieldAccessAudit(actor: AuthenticatedUser) {
+    void actor
+    return this.usersRepository.findInvalidFieldAssignments()
+  }
+
   async getAudits(userId: string, actor: AuthenticatedUser) {
     await this.findById(userId, actor)
     return this.usersRepository.findAuditsForUser(userId)
@@ -71,7 +77,7 @@ export class UsersService {
 
   async findById(id: string, actor: AuthenticatedUser) {
     const user = await this.usersRepository.findById(id)
-    if (!this.canViewUser(actor, user)) {
+    if (!canViewUser(actor, user)) {
       throw new ForbiddenException("Cannot view user outside your tenant scope")
     }
     return user
@@ -125,7 +131,7 @@ export class UsersService {
   getMe(user: AuthenticatedUser) {
     // Keep repository tenantRoles (nested `role`) for the web client.
     // Auth-context assignments use flat `roleName` and would break UI bindings.
-    return this.usersRepository.findById(user.id).then((profile) => ({
+    return this.usersRepository.findById(user.id).then(profile => ({
       ...profile,
       permissions: user.permissions,
     }))
@@ -163,15 +169,15 @@ export class UsersService {
     if (user.permissions.length > 0) {
       return false
     }
-    const active = user.tenantRoles.filter((r) => r.isActive)
+    const active = user.tenantRoles.filter(r => r.isActive)
     if (active.length === 0) {
       return true
     }
-    return active.every((r) => r.roleName === "PENDING_APPROVAL")
+    return active.every(r => r.roleName === "PENDING_APPROVAL")
   }
 
-  syncFromClerk() {
-    return this.clerkUserSync.syncFromClerk()
+  syncFromClerk(actor: AuthenticatedUser) {
+    return this.clerkUserSync.syncFromClerk(actor.clerkUserId)
   }
 
   getImportTemplateCsv() {
@@ -191,7 +197,7 @@ export class UsersService {
       throw new ForbiddenException("You cannot disable your own account")
     }
     const target = await this.findById(id, actor)
-    if (id !== actor.id && !this.canManageUser(actor, target)) {
+    if (id !== actor.id && !canManageUser(actor, target)) {
       throw new ForbiddenException("Cannot modify a user who holds roles outside your tenant scope")
     }
     return this.usersRepository.update(id, dto)
@@ -204,11 +210,12 @@ export class UsersService {
     if (!role) throw new NotFoundException("Role not found")
 
     const target = await this.usersRepository.findById(dto.userId)
-    if (!this.canViewUser(actor, target)) {
+    // Assigning replaces every active role, so visibility of one of them is not enough.
+    if (!canManageUser(actor, target)) {
       throw new ForbiddenException("Cannot assign roles to users outside your tenant scope")
     }
 
-    const actorRoleNames = actor.tenantRoles.filter((r) => r.isActive).map((r) => r.roleName)
+    const actorRoleNames = actor.tenantRoles.filter(r => r.isActive).map(r => r.roleName)
     if (!canGrantRole(actorRoleNames, role.name)) {
       throw new ForbiddenException(`Your role cannot grant ${role.name}`)
     }
@@ -229,30 +236,22 @@ export class UsersService {
         if (!actorScope.isGlobal && !userHasPermissionInTenant(actor, "role:assign", geo)) {
           throw new ForbiddenException("Missing permission role:assign in this tenant scope")
         }
-        if (!actorScope.isGlobal && !canAccessTenant(actorScope, geo)) {
+        if (!actorScope.isGlobal && !isGeoInScope(actorScope, geo)) {
           throw new ForbiddenException("Cannot assign roles outside your tenant scope")
         }
         await this.assertGeoHierarchy(geo)
       }
 
-      await this.prisma.db.securityAudit.create({
-        data: {
-          action: "ROLE_ASSIGNED",
-          actorId: actor.id,
-          targetType: "UserTenantRole",
-          targetId: dto.userId,
-          newValue: {
-            roleId: dto.roleId,
-            roleName: role.name,
-            allotments,
-          },
-        },
+      const created = await this.usersRepository.replaceActiveTenantRoles({
+        userId: dto.userId,
+        roleId: dto.roleId,
+        allotments,
+        assignedBy: actor.id,
+        audit: { roleId: dto.roleId, roleName: role.name, allotments },
       })
-
       this.logger.log(
         `Role assignment user=${dto.userId} role=${role.name} allotments=${allotments.length} by=${actor.id}`
       )
-      const created = await this.usersRepository.replaceActiveTenantRoles(dto.userId, dto.roleId, allotments, actor.id)
       return created.length === 1 ? created[0] : created
     }
 
@@ -300,7 +299,7 @@ export class UsersService {
       throw new ForbiddenException("Only global admins can assign roles without tenant scope")
     }
 
-    if (!isGlobalAssignment && !canAccessTenant(actorScope, geo)) {
+    if (!isGlobalAssignment && !isGeoInScope(actorScope, geo)) {
       throw new ForbiddenException("Cannot assign roles outside your tenant scope")
     }
 
@@ -309,46 +308,35 @@ export class UsersService {
     // Legacy DEPT_* grants are rejected by canGrantRole (no longer assignable).
     if (isDepartmentRole(role.name) && !actorScope.isGlobal) {
       const actorDeptUlbs = actor.tenantRoles
-        .filter((r) => r.isActive && isDepartmentRole(r.roleName) && r.ulbId)
-        .map((r) => r.ulbId as string)
+        .filter(r => r.isActive && isDepartmentRole(r.roleName) && r.ulbId)
+        .map(r => r.ulbId as string)
       if (ulbId && actorDeptUlbs.length && !actorDeptUlbs.includes(ulbId)) {
         throw new ForbiddenException("Cannot assign department roles outside your ULB")
       }
     }
 
-    // Single active assignment model: deactivate prior roles before creating the new one
-    await this.usersRepository.deactivateActiveRolesForUser(dto.userId, actor.id)
-
-    const normalizedDto: AssignTenantRoleDto = {
+    // Single active assignment model: prior roles, the new role and the audit row commit together.
+    const [created] = await this.usersRepository.replaceActiveTenantRoles({
       userId: dto.userId,
       roleId: dto.roleId,
-      stateId,
-      districtId,
-      ulbId,
-      wardId,
-    }
-
-    await this.prisma.db.securityAudit.create({
-      data: {
-        action: "ROLE_ASSIGNED",
-        actorId: actor.id,
-        targetType: "UserTenantRole",
-        targetId: dto.userId,
-        newValue: {
-          roleId: dto.roleId,
-          roleName: role.name,
-          ...geo,
+      allotments: [
+        {
+          stateId: stateId ?? null,
+          districtId: districtId ?? null,
+          ulbId: ulbId ?? null,
+          wardId: wardId ?? null,
         },
-      },
+      ],
+      assignedBy: actor.id,
+      audit: { roleId: dto.roleId, roleName: role.name, ...geo },
     })
-
     this.logger.log(`Role assignment user=${dto.userId} role=${role.name} by=${actor.id}`)
-    return this.usersRepository.assignTenantRole(normalizedDto, actor.id)
+    return created
   }
 
   private normalizeFieldAllotments(dto: AssignTenantRoleDto): FieldAllotmentGeo[] {
     if (dto.allotments?.length) {
-      return dto.allotments.map((a) => ({
+      return dto.allotments.map(a => ({
         stateId: a.stateId,
         districtId: a.districtId,
         ulbId: a.ulbId,
@@ -382,22 +370,11 @@ export class UsersService {
       wardId: assignment.wardId,
     }
     const scope = resolveTenantScope(actor.tenantRoles)
-    if (!scope.isGlobal && !canAccessTenant(scope, geo)) {
+    if (!scope.isGlobal && !isGeoInScope(scope, geo)) {
       throw new ForbiddenException("Cannot deactivate role assignment outside your tenant scope")
     }
 
-    await this.prisma.db.securityAudit.create({
-      data: {
-        action: "ROLE_DEACTIVATED",
-        actorId: actor.id,
-        targetType: "UserTenantRole",
-        targetId: id,
-        oldValue: { roleId: assignment.roleId, ...geo, isActive: true },
-        newValue: { isActive: false },
-      },
-    })
-
-    return this.usersRepository.deactivateTenantRole(id, actor.id)
+    return this.usersRepository.deactivateTenantRole(id, actor.id, { roleId: assignment.roleId, ...geo })
   }
 
   /**
@@ -412,7 +389,7 @@ export class UsersService {
     }
 
     const user = await this.findById(id, actor)
-    if (!this.canManageUser(actor, user)) {
+    if (!canManageUser(actor, user)) {
       throw new ForbiddenException("Cannot delete a user who holds roles outside your tenant scope")
     }
     const blockers = await this.usersRepository.countDeleteBlockers(id)
@@ -548,92 +525,6 @@ export class UsersService {
         "Could not delete the Clerk identity. The account has been deactivated locally — retry or finish removal in Clerk."
       )
     }
-  }
-
-  private canViewUser(
-    actor: AuthenticatedUser,
-    target: {
-      tenantRoles: Array<{
-        isActive: boolean
-        stateId: string | null
-        districtId: string | null
-        ulbId: string | null
-        wardId: string | null
-        role?: { name: string } | null
-      }>
-    }
-  ) {
-    const scope = resolveTenantScope(actor.tenantRoles)
-    if (scope.isGlobal) return true
-    if (actor.permissions.includes(PERMISSIONS.ROLE_ASSIGN) && this.isUnaffiliatedOrPending(target)) {
-      return true
-    }
-    return target.tenantRoles.some(
-      (r) =>
-        r.isActive &&
-        canAccessTenant(scope, {
-          stateId: r.stateId,
-          districtId: r.districtId,
-          ulbId: r.ulbId,
-          wardId: r.wardId,
-        })
-    )
-  }
-
-  /**
-   * Mutations (update / deactivate / delete) need more than visibility: a scoped manager may only
-   * act on users whose every active role sits inside the manager's scope. Otherwise a ULB manager
-   * could disable a district or global ADMIN who merely also holds one ward role in that ULB.
-   */
-  private canManageUser(
-    actor: AuthenticatedUser,
-    target: {
-      tenantRoles: Array<{
-        isActive: boolean
-        stateId: string | null
-        districtId: string | null
-        ulbId: string | null
-        wardId: string | null
-        role?: { name: string } | null
-      }>
-    }
-  ) {
-    const scope = resolveTenantScope(actor.tenantRoles)
-    if (scope.isGlobal) return true
-    if (actor.permissions.includes(PERMISSIONS.ROLE_ASSIGN) && this.isUnaffiliatedOrPending(target)) {
-      return true
-    }
-    const active = target.tenantRoles.filter((role) => role.isActive)
-    if (active.length === 0) return false
-    return active.every(
-      (role) =>
-        Boolean(role.stateId || role.districtId || role.ulbId || role.wardId) &&
-        canAccessTenant(scope, {
-          stateId: role.stateId,
-          districtId: role.districtId,
-          ulbId: role.ulbId,
-          wardId: role.wardId,
-        })
-    )
-  }
-
-  /**
-   * True for signups waiting on approval: no active roles, or only PENDING_APPROVAL.
-   * A global ADMIN also has no geo on its role, so the role name decides — not missing geo.
-   */
-  private isUnaffiliatedOrPending(target: {
-    tenantRoles: Array<{
-      isActive: boolean
-      stateId: string | null
-      districtId: string | null
-      ulbId: string | null
-      wardId: string | null
-      role?: { name: string } | null
-    }>
-  }) {
-    const active = target.tenantRoles.filter((role) => role.isActive)
-    if (active.length === 0) return true
-    return active.every((role) => role.role?.name === "PENDING_APPROVAL")
   }
 
   private async assertGeoHierarchy(geo: {

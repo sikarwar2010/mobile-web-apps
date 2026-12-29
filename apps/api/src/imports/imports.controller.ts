@@ -5,7 +5,7 @@ import { Throttle } from "@nestjs/throttler"
 import { memoryStorage } from "multer"
 import { PERMISSIONS } from "../common/constants/permissions.js"
 import { CurrentUser } from "../common/decorators/current-user.decorator.js"
-import { RequirePermission } from "../common/decorators/require-permission.decorator.js"
+import { RequireGlobalPermission, RequirePermission } from "../common/decorators/require-permission.decorator.js"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
 import { GeoCatalogImportService } from "./geo-catalog-import.service.js"
 import { ImportsService } from "./imports.service.js"
@@ -79,7 +79,7 @@ export class ImportsController {
   }
 
   @Post("geo-catalog")
-  @RequirePermission(PERMISSIONS.ROLE_ASSIGN)
+  @RequireGlobalPermission(PERMISSIONS.ROLE_ASSIGN)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiOperation({
     summary: "Upsert State/District/ULB/Ward master data from GeoCatalog Excel/CSV (required before survey import)",

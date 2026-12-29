@@ -1,13 +1,13 @@
 import { describe, expect, it } from "@jest/globals"
 import { PERMISSIONS } from "../common/constants/permissions.js"
-import { PERMISSIONS_KEY } from "../common/decorators/require-permission.decorator.js"
+import { GLOBAL_PERMISSIONS_KEY, PERMISSIONS_KEY } from "../common/decorators/require-permission.decorator.js"
 import { UsersController } from "./users.controller.js"
 
 describe("UsersController Clerk import/sync permissions", () => {
-  it("requires user:create for sync-from-clerk and import", () => {
+  it("requires a platform-wide user:create for sync-from-clerk and user:create for import", () => {
     // Method refs for Reflect metadata (decorators attach to the prototype function)
     /* eslint-disable @typescript-eslint/unbound-method -- Reflect.getMetadata needs the unbound method reference */
-    const syncMeta = Reflect.getMetadata(PERMISSIONS_KEY, UsersController.prototype.syncFromClerk) as string[]
+    const syncMeta = Reflect.getMetadata(GLOBAL_PERMISSIONS_KEY, UsersController.prototype.syncFromClerk) as string[]
     const importMeta = Reflect.getMetadata(PERMISSIONS_KEY, UsersController.prototype.importUsers) as string[]
     /* eslint-enable @typescript-eslint/unbound-method */
     expect(syncMeta).toEqual([PERMISSIONS.USER_CREATE])

@@ -23,7 +23,7 @@ describe("findWorkbookDuplicates", () => {
       { "Property ID": "800726-005-00041-001-R" },
       { "Property ID": "800726-005-00041-001-R" },
     ])
-    const issue = issues.find((item) => item.kind === "propertyId")
+    const issue = issues.find(item => item.kind === "propertyId")
     expect(issue).toBeDefined()
     const message = formatDuplicateWorkbookError(issue!.kind, issue!.key, issue!.rows)
     expect(message).toContain("-D2")

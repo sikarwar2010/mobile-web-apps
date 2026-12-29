@@ -1,261 +1,199 @@
-import { Button, Screen, Text, cardStyle } from "@/components/ui"
+import {
+  AppHeader,
+  ListGroup,
+  ListRow,
+  Notice,
+  Screen,
+  Section,
+  SkeletonList,
+  StatGrid,
+  StatTile,
+  TAB_EDGES,
+  Text,
+} from "@/components/ui"
+import { NotificationRow } from "@/features/inbox/NotificationRow"
+import { useNotifications } from "@/features/inbox/use-notifications"
+import { usePullRefresh } from "@/lib/hooks/use-pull-refresh"
+import { useI18n } from "@/lib/i18n"
 import { getApiErrorMessage } from "@/services/api/client"
-import { colors, radius, spacing } from "@/theme"
+import { spacing } from "@/theme"
 import type { AuthenticatedProfile } from "@/types/user"
-import { useFocusEffect, useRouter } from "expo-router"
-import { useCallback, useState, type ReactNode } from "react"
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native"
-import { useFieldMetrics, useSurveyList, useTodayDrafts } from "../hooks/queries"
-import { listPendingSurveyIds } from "../lib/pending-store"
-import { NewSurveyButton } from "../ui/new-survey-button"
-import { MetricTile } from "../ui/primitives"
+import { useRouter } from "expo-router"
+import { useCallback, useMemo } from "react"
+import { RefreshControl, ScrollView, StyleSheet } from "react-native"
+import { useFieldMetrics, useMergedSurveyList } from "../hooks/queries"
+import { useOpenSurvey } from "../hooks/use-open-survey"
+import { surveyAssignments } from "../lib/assignments"
+import type { ListFilterId } from "../lib/list-filters"
+import { useSync } from "../offline/SyncProvider"
 import { SurveyRow } from "../ui/SurveyRow"
-import type { ListFilterId } from "./SurveyListScreen"
+import { SyncCard } from "../ui/SyncCard"
+
+export function areaLabel(profile: AuthenticatedProfile, allWards: string): string {
+  const assignments = surveyAssignments(profile)
+  const first = assignments[0]
+  if (!first) return ""
+  const label = `${first.ulbName} · ${first.wardLabel ?? allWards}`
+  return assignments.length > 1 ? `${label} +${assignments.length - 1}` : label
+}
 
 export function SurveyorHome({
   profile,
   submittedId,
-  onSignOut,
+  queuedId,
 }: {
   profile: AuthenticatedProfile
   submittedId: string | null
-  onSignOut: () => void
+  queuedId: string | null
 }) {
+  const { t } = useI18n()
   const router = useRouter()
   const metrics = useFieldMetrics("self")
-  const returned = useSurveyList({ surveyorId: profile.id, surveyStatus: "REJECTED" })
-  const reopened = useSurveyList({ surveyorId: profile.id, surveyStatus: "REOPENED" })
-  const todayDrafts = useTodayDrafts(profile.id)
-  const [pendingIds, setPendingIds] = useState<Set<string>>(new Set())
-
-  useFocusEffect(
-    useCallback(() => {
-      let cancelled = false
-      void listPendingSurveyIds(profile.id).then((ids) => {
-        if (!cancelled) setPendingIds(new Set(ids))
-      })
-      return () => {
-        cancelled = true
-      }
-    }, [profile.id]),
+  const drafts = useMergedSurveyList(
+    { surveyorId: profile.id, surveyStatus: "DRAFT" },
+    { surveyorId: profile.id, surveyStatus: "IN_PROGRESS" }
   )
-
-  const refreshing =
-    metrics.isRefetching || returned.isRefetching || reopened.isRefetching || todayDrafts.isRefetching
-  const refresh = () => {
-    void metrics.refetch()
-    void returned.refetch()
-    void reopened.refetch()
-    todayDrafts.refetch()
-  }
+  const corrections = useMergedSurveyList(
+    { surveyorId: profile.id, surveyStatus: "REJECTED" },
+    { surveyorId: profile.id, surveyStatus: "REOPENED" }
+  )
+  const activity = useNotifications()
+  const { store, entries, pendingIds } = useSync()
+  const queued = queuedId ? entries[store.serverSurveyId(queuedId)] : undefined
+  const queuedOnly = Boolean(queued?.submitQueuedAt && !queued.issue && pendingIds.length === 1)
+  const submitted = submittedId !== null || (queuedId !== null && queued === undefined)
+  const openSurvey = useOpenSurvey(profile)
+  const { refetch: refetchMetrics } = metrics
+  const { refetch: refetchDrafts } = drafts
+  const { refetch: refetchCorrections } = corrections
+  const { refetch: refetchActivity } = activity
+  const pull = usePullRefresh(
+    useCallback(
+      () => Promise.all([refetchMetrics(), refetchDrafts(), refetchCorrections(), refetchActivity()]),
+      [refetchMetrics, refetchDrafts, refetchCorrections, refetchActivity]
+    )
+  )
   const openList = (filter: ListFilterId) =>
-    router.push({ pathname: "/(app)/surveys/list", params: { filter, surveyorId: profile.id } })
-  const openSurvey = (id: string) => router.push({ pathname: "/(app)/surveys/[id]", params: { id } })
+    router.navigate({ pathname: "/(app)/survey/surveys", params: { filter, at: String(Date.now()) } })
 
-  const corrections = [
-    ...(returned.data?.pages[0]?.items ?? []),
-    ...(reopened.data?.pages[0]?.items ?? []),
-  ].slice(0, 5)
-  const drafts = todayDrafts.items
-  const t = metrics.data?.totals
+  const lastDraft = useMemo(() => {
+    const local = Object.values(entries).flatMap((entry) => (entry.local ? [entry.local.record] : []))
+    return [...local, ...drafts.items]
+      .filter((survey) => !entries[survey.id]?.submitQueuedAt)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+  }, [entries, drafts.items])
+  const totals = metrics.data?.totals
+  const recent = activity.data?.pages[0]?.items.slice(0, 3) ?? []
 
   return (
-    <Screen padded={false}>
-      <View style={styles.pinned}>
-        <View style={styles.header}>
-          <View style={styles.flex}>
-            <Text variant="caption" tone="secondary">
-              Surveyor
-            </Text>
-            <Text variant="title" numberOfLines={1}>
-              {profile.fullName}
-            </Text>
-          </View>
-          <Button title="Sign out" variant="ghost" onPress={onSignOut} />
-        </View>
-        {submittedId ? (
-          <View style={styles.success}>
-            <Text variant="bodyStrong" style={{ color: colors.success }}>
-              Survey submitted for QC
-            </Text>
-            <Text variant="caption" tone="secondary">
-              It is locked until QC approves it or requests changes.
-            </Text>
-          </View>
-        ) : null}
-        <NewSurveyButton onPress={() => router.push("/(app)/surveys/new")} />
-      </View>
+    <Screen padded={false} edges={TAB_EDGES}>
+      <AppHeader title={profile.fullName} subtitle={areaLabel(profile, t("All wards"))} />
       <ScrollView
-        style={styles.flex}
         contentContainerStyle={styles.body}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
+        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
       >
-        <Text variant="label" tone="secondary" style={styles.sectionLabel}>
-          My progress
-        </Text>
-        {metrics.isPending ? (
-          <ActivityIndicator color={colors.primary} />
-        ) : metrics.isError ? (
-          <View style={[cardStyle, styles.gap]}>
-            <Text variant="caption" tone="danger">
-              {getApiErrorMessage(metrics.error, "Could not load your dashboard")}
-            </Text>
-            <Button title="Retry" variant="secondary" onPress={() => void metrics.refetch()} />
-          </View>
-        ) : t ? (
-          <>
-            <View style={styles.tiles}>
-              <Tap onPress={() => openList("inProgress")}>
-                <MetricTile label="Drafts" value={t.fieldDraft} />
-              </Tap>
-              <Tap onPress={() => openList("underQc")}>
-                <MetricTile label="Under QC" value={t.pendingQc} tone="progress" />
-              </Tap>
-              <Tap onPress={() => openList("returned")}>
-                <MetricTile label="Needs correction" value={t.returned + t.rework} tone="danger" />
-              </Tap>
-              <Tap onPress={() => openList("approved")}>
-                <MetricTile label="Approved" value={t.approved} tone="success" />
-              </Tap>
-            </View>
-            <View style={[cardStyle, styles.today]}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Created today"
-                onPress={() => openList("today")}
-                style={styles.todayStat}
-              >
-                <TodayStat label="Created today" value={t.createdToday} />
-              </Pressable>
-              <TodayStat label="Submitted today" value={t.submittedToday} />
-              <TodayStat label="Resubmitted" value={t.resubmitted} />
-            </View>
-          </>
+        {submitted ? (
+          <Notice
+            tone="success"
+            title="Survey submitted"
+            message="It is locked until QC approves it or returns it for correction."
+          />
+        ) : queued?.submitQueuedAt ? (
+          <Notice
+            tone="progress"
+            title="Waiting to submit"
+            message="This survey is sent for review when you are back online."
+          />
         ) : null}
+        {queuedOnly ? null : <SyncCard />}
 
-        {corrections.length ? (
-          <>
-            <Text variant="label" tone="danger" style={styles.sectionLabel}>
-              Needs correction
+        <Section title="My progress">
+          {metrics.isPending ? (
+            <SkeletonList rows={2} />
+          ) : metrics.isError ? (
+            <Notice
+              tone="danger"
+              message={getApiErrorMessage(metrics.error, "Could not load your progress.")}
+              actionLabel="Try again"
+              onAction={() => void metrics.refetch()}
+            />
+          ) : totals ? (
+            <StatGrid>
+              <StatTile label="Created today" value={totals.createdToday} onPress={() => openList("today")} />
+              <StatTile label="Drafts" value={totals.fieldDraft} onPress={() => openList("drafts")} />
+              <StatTile label="Under QC" value={totals.pendingQc} tone="progress" onPress={() => openList("underQc")} />
+              <StatTile label="Approved" value={totals.approved} tone="success" onPress={() => openList("approved")} />
+            </StatGrid>
+          ) : null}
+          {totals ? (
+            <Text variant="caption" tone="secondary">
+              {t("{submitted} submitted today · {resubmitted} resubmitted after correction", {
+                submitted: totals.submittedToday,
+                resubmitted: totals.resubmitted,
+              })}
             </Text>
-            <View style={styles.gap}>
-              {corrections.map((s) => (
-                <SurveyRow key={s.id} survey={s} unsynced={pendingIds.has(s.id)} onPress={() => openSurvey(s.id)} />
-              ))}
-            </View>
-          </>
-        ) : null}
+          ) : null}
+        </Section>
 
-        <View style={styles.sectionRow}>
-          <Text variant="label" tone="secondary">
-            Continue drafts
-          </Text>
-          <Pressable accessibilityRole="link" onPress={() => openList("all")} style={styles.link}>
-            <Text variant="label" tone="primary">
-              All surveys ›
-            </Text>
-          </Pressable>
-        </View>
-        {todayDrafts.isLoading ? (
-          <ActivityIndicator color={colors.primary} />
-        ) : todayDrafts.isError ? (
-          <View style={[cardStyle, styles.gap]}>
-            <Text variant="caption" tone="danger">
-              {getApiErrorMessage(todayDrafts.error, "Could not load today's drafts")}
-            </Text>
-            <Button title="Retry" variant="secondary" onPress={() => todayDrafts.refetch()} />
-          </View>
-        ) : drafts.length ? (
-          <View style={styles.gap}>
-            {drafts.map((s) => (
-              <SurveyRow key={s.id} survey={s} unsynced={pendingIds.has(s.id)} onPress={() => openSurvey(s.id)} />
+        {corrections.items.length > 0 ? (
+          <Section
+            title={`${t("Needs correction")} (${(totals?.returned ?? 0) + (totals?.rework ?? 0) || corrections.items.length})`}
+            actionLabel="See all"
+            onAction={() => openList("needsCorrection")}
+          >
+            {corrections.items.slice(0, 3).map((survey) => (
+              <SurveyRow key={survey.id} survey={survey} onPress={() => openSurvey(survey)} />
             ))}
-          </View>
-        ) : (
-          <Text variant="caption" tone="secondary">
-            No drafts created today.
-          </Text>
-        )}
-
-        {metrics.data && metrics.data.wards.length > 0 ? (
-          <>
-            <Text variant="label" tone="secondary" style={styles.sectionLabel}>
-              By ward
-            </Text>
-            <View style={styles.gap}>
-              {metrics.data.wards.map((w) => (
-                <View key={w.wardId} style={[cardStyle, styles.wardRow]}>
-                  <View style={styles.flex}>
-                    <Text variant="bodyStrong">
-                      Ward {w.wardNumber ?? "—"}
-                      {w.wardName ? ` · ${w.wardName}` : ""}
-                    </Text>
-                    <Text variant="caption" tone="secondary">
-                      {w.ulbName ?? ""}
-                    </Text>
-                  </View>
-                  <Text variant="caption" tone="secondary">
-                    {w.totals.fieldDraft} draft · {w.totals.pendingQc} QC · {w.totals.returned + w.totals.rework} fix ·{" "}
-                    {w.totals.approved} ok
-                  </Text>
-                </View>
-              ))}
-            </View>
-          </>
+          </Section>
         ) : null}
+
+        {lastDraft ? (
+          <Section title="Continue last draft">
+            <SurveyRow survey={lastDraft} onPress={() => openSurvey(lastDraft)} />
+          </Section>
+        ) : null}
+
+        {recent.length > 0 ? (
+          <Section
+            title="Recent activity"
+            actionLabel="See all"
+            onAction={() => router.navigate("/(app)/survey/inbox")}
+          >
+            <ListGroup>
+              {recent.map((item) => (
+                <NotificationRow key={item.id} item={item} />
+              ))}
+            </ListGroup>
+          </Section>
+        ) : null}
+
+        {metrics.data && metrics.data.wards.length > 1 ? <WardTotals wards={metrics.data.wards} /> : null}
       </ScrollView>
     </Screen>
   )
 }
 
-function Tap({ onPress, children }: { onPress: () => void; children: ReactNode }) {
+export function WardTotals({ wards }: { wards: NonNullable<ReturnType<typeof useFieldMetrics>["data"]>["wards"] }) {
+  const { t } = useI18n()
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={styles.tap}>
-      {children}
-    </Pressable>
+    <Section title="By ward">
+      <ListGroup>
+        {wards.map((ward) => (
+          <ListRow
+            key={ward.wardId}
+            title={[`${t("Ward")} ${ward.wardNumber ?? "—"}`, ward.wardName].filter(Boolean).join(" · ")}
+            subtitle={ward.ulbName}
+            meta={t("Drafts: {draft} · Under QC: {qc} · To correct: {fix} · Approved: {approved}", {
+              draft: ward.totals.fieldDraft,
+              qc: ward.totals.pendingQc,
+              fix: ward.totals.returned + ward.totals.rework,
+              approved: ward.totals.approved,
+            })}
+          />
+        ))}
+      </ListGroup>
+    </Section>
   )
 }
 
-function TodayStat({ label, value }: { label: string; value: number }) {
-  return (
-    <View style={styles.todayStat}>
-      <Text variant="heading">{value}</Text>
-      <Text variant="caption" tone="secondary">
-        {label}
-      </Text>
-    </View>
-  )
-}
-
-const styles = StyleSheet.create({
-  body: { padding: spacing.lg, paddingBottom: spacing.xxxl },
-  header: { flexDirection: "row", alignItems: "center", gap: spacing.md },
-  flex: { flex: 1 },
-  pinned: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.md,
-    gap: spacing.sm,
-  },
-  success: {
-    gap: 2,
-    padding: spacing.lg,
-    borderRadius: radius.md,
-    backgroundColor: colors.successMuted,
-  },
-  sectionLabel: { marginTop: spacing.lg, marginBottom: spacing.sm },
-  sectionRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: spacing.lg,
-    marginBottom: spacing.sm,
-  },
-  link: { minHeight: 36, justifyContent: "center" },
-  tiles: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
-  tap: { flexGrow: 1, flexBasis: "45%" },
-  today: { flexDirection: "row", justifyContent: "space-between", marginTop: spacing.md, padding: spacing.lg },
-  todayStat: { alignItems: "center", flex: 1 },
-  gap: { gap: spacing.sm },
-  wardRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, padding: spacing.lg },
-})
+const styles = StyleSheet.create({ body: { padding: spacing.lg, gap: spacing.xl } })

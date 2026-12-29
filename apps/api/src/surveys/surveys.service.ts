@@ -22,11 +22,15 @@ import {
   isPrismaUniqueConflict,
   surveyIdentityConflictMessage,
 } from "../common/utils/survey-identity.util.js"
-import { canAccessTenant, resolveTenantScope, userHasPermissionInTenant } from "../common/utils/tenant-scope.util.js"
+import {
+  isGeoInScope,
+  resolveTenantScope,
+  userHasAdminRole,
+  userHasPermissionInTenant,
+} from "../common/utils/tenant-scope.util.js"
 import { JobsService } from "../jobs/jobs.service.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import { StorageService } from "../storage/storage.service.js"
-import { getDemoAuditHistory, getDemoSurveyDetails, isDemoSurveyPropertyId } from "./demo-survey-view.data.js"
 import type {
   BulkExportSurveysDto,
   BulkRejectSurveysDto,
@@ -117,7 +121,7 @@ export class SurveysService {
     const scope = query.scope ?? "self"
     if (scope === "team") {
       const canSeeTeam = user.tenantRoles.some(
-        (r) =>
+        r =>
           r.isActive &&
           (r.permissions.includes(PERMISSIONS.SURVEY_ASSIGN) || r.permissions.includes(PERMISSIONS.SURVEY_APPROVE))
       )
@@ -131,9 +135,6 @@ export class SurveysService {
   }
 
   async getSurveyDetails(idOrPropertyId: string, user: AuthenticatedUser) {
-    if (isDemoSurveyPropertyId(idOrPropertyId)) {
-      return getDemoSurveyDetails()
-    }
     let survey = await this.surveysRepository.findById(idOrPropertyId, user)
     survey = await this.ensureFormulaPropertyId(survey)
     const detail = mapSurveyToDetailsDto(survey)
@@ -201,9 +202,6 @@ export class SurveysService {
   }
 
   async getAuditHistory(idOrPropertyId: string, user: AuthenticatedUser) {
-    if (isDemoSurveyPropertyId(idOrPropertyId)) {
-      return getDemoAuditHistory()
-    }
     const survey = await this.surveysRepository.findById(idOrPropertyId, user)
     const audits = await this.surveysRepository.listAudits(survey.id)
     const legacySurveyId =
@@ -241,7 +239,7 @@ export class SurveysService {
       legacyEvents = []
     }
 
-    const mappedAudits = audits.map((a) => ({
+    const mappedAudits = audits.map(a => ({
       action: a.action,
       changedAt: a.changedAt,
       changer: a.changer,
@@ -298,10 +296,10 @@ export class SurveysService {
       select: { fullName: true, clerkUserId: true, email: true },
     })
 
-    const byClerk = new Map(users.filter((u) => u.clerkUserId).map((u) => [u.clerkUserId, u.fullName]))
-    const byEmail = new Map(users.filter((u) => u.email).map((u) => [u.email.toLowerCase(), u.fullName]))
+    const byClerk = new Map(users.filter(u => u.clerkUserId).map(u => [u.clerkUserId, u.fullName]))
+    const byEmail = new Map(users.filter(u => u.email).map(u => [u.email.toLowerCase(), u.fullName]))
 
-    return (event) => {
+    return event => {
       const clerkId = readLegacyActorClerkId(event.metadata)
       if (clerkId && byClerk.has(clerkId)) return byClerk.get(clerkId) ?? null
       const email = readLegacyActorEmail(event.metadata)
@@ -324,7 +322,7 @@ export class SurveysService {
   async create(dto: CreateSurveyDto, user: AuthenticatedUser) {
     const scope = resolveTenantScope(user.tenantRoles)
     if (
-      !canAccessTenant(scope, {
+      !isGeoInScope(scope, {
         stateId: dto.stateId,
         districtId: dto.districtId,
         ulbId: dto.ulbId,
@@ -363,11 +361,16 @@ export class SurveysService {
   async update(id: string, dto: UpdateSurveyDto, user: AuthenticatedUser) {
     const survey = await this.surveysRepository.findById(id, user)
 
-    if (survey.createdById !== user.id && survey.assignedToId !== user.id) {
-      throw new ForbiddenException("Only the creator or assignee can edit this survey")
+    const isOwner = survey.createdById === user.id || survey.assignedToId === user.id
+    const isAdmin = userHasAdminRole(user)
+    if (!isOwner && !isAdmin) {
+      throw new ForbiddenException("Only the creator, assignee, or an administrator can edit this survey")
     }
-    if (!EDITABLE.includes(survey.surveyStatus)) {
+    if (!EDITABLE.includes(survey.surveyStatus) && !(isAdmin && survey.surveyStatus !== "APPROVED")) {
       throw new BadRequestException(`Survey in status ${survey.surveyStatus} cannot be edited`)
+    }
+    if (survey.surveyStatus === "APPROVED") {
+      throw new BadRequestException("Survey cannot be modified in current status")
     }
 
     const nextGeo = {
@@ -379,7 +382,7 @@ export class SurveysService {
     let savedWard: { wardNumber: string | null; kind: string | null } | null = null
     if (dto.stateId || dto.districtId || dto.ulbId || dto.wardId) {
       const scope = resolveTenantScope(user.tenantRoles)
-      if (!canAccessTenant(scope, nextGeo)) {
+      if (!isGeoInScope(scope, nextGeo)) {
         throw new ForbiddenException("Cannot move survey outside your tenant scope")
       }
       const verified = await this.assertGeoHierarchy(nextGeo)
@@ -431,16 +434,19 @@ export class SurveysService {
     const nextStatus = survey.surveyStatus === "DRAFT" ? ("IN_PROGRESS" as const) : undefined
 
     try {
-      const updated = await this.surveysRepository.update(id, writeDto)
-      if (nextStatus) {
-        await this.surveysRepository.transitionStatus({
-          id,
-          from: survey.surveyStatus,
-          to: nextStatus,
-          changedBy: user.id,
-          action: "STATUS_IN_PROGRESS",
-        })
-        return this.surveysRepository.findById(id, user)
+      const updated = await this.surveysRepository.updateWithConcurrency({
+        id,
+        data: writeDto,
+        expectedVersion: survey.serverVersion,
+        changedBy: user.id,
+        fromStatus: survey.surveyStatus,
+        nextStatus,
+      })
+      if (!updated) {
+        throw new ConflictException("Survey was updated by another request. Refresh and try again.")
+      }
+      if (isAdmin && !isOwner) {
+        this.logger.log(`Admin survey correction ${id} by ${user.id}`)
       }
       return updated
     } catch (err: unknown) {
@@ -474,7 +480,7 @@ export class SurveysService {
   async submit(id: string, user: AuthenticatedUser) {
     const survey = await this.surveysRepository.findById(id, user)
 
-    const isAdmin = user.tenantRoles.some((r) => r.isActive && r.roleName === "ADMIN")
+    const isAdmin = user.tenantRoles.some(r => r.isActive && r.roleName === "ADMIN")
     if (!isAdmin && survey.createdById !== user.id && survey.assignedToId !== user.id) {
       throw new ForbiddenException("Only the creator or assignee can submit this survey")
     }
@@ -505,8 +511,8 @@ export class SurveysService {
       latitude: survey.latitude == null ? null : Number(survey.latitude),
       longitude: survey.longitude == null ? null : Number(survey.longitude),
       floorCount: survey.floors.length,
-      hasFrontPhoto: survey.photos.some((p) => p.photoType === PhotoType.FRONT),
-      owners: survey.coOwners.map((owner) => ({
+      hasFrontPhoto: survey.photos.some(p => p.photoType === PhotoType.FRONT),
+      owners: survey.coOwners.map(owner => ({
         name: owner.name,
         fatherOrHusbandName: owner.fatherOrHusbandName,
         mobile: owner.mobile,
@@ -521,7 +527,7 @@ export class SurveysService {
     }
     if (issues.length > 1) {
       throw new BadRequestException({
-        message: `Survey is incomplete: ${issues.map((item) => item.message).join("; ")}`,
+        message: `Survey is incomplete: ${issues.map(item => item.message).join("; ")}`,
         errors: issues,
       })
     }
@@ -559,7 +565,7 @@ export class SurveysService {
     ) {
       throw new ForbiddenException("Missing permission survey:approve in this tenant scope")
     }
-    const isAdmin = user.tenantRoles.some((r) => r.isActive && r.roleName === "ADMIN")
+    const isAdmin = user.tenantRoles.some(r => r.isActive && r.roleName === "ADMIN")
     if (survey.createdById === user.id && !isAdmin) {
       throw new ForbiddenException("Creators cannot approve their own surveys")
     }
@@ -587,7 +593,10 @@ export class SurveysService {
     if (survey.surveyStatus !== "SUBMITTED") {
       throw new BadRequestException("Only SUBMITTED surveys can be rejected")
     }
-    const isAdmin = user.tenantRoles.some((r) => r.isActive && r.roleName === "ADMIN")
+    if (!userHasPermissionInTenant(user, PERMISSIONS.SURVEY_REJECT, survey)) {
+      throw new ForbiddenException("Missing permission survey:reject in this tenant scope")
+    }
+    const isAdmin = user.tenantRoles.some(r => r.isActive && r.roleName === "ADMIN")
     if (survey.createdById === user.id && !isAdmin) {
       throw new ForbiddenException("Creators cannot reject their own surveys")
     }
@@ -742,7 +751,7 @@ export class SurveysService {
 
   async bulkExport(dto: BulkExportSurveysDto, user: AuthenticatedUser) {
     const accessible = await this.surveysRepository.findAccessibleByIds(dto.selectedIds, user)
-    const accessibleIds = accessible.map((s) => s.id)
+    const accessibleIds = accessible.map(s => s.id)
     if (accessibleIds.length === 0) {
       throw new BadRequestException("No accessible surveys found for export")
     }
@@ -795,7 +804,7 @@ export class SurveysService {
     if (survey.surveyStatus !== "REJECTED") {
       throw new BadRequestException("Only REJECTED surveys can be reopened")
     }
-    if (survey.createdById !== user.id && !user.permissions.includes("survey:update")) {
+    if (survey.createdById !== user.id && survey.assignedToId !== user.id && !userHasAdminRole(user)) {
       throw new ForbiddenException("Not allowed to reopen this survey")
     }
 
@@ -842,7 +851,7 @@ export class SurveysService {
     }
 
     const assigneeScope = resolveTenantScope(
-      assignee.tenantRoles.map((r) => ({
+      assignee.tenantRoles.map(r => ({
         id: r.id,
         roleId: r.roleId,
         roleName: r.role.name,
@@ -854,7 +863,7 @@ export class SurveysService {
         isActive: r.isActive,
       }))
     )
-    if (!canAccessTenant(assigneeScope, geo)) {
+    if (!isGeoInScope(assigneeScope, geo)) {
       throw new ForbiddenException("Assignee does not belong to the survey tenant scope")
     }
 
@@ -877,26 +886,34 @@ export class SurveysService {
     return this.surveysRepository.findById(surveyId, user)
   }
 
-  /** Shared helper for child modules (photos, floors). QC approvers may edit non-APPROVED surveys. */
+  /**
+   * Child-module edits (photos, floors, co-owners).
+   * Surveyors edit only their own drafts. Field supervisors monitor and reassign; they do not
+   * silently edit another surveyor's draft. QC may correct submitted/returned/reopened records
+   * and does not take draft ownership. Administrators may correct in-scope non-approved surveys.
+   */
   async assertEditableSurvey(surveyId: string, user: AuthenticatedUser) {
     const survey = await this.surveysRepository.findById(surveyId, user)
-    const canQcEdit = user.permissions.includes("survey:approve")
 
     if (survey.surveyStatus === "APPROVED") {
       throw new BadRequestException("Survey cannot be modified in current status")
     }
 
-    if (canQcEdit) {
+    if (userHasAdminRole(user)) {
       return survey
     }
 
-    if (survey.surveyStatus === "SUBMITTED" || survey.surveyStatus === "REJECTED") {
-      throw new BadRequestException("Survey cannot be modified in current status")
+    const isOwner = survey.createdById === user.id || survey.assignedToId === user.id
+    if (isOwner && EDITABLE.includes(survey.surveyStatus)) {
+      return survey
     }
-    if (survey.createdById !== user.id && !user.permissions.includes("survey:update")) {
-      throw new ForbiddenException("Not allowed to modify this survey")
+
+    const qcEditable: SurveyStatus[] = ["SUBMITTED", "REJECTED", "REOPENED"]
+    if (user.permissions.includes("survey:approve") && qcEditable.includes(survey.surveyStatus)) {
+      return survey
     }
-    return survey
+
+    throw new ForbiddenException("Not allowed to modify this survey")
   }
 
   async getSurveyOrFail(surveyId: string) {

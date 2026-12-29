@@ -11,8 +11,9 @@ function shouldRetry(failureCount: number, error: unknown): boolean {
 function createQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
-      queries: { retry: shouldRetry, refetchOnWindowFocus: false },
-      mutations: { retry: false },
+      // Queries run without a connection too, so their stored offline copy can be used.
+      queries: { retry: shouldRetry, refetchOnWindowFocus: false, networkMode: "always" },
+      mutations: { retry: false, networkMode: "always" },
     },
   })
 }

@@ -14,7 +14,7 @@ describe("StorageService MIME validation", () => {
     } as ConfigService,
     {
       isConfigured: () => true,
-      uploadObject: (input) =>
+      uploadObject: input =>
         Promise.resolve({
           key: input.key,
           url: "https://signed.example.com/photo",

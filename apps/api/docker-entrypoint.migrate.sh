@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Production migrate one-shot: prisma migrate deploy only (idempotent).
-# Catalog seed is a one-time manual step — see docs/ops/dokploy-runbook.md.
+# Catalog seed is a one-time manual step — see docs/deployment.md.
 # Fail closed — never use || true on migrate.
 set -Eeuo pipefail
 

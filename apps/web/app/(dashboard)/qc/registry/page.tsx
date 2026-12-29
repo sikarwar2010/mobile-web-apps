@@ -73,13 +73,12 @@ function QcReviewRegistryPageInner() {
   )
 
   // Soft-default ward filter from QC working context (not a hard lock).
-  useEffect(() => {
-    if (!activeWardId || !activeUlbId) return
+  if (activeWardId && activeUlbId && !scope.wardId && !scope.ulbId) {
     setScope((prev) => {
       if (prev.wardId || prev.ulbId) return prev
       return { ...prev, ulbId: activeUlbId, wardId: activeWardId }
     })
-  }, [activeWardId, activeUlbId])
+  }
 
   const onScopeChange = useCallback(
     (next: QcRegistryScopeState) => {
@@ -115,11 +114,10 @@ function QcReviewRegistryPageInner() {
 
   const registryQuery = useQcRegistry(filters, Boolean(canApprove))
 
-  useEffect(() => {
-    if (registryQuery.data?.counts) {
-      setLastCounts(registryQuery.data.counts)
-    }
-  }, [registryQuery.data?.counts])
+  const liveCounts = registryQuery.data?.counts
+  if (liveCounts && liveCounts !== lastCounts) {
+    setLastCounts(liveCounts)
+  }
 
   const { data: districts } = useDistricts(scope.stateId || undefined)
   const { data: ulbs } = useUlbs(scope.districtId || undefined)

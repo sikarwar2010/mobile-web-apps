@@ -1,7 +1,7 @@
 import { useSignUp } from "@clerk/expo/legacy"
 import { useCallback, useEffect, useState } from "react"
 import { getClerkErrorMessage, incompleteAuthMessage } from "../lib/clerk-errors"
-import { isCompleteOtp } from "../ui/OtpInput"
+import { isCompleteOtpCode as isCompleteOtp } from "../lib/otp"
 
 const RESEND_COOLDOWN_SECONDS = 30
 

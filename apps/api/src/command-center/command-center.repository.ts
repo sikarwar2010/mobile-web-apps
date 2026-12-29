@@ -136,7 +136,7 @@ export class CommandCenterRepository {
 
     const where = this.buildWhere(user, filters)
     const aliasToActive = await resolveWardIdAliases(this.prisma, f.ulbId, wards)
-    const activeIdSet = new Set(wards.map((w) => w.id))
+    const activeIdSet = new Set(wards.map(w => w.id))
 
     // Do not restrict to active ward IDs: after Align, surveys often still point at
     // soft-deleted ward rows. ULB KPIs count them; cards must too (via aliases).
@@ -180,7 +180,7 @@ export class CommandCenterRepository {
       surveyorsByWard.get(activeId)?.add(row.createdById)
     }
 
-    const mapped = wards.map((ward) => {
+    const mapped = wards.map(ward => {
       const buckets = bucketsByWard.get(ward.id) ?? emptyBucketTotals()
       const label = ward.wardName?.trim() ?? ""
       return {
@@ -199,7 +199,7 @@ export class CommandCenterRepository {
 
     // When a specific ward is selected, return only that card (avoid zero-filled siblings).
     if (f.wardId) {
-      return mapped.filter((ward) => ward.wardId === f.wardId)
+      return mapped.filter(ward => ward.wardId === f.wardId)
     }
 
     return mapped

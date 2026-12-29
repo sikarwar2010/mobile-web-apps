@@ -162,31 +162,31 @@ export class RolesRepository {
       throw new BadRequestException("One or more permission IDs are invalid")
     }
 
-    const nextNameSet = new Set(permissions.map((p) => p.name))
+    const nextNameSet = new Set(permissions.map(p => p.name))
     const policyError = validatePermissionChange(before.name, nextNameSet)
     if (policyError) {
       throw new BadRequestException(policyError)
     }
 
     const allCatalog = await this.prisma.db.permission.findMany({ select: { name: true } })
-    const catalogNames = new Set(allCatalog.map((p) => p.name))
-    const nextNames = permissions.map((p) => p.name).sort()
+    const catalogNames = new Set(allCatalog.map(p => p.name))
+    const nextNames = permissions.map(p => p.name).sort()
     const dependencyError = validateViewDependencies(nextNames, catalogNames)
     if (dependencyError) {
       throw new BadRequestException(dependencyError)
     }
 
-    const previousIds = before.permissions.map((p) => p.permissionId).sort()
-    const previousNames = before.permissions.map((p) => p.permission.name).sort()
+    const previousIds = before.permissions.map(p => p.permissionId).sort()
+    const previousNames = before.permissions.map(p => p.permission.name).sort()
     const nextIds = uniqueIds.slice().sort()
     const previousIdSet = new Set(previousIds)
     const nextIdSet = new Set(nextIds)
-    const toAdd = nextIds.filter((id) => !previousIdSet.has(id))
-    const toRemove = previousIds.filter((id) => !nextIdSet.has(id))
-    const addedNames = nextNames.filter((n) => !previousNames.includes(n))
-    const removedNames = previousNames.filter((n) => !nextNames.includes(n))
+    const toAdd = nextIds.filter(id => !previousIdSet.has(id))
+    const toRemove = previousIds.filter(id => !nextIdSet.has(id))
+    const addedNames = nextNames.filter(n => !previousNames.includes(n))
+    const removedNames = previousNames.filter(n => !nextNames.includes(n))
 
-    await this.prisma.db.$transaction(async (tx) => {
+    await this.prisma.db.$transaction(async tx => {
       if (toRemove.length) {
         await tx.rolePermission.deleteMany({
           where: { roleId, permissionId: { in: toRemove } },
@@ -194,7 +194,7 @@ export class RolesRepository {
       }
       if (toAdd.length) {
         await tx.rolePermission.createMany({
-          data: toAdd.map((permissionId) => ({ roleId, permissionId })),
+          data: toAdd.map(permissionId => ({ roleId, permissionId })),
         })
       }
       await tx.securityAudit.create({
@@ -237,7 +237,7 @@ export class RolesRepository {
         name: dto.name,
         description: dto.description ?? source.description,
         permissions: {
-          create: source.permissions.map((p) => ({ permissionId: p.permissionId })),
+          create: source.permissions.map(p => ({ permissionId: p.permissionId })),
         },
       },
       include: { permissions: { include: { permission: true } } },

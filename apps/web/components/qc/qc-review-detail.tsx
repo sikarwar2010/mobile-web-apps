@@ -130,28 +130,26 @@ export function QcReviewDetail({ surveyId }: { surveyId: string }) {
   }, [survey?.editable.wardId, survey?.editable.ulbId, activeWardId, activeWardIds, contextWards, setActiveWard])
 
   // Keep draft floors in sync when floor CRUD refreshes QC detail during edit.
-  useEffect(() => {
-    if (!editMode || !survey?.editable) return
-    const nextFloors = survey.editable.floors
-    setDraft((prev) => {
-      if (!prev) return prev
-      const same =
-        prev.floors.length === nextFloors.length &&
-        prev.floors.every((f, i) => {
-          const n = nextFloors[i]
-          return (
-            n &&
-            f.id === n.id &&
-            f.floorPosition === n.floorPosition &&
-            f.usageType === n.usageType &&
-            f.usageFactor === n.usageFactor &&
-            f.constructionType === n.constructionType &&
-            f.areaSqFt === n.areaSqFt
-          )
-        })
-      return same ? prev : { ...prev, floors: nextFloors }
-    })
-  }, [editMode, survey?.editable.floors, survey?.id])
+  const nextFloors = survey?.editable.floors
+  if (editMode && draft && nextFloors) {
+    const same =
+      draft.floors.length === nextFloors.length &&
+      draft.floors.every((f, i) => {
+        const n = nextFloors[i]
+        return (
+          n &&
+          f.id === n.id &&
+          f.floorPosition === n.floorPosition &&
+          f.usageType === n.usageType &&
+          f.usageFactor === n.usageFactor &&
+          f.constructionType === n.constructionType &&
+          f.areaSqFt === n.areaSqFt
+        )
+      })
+    if (!same) {
+      setDraft({ ...draft, floors: nextFloors })
+    }
+  }
 
   // Bookmark compat: old /qc/review/{propertyId} links redirect to stable survey UUID.
   useEffect(() => {

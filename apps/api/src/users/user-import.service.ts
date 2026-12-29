@@ -169,10 +169,10 @@ export class UserImportService {
 
   private parseCsv(buffer: Buffer): ParsedRow[] {
     const text = buffer.toString("utf8").replace(/^\uFEFF/, "")
-    const lines = text.split(/\r?\n/).filter((line) => line.trim().length > 0)
+    const lines = text.split(/\r?\n/).filter(line => line.trim().length > 0)
     if (lines.length < 2) return []
 
-    const headers = this.splitCsvLine(lines[0]!).map((h) => this.normalizeHeader(h))
+    const headers = this.splitCsvLine(lines[0]!).map(h => this.normalizeHeader(h))
     const rows: ParsedRow[] = []
 
     for (let i = 1; i < lines.length; i++) {

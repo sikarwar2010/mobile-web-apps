@@ -21,7 +21,7 @@ function enumLabel(value: string | null | undefined): string {
   if (!value) return "—"
   return value
     .split("_")
-    .map((part) => part.charAt(0) + part.slice(1).toLowerCase())
+    .map(part => part.charAt(0) + part.slice(1).toLowerCase())
     .join(" ")
 }
 
@@ -162,7 +162,7 @@ type SurveyForView = {
 
 export function mapSurveyToDetailsDto(survey: SurveyForView): SurveyDetailsDto {
   const surveyor = survey.assignedTo?.fullName ?? survey.createdBy?.fullName ?? "—"
-  const owners: OwnerDto[] = (survey.coOwners ?? []).map((owner) => ({
+  const owners: OwnerDto[] = (survey.coOwners ?? []).map(owner => ({
     propertyId: survey.propertyId,
     name: owner.name,
     fatherHusband: dash(owner.fatherOrHusbandName),
@@ -181,7 +181,7 @@ export function mapSurveyToDetailsDto(survey: SurveyForView): SurveyDetailsDto {
       area: floor.areaSqFt != null ? String(floor.areaSqFt) : "—",
     }))
 
-  const photos: SurveyPhotoDto[] = (survey.photos ?? []).map((photo) => ({
+  const photos: SurveyPhotoDto[] = (survey.photos ?? []).map(photo => ({
     id: photo.id,
     photoType: photo.photoType,
     label: photoLabel(photo.photoType),
@@ -200,8 +200,8 @@ export function mapSurveyToDetailsDto(survey: SurveyForView): SurveyDetailsDto {
   })
   const originalSource = survey.originalWard ?? (currentKind === "ZERO" ? null : survey.ward)
 
-  const front = photos.find((p) => p.photoType === "FRONT")
-  const side = photos.find((p) => p.photoType === "SIDE")
+  const front = photos.find(p => p.photoType === "FRONT")
+  const side = photos.find(p => p.photoType === "SIDE")
   const fatherHusbandName = owners[0]?.fatherHusband ?? "—"
 
   const lat = survey.latitude != null ? Number(survey.latitude.toString()) : null
@@ -278,7 +278,7 @@ export function mapSurveyToDetailsDto(survey: SurveyForView): SurveyDetailsDto {
     floors,
     photos,
     qcRemarks: survey.qcRemarks,
-    qcRemarkItems: (survey.qcRemarkThread ?? []).map((item) => ({
+    qcRemarkItems: (survey.qcRemarkThread ?? []).map(item => ({
       id: item.id,
       body: item.body,
       author: item.author?.fullName ?? "—",

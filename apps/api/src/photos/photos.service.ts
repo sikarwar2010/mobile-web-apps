@@ -1,7 +1,17 @@
-import { BadRequestException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from "@nestjs/common"
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from "@nestjs/common"
+import { ConfigService } from "@nestjs/config"
 import { PhotoType } from "@workspace/database"
+import { resolvePhotoAccessSecret, verifyPhotoAccessToken } from "@workspace/excel-reports"
 import type { PaginationQueryDto } from "../common/dto/pagination-query.dto.js"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
+import { ConfigAuditService } from "../config-audit/config-audit.service.js"
 import type { CreatePhotoDto, UpdatePhotoDto } from "../floors/dto/related.dto.js"
 import { StorageService } from "../storage/storage.service.js"
 import { isMissingObjectError, resolveStoredObjectKey, siblingObjectKeys } from "../surveys/survey-photo-urls.js"
@@ -15,7 +25,9 @@ export class PhotosService {
   constructor(
     private readonly photosRepository: PhotosRepository,
     private readonly surveysService: SurveysService,
-    private readonly storageService: StorageService
+    private readonly storageService: StorageService,
+    private readonly configService: ConfigService,
+    private readonly configAudit: ConfigAuditService
   ) {}
 
   async findAll(query: PaginationQueryDto, user: AuthenticatedUser, surveyId?: string) {
@@ -41,7 +53,7 @@ export class PhotosService {
       return { photoId: photo.id, url, expiresInSeconds }
     }
 
-    const fallback = [photo.sourceUrl, photo.url].find((value) => /^https?:\/\//i.test((value ?? "").trim()))
+    const fallback = [photo.sourceUrl, photo.url].find(value => /^https?:\/\//i.test((value ?? "").trim()))
     if (fallback) {
       return { photoId: photo.id, url: fallback.trim(), expiresInSeconds: 0 }
     }
@@ -52,6 +64,52 @@ export class PhotosService {
   async getFileStream(id: string, user: AuthenticatedUser) {
     const photo = await this.photosRepository.findById(id)
     await this.surveysService.assertReadableSurvey(photo.surveyId, user)
+    return this.streamPhoto(photo)
+  }
+
+  async getFileStreamByAccessToken(id: string, token: string | undefined) {
+    const secret = resolvePhotoAccessSecret({
+      PHOTO_ACCESS_TOKEN_SECRET: this.configService.get<string>("PHOTO_ACCESS_TOKEN_SECRET"),
+      DEMAND_NOTICE_PRINT_SECRET: this.configService.get<string>("DEMAND_NOTICE_PRINT_SECRET"),
+      CLERK_SECRET_KEY: this.configService.get<string>("CLERK_SECRET_KEY"),
+    })
+    if (!secret || !token?.trim()) {
+      throw new UnauthorizedException("Photo access token is required")
+    }
+    let claims
+    try {
+      claims = verifyPhotoAccessToken(token.trim(), secret)
+    } catch {
+      throw new UnauthorizedException("Invalid or expired photo access token")
+    }
+    if (claims.photoId !== id) {
+      throw new UnauthorizedException("Invalid or expired photo access token")
+    }
+
+    const photo = await this.photosRepository.findById(id)
+    const survey = await this.surveysService.getSurveyOrFail(photo.surveyId)
+    if (survey.deletedAt) {
+      throw new NotFoundException("Photo not found")
+    }
+
+    const file = await this.streamPhoto(photo)
+    await this.configAudit.log({
+      entityType: "Photo",
+      entityId: photo.id,
+      action: "DOWNLOAD",
+      newValue: { surveyId: photo.surveyId, jobId: claims.jobId ?? null, via: "hmac" },
+    })
+    return file
+  }
+
+  private async streamPhoto(photo: {
+    id: string
+    surveyId: string
+    objectKey: string | null
+    url: string
+    sourceUrl: string | null
+    mimeType: string | null
+  }) {
     const objectKey = resolveStoredObjectKey(photo)
     if (!objectKey) {
       throw new NotFoundException("Photo file is not stored in object storage")
@@ -90,8 +148,25 @@ export class PhotosService {
     })
   }
 
+  /**
+   * Metadata routes take the object key from the client. A photo row makes its object readable and deletable
+   * through the API, so the key must be one of this survey's own uploads (see StorageService.buildKey).
+   */
+  private assertOwnObjectKey(objectKey: string | undefined, surveyId: string): void {
+    if (objectKey === undefined) return
+    const segments = objectKey.split("/")
+    const own =
+      segments.length === 8 &&
+      segments[0] === "uploads" &&
+      segments[5] === "survey" &&
+      segments[6] === surveyId &&
+      segments.every(segment => segment !== "" && segment !== "." && segment !== "..")
+    if (!own) throw new BadRequestException("objectKey does not belong to this survey")
+  }
+
   async create(dto: CreatePhotoDto, user: AuthenticatedUser) {
     await this.surveysService.assertEditableSurvey(dto.surveyId, user)
+    this.assertOwnObjectKey(dto.objectKey, dto.surveyId)
     return this.photosRepository.create(dto)
   }
 
@@ -151,6 +226,7 @@ export class PhotosService {
   async update(id: string, dto: UpdatePhotoDto, user: AuthenticatedUser) {
     const photo = await this.photosRepository.findById(id)
     await this.surveysService.assertEditableSurvey(photo.surveyId, user)
+    this.assertOwnObjectKey(dto.objectKey, photo.surveyId)
     return this.photosRepository.update(id, dto)
   }
 

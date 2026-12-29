@@ -343,6 +343,7 @@ describe("ClerkAuthGuard.resolveLocalUser", () => {
       fullName: "Pending Surveyor",
       phone: null,
       profileFetched: true,
+      emailVerified: true,
     })
 
     expect(result).toEqual(
@@ -351,6 +352,30 @@ describe("ClerkAuthGuard.resolveLocalUser", () => {
         clerkUserId: "user_new",
       })
     )
+    expect(userCreate).not.toHaveBeenCalled()
+  })
+
+  it("does not hand a pending account and its role to an unverified email", async () => {
+    findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      id: "uuid-pending",
+      email: "admin-to-be@example.com",
+      clerkUserId: "pending:admin-to-be@example.com",
+      isActive: true,
+      fullName: "Admin",
+      phone: null,
+    })
+
+    await expect(
+      resolveLocalUser({
+        clerkUserId: "user_attacker",
+        email: "admin-to-be@example.com",
+        fullName: "Mallory",
+        phone: null,
+        profileFetched: true,
+        emailVerified: false,
+      })
+    ).rejects.toThrow(/verify your email/i)
+    expect(userUpdate).not.toHaveBeenCalled()
     expect(userCreate).not.toHaveBeenCalled()
   })
 

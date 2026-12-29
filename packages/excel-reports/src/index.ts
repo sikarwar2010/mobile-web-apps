@@ -1,4 +1,5 @@
 export { renderConvexFullWorkbook } from "./convex-full.js"
+export { toCsvCell, toCsvDocument } from "./csv.js"
 export {
   findWorkbookDuplicates,
   groupRowsByPropertyId,
@@ -21,6 +22,13 @@ export {
   toParcelImageRows,
   withParcelImageExportUrls,
 } from "./parcel-images.js"
+export {
+  buildPhotoAccessUrl,
+  resolvePhotoAccessSecret,
+  signPhotoAccessToken,
+  verifyPhotoAccessToken,
+  type PhotoAccessClaims,
+} from "./photo-access-token.js"
 export {
   COMMON_SURVEY_COLUMNS,
   FLOOR_EXPORT_POSITIONS,
@@ -84,6 +92,13 @@ export {
   type BuildExportFilenameInput,
   type SurveyPremiumExportOptions,
 } from "./survey-data.js"
+export {
+  ULB_SUMMARY_SHEET_NAME,
+  addUlbSummarySheet,
+  buildUlbSummary,
+  type UlbStatusCount,
+  type UlbSummaryRow,
+} from "./ulb-summary.js"
 export type { SurveyExportBundle, PhotoExportRow } from "./types.js"
 export {
   renderFlatWorkbook,

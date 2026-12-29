@@ -18,28 +18,38 @@ import { Button } from "@workspace/ui/components/button"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useLayoutEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { toast } from "sonner"
+
+function subscribeConfigOverview() {
+  return () => {}
+}
+
+function getConfigOverviewSnapshot(): "overview" | "redirect" {
+  const stay = new URLSearchParams(window.location.search).get("stay") === "1"
+  const last = loadConfigLastPath()
+  return stay || last ? "overview" : "redirect"
+}
+
+function getConfigOverviewServerSnapshot(): "pending" {
+  return "pending"
+}
 
 export default function ConfigurationHomePage() {
   const router = useRouter()
   const hasPermission = useAuthStore((s) => s.hasPermission)
   const canView = hasPermission("settings:view") || hasPermission("settings:manage") || hasPermission("role:assign")
   const canManage = hasPermission("settings:manage") || hasPermission("role:assign")
-  const [allowOverview, setAllowOverview] = useState(false)
-  const [redirecting, setRedirecting] = useState(false)
+  const overviewGate = useSyncExternalStore(
+    subscribeConfigOverview,
+    getConfigOverviewSnapshot,
+    getConfigOverviewServerSnapshot
+  )
 
-  useLayoutEffect(() => {
-    if (!canView) return
-    const stay = new URLSearchParams(window.location.search).get("stay") === "1"
-    const last = loadConfigLastPath()
-    if (!stay && !last) {
-      setRedirecting(true)
-      router.replace(`${CONFIG_BASE}/geography`)
-      return
-    }
-    setAllowOverview(true)
-  }, [canView, router])
+  useEffect(() => {
+    if (!canView || overviewGate !== "redirect") return
+    router.replace(`${CONFIG_BASE}/geography`)
+  }, [canView, overviewGate, router])
 
   const { data: categories, isLoading, isError, error, refetch } = useReferenceCategories()
   const mutations = useReferenceMutations()
@@ -67,7 +77,7 @@ export default function ConfigurationHomePage() {
     )
   }
 
-  if (redirecting || !allowOverview) {
+  if (overviewGate !== "overview") {
     return (
       <div className="space-y-4 p-4" aria-busy="true" aria-label="Loading configuration">
         <Skeleton className="h-8 w-64 rounded-lg" />

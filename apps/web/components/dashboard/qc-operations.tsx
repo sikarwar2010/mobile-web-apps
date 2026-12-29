@@ -1,6 +1,6 @@
 import { SectionHeading } from "@/components/dashboard/section-heading"
 import { StatCard } from "@/components/dashboard/stat-card"
-import { formatDashboardNumber, type QcOpsCard } from "@/lib/dashboard-mock"
+import { formatDashboardNumber, type QcOpsCard } from "@/lib/dashboard-view"
 import { Badge } from "@workspace/ui/components/badge"
 import { ArrowUpRight } from "lucide-react"
 import Link from "next/link"

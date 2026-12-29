@@ -6,7 +6,7 @@ import { usePermissionsCatalog, useRole, useRoleUsers, useSetRolePermissions } f
 import { getApiErrorMessage } from "@/lib/api/client"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { useForm } from "react-hook-form"
+import { useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 import { z } from "zod"
 
@@ -42,7 +42,7 @@ export function useRolePermissionsEditor({
   const { data: roleUsers, isLoading: usersLoading } = useRoleUsers(roleId ?? undefined)
   const setPermissions = useSetRolePermissions()
 
-  const catalog = permissionsPage?.items ?? []
+  const catalog = useMemo(() => permissionsPage?.items ?? [], [permissionsPage?.items])
   const form = useForm<RolePermissionsFormValues>({
     resolver: zodResolver(schema),
     defaultValues: { permissionIds: [] },
@@ -51,7 +51,7 @@ export function useRolePermissionsEditor({
   const baselineRef = useRef<Set<string>>(new Set())
   const [baselineIds, setBaselineIds] = useState<Set<string>>(new Set())
   const hydratedKeyRef = useRef<string | null>(null)
-  const permissionIds = form.watch("permissionIds")
+  const permissionIds = useWatch({ control: form.control, name: "permissionIds" })
   const draftIds = useMemo(() => new Set(permissionIds ?? []), [permissionIds])
   const dirty = !setsEqual(draftIds, baselineIds)
 

@@ -76,9 +76,9 @@ describe("QcRepository listRegistry search", () => {
         },
       ])
     )
-    expect(or.some((c) => "wardNumber" in c)).toBe(false)
-    expect(or.some((c) => "assignedTo" in c)).toBe(false)
-    expect(or.some((c) => "createdBy" in c)).toBe(false)
+    expect(or.some(c => "wardNumber" in c)).toBe(false)
+    expect(or.some(c => "assignedTo" in c)).toBe(false)
+    expect(or.some(c => "createdBy" in c)).toBe(false)
   })
 
   it("searchField=owner matches respondentName and coOwners only", async () => {
@@ -111,8 +111,8 @@ describe("QcRepository listRegistry search", () => {
         },
       ])
     )
-    expect(or.some((c) => "propertyId" in c)).toBe(false)
-    expect(or.some((c) => "respondentName" in c)).toBe(false)
+    expect(or.some(c => "propertyId" in c)).toBe(false)
+    expect(or.some(c => "respondentName" in c)).toBe(false)
   })
 
   it("searchField=propertyId matches propertyId only", async () => {

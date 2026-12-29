@@ -15,8 +15,11 @@ export type SurveyListLabel = {
 /**
  * Card title for survey lists. Temporary mobile ids stay hidden until the real property id exists.
  */
-export function surveyListLabel(input: SurveyListLabelInput): SurveyListLabel {
-  const ward = input.wardNumber ? `Ward ${input.wardNumber}` : "Ward —"
+export function surveyListLabel(
+  input: SurveyListLabelInput,
+  t: (english: string) => string = (english) => english
+): SurveyListLabel {
+  const ward = `${t("Ward")} ${input.wardNumber || "—"}`
   const house = input.houseDoorNo?.trim() ?? ""
   const respondent = input.respondentName?.trim() ?? ""
   const propertyId = input.propertyId.trim()
@@ -26,7 +29,7 @@ export function surveyListLabel(input: SurveyListLabelInput): SurveyListLabel {
       subtitle: [house, respondent, ward].filter((part) => part.length > 0).join(" · "),
     }
   }
-  const title = house || respondent || "Draft"
+  const title = house || respondent || t("Property ID pending")
   const subtitleName = title === respondent ? "" : respondent
   return {
     title,

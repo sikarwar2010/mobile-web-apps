@@ -6,8 +6,23 @@ import type {
   TenantScope,
 } from "../interfaces/authenticated-user.interface.js"
 
+const FIELD_ROLE_NAMES = new Set(["SURVEYOR", "FIELD_SUPERVISOR", "QC_SUPERVISOR"])
+
+/** Platform-wide access is only for an active ADMIN assignment with no geography. */
+export function isGlobalAdminAssignment(role: TenantRoleAssignment): boolean {
+  return role.isActive && role.roleName === "ADMIN" && !role.stateId && !role.districtId && !role.ulbId && !role.wardId
+}
+
+export function isFieldRoleName(roleName: string): boolean {
+  return FIELD_ROLE_NAMES.has(roleName)
+}
+
+function hasNoGeography(role: Pick<TenantRoleAssignment, "stateId" | "districtId" | "ulbId" | "wardId">): boolean {
+  return !role.stateId && !role.districtId && !role.ulbId && !role.wardId
+}
+
 export function resolveTenantScope(roles: TenantRoleAssignment[]): TenantScope {
-  const active = roles.filter((r) => r.isActive)
+  const active = roles.filter(r => r.isActive)
   const scope: TenantScope = {
     isGlobal: false,
     stateIds: [],
@@ -20,8 +35,11 @@ export function resolveTenantScope(roles: TenantRoleAssignment[]): TenantScope {
   }
 
   for (const role of active) {
-    if (!role.stateId && !role.districtId && !role.ulbId && !role.wardId) {
-      scope.isGlobal = true
+    if (hasNoGeography(role)) {
+      // Geo-less field roles, pending users and department roles get no data.
+      if (isGlobalAdminAssignment(role)) {
+        scope.isGlobal = true
+      }
       continue
     }
     if (role.wardId) {
@@ -80,8 +98,8 @@ export function buildTenantWhere(scope: TenantScope): Prisma.SurveyWhereInput | 
 /** Whether an assignment's geographic scope covers the target geo. */
 export function assignmentCoversGeo(role: TenantRoleAssignment, geo: TenantGeo): boolean {
   if (!role.isActive) return false
-  if (!role.stateId && !role.districtId && !role.ulbId && !role.wardId) {
-    return true // global assignment
+  if (hasNoGeography(role)) {
+    return isGlobalAdminAssignment(role)
   }
 
   if (role.wardId) {
@@ -105,57 +123,50 @@ export function assignmentCoversGeo(role: TenantRoleAssignment, geo: TenantGeo):
  */
 export function userHasPermissionInTenant(user: AuthenticatedUser, permission: string, geo: TenantGeo): boolean {
   return user.tenantRoles.some(
-    (role) => role.isActive && role.permissions.includes(permission) && assignmentCoversGeo(role, geo)
+    role => role.isActive && role.permissions.includes(permission) && assignmentCoversGeo(role, geo)
   )
+}
+
+/** True when an assignment without any geography (platform-wide) grants the permission. */
+export function userHasGlobalPermission(user: AuthenticatedUser, permission: string): boolean {
+  return userHasPermissionInTenant(user, permission, {})
 }
 
 /** True when the user has any active tenant role named ADMIN. */
 export function userHasAdminRole(user: AuthenticatedUser): boolean {
-  return user.tenantRoles.some((role) => role.isActive && role.roleName === "ADMIN")
+  return user.tenantRoles.some(role => role.isActive && role.roleName === "ADMIN")
 }
 
 export function userHasAnyPermissionInTenant(user: AuthenticatedUser, permissions: string[], geo: TenantGeo): boolean {
-  return permissions.some((p) => userHasPermissionInTenant(user, p, geo))
-}
-
-export function canAccessTenant(scope: TenantScope, geo: TenantGeo): boolean {
-  if (scope.isGlobal) return true
-
-  if (geo.wardId && scope.wardIds.includes(geo.wardId)) return true
-  if (geo.ulbId && scope.ulbIds.includes(geo.ulbId)) return true
-  if (geo.districtId && scope.districtIds.includes(geo.districtId)) return true
-  if (geo.stateId && scope.stateIds.includes(geo.stateId)) return true
-
-  // Do not let parent ULB/district/state bypass an explicit out-of-scope ward.
-  if (geo.wardId && scope.wardIds.length > 0 && !scope.wardIds.includes(geo.wardId)) {
-    return false
-  }
-
-  if (geo.ulbId && scope.parentUlbIds.includes(geo.ulbId)) return true
-  if (geo.districtId && scope.parentDistrictIds.includes(geo.districtId)) return true
-  if (geo.stateId && scope.parentStateIds.includes(geo.stateId)) return true
-
-  return false
+  return permissions.some(p => userHasPermissionInTenant(user, p, geo))
 }
 
 /**
- * Strict tenant access: every provided geo field that has scope data must match,
- * and at least one matching level is required when scope is not global.
+ * Whether a stored record (survey, ward, role assignment) lies inside the scope.
+ * Mirrors `buildTenantWhere`: parent geos never count, so an allotment in ULB A
+ * does not reach ULB B of the same district. Use this for every resource check.
  */
-export function canAccessTenantStrict(scope: TenantScope, geo: TenantGeo): boolean {
+export function isGeoInScope(scope: TenantScope, geo: TenantGeo): boolean {
   if (scope.isGlobal) return true
-  if (!geo.stateId && !geo.districtId && !geo.ulbId && !geo.wardId) return false
+  return Boolean(
+    (geo.wardId && scope.wardIds.includes(geo.wardId)) ||
+    (geo.ulbId && scope.ulbIds.includes(geo.ulbId)) ||
+    (geo.districtId && scope.districtIds.includes(geo.districtId)) ||
+    (geo.stateId && scope.stateIds.includes(geo.stateId))
+  )
+}
 
-  if (geo.wardId && scope.wardIds.length && !scope.wardIds.includes(geo.wardId)) {
-    // Ward-scoped users must match ward; ULB-scoped users may access wards under their ULB via ulbId.
-    const ulbAllowed =
-      Boolean(geo.ulbId) && (scope.ulbIds.includes(geo.ulbId!) || scope.parentUlbIds.includes(geo.ulbId!))
-    if (!ulbAllowed) {
-      if (!scope.ulbIds.length && !scope.districtIds.length && !scope.stateIds.length) return false
-    }
-  }
-
-  return canAccessTenant(scope, geo)
+/**
+ * Whether a request may carry these geo filters (TenantGuard). A caller may name the parents of an
+ * allotment ("district + ULB" from a ward supervisor's header), so the most specific geo may also
+ * match a parent. The repository filter still decides which rows come back: this is not a resource check.
+ */
+export function canAccessTenant(scope: TenantScope, geo: TenantGeo): boolean {
+  if (isGeoInScope(scope, geo)) return true
+  if (geo.wardId) return false
+  if (geo.ulbId) return scope.parentUlbIds.includes(geo.ulbId)
+  if (geo.districtId) return scope.parentDistrictIds.includes(geo.districtId)
+  return Boolean(geo.stateId && scope.parentStateIds.includes(geo.stateId))
 }
 
 export function buildStateTenantWhere(scope: TenantScope): Prisma.StateWhereInput | undefined {

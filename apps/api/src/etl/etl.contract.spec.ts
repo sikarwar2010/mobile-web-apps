@@ -30,25 +30,25 @@ describe("RefreshPendingDto validation", () => {
   it("rejects missing districtId", async () => {
     const dto = plainToInstance(RefreshPendingDto, { apply: true })
     const errors = await validate(dto)
-    expect(errors.map((e) => e.property)).toContain("districtId")
+    expect(errors.map(e => e.property)).toContain("districtId")
   })
 
   it("rejects empty districtId", async () => {
     const dto = plainToInstance(RefreshPendingDto, { districtId: "", apply: true })
     const errors = await validate(dto)
-    expect(errors.map((e) => e.property)).toContain("districtId")
+    expect(errors.map(e => e.property)).toContain("districtId")
   })
 
   it("rejects whitespace-only districtId", async () => {
     const dto = plainToInstance(RefreshPendingDto, { districtId: "   ", apply: true })
     const errors = await validate(dto)
-    expect(errors.map((e) => e.property)).toContain("districtId")
+    expect(errors.map(e => e.property)).toContain("districtId")
   })
 
   it("rejects missing apply", async () => {
     const dto = plainToInstance(RefreshPendingDto, { districtId: "district-1" })
     const errors = await validate(dto)
-    expect(errors.map((e) => e.property)).toContain("apply")
+    expect(errors.map(e => e.property)).toContain("apply")
   })
 
   it("accepts a valid dry-run payload", async () => {
@@ -62,25 +62,25 @@ describe("AlignWardsDto validation", () => {
   it("rejects missing districtId", async () => {
     const dto = plainToInstance(AlignWardsDto, { apply: true })
     const errors = await validate(dto)
-    expect(errors.map((e) => e.property)).toContain("districtId")
+    expect(errors.map(e => e.property)).toContain("districtId")
   })
 
   it("rejects empty districtId", async () => {
     const dto = plainToInstance(AlignWardsDto, { districtId: "", apply: true })
     const errors = await validate(dto)
-    expect(errors.map((e) => e.property)).toContain("districtId")
+    expect(errors.map(e => e.property)).toContain("districtId")
   })
 
   it("rejects whitespace-only districtId", async () => {
     const dto = plainToInstance(AlignWardsDto, { districtId: "   ", apply: true })
     const errors = await validate(dto)
-    expect(errors.map((e) => e.property)).toContain("districtId")
+    expect(errors.map(e => e.property)).toContain("districtId")
   })
 
   it("rejects missing apply", async () => {
     const dto = plainToInstance(AlignWardsDto, { districtId: "district-1" })
     const errors = await validate(dto)
-    expect(errors.map((e) => e.property)).toContain("apply")
+    expect(errors.map(e => e.property)).toContain("apply")
   })
 
   it("accepts a valid scoped payload", async () => {
@@ -94,19 +94,19 @@ describe("ReconcileDto validation", () => {
   it("rejects missing districtId", async () => {
     const dto = plainToInstance(ReconcileDto, {})
     const errors = await validate(dto)
-    expect(errors.map((e) => e.property)).toContain("districtId")
+    expect(errors.map(e => e.property)).toContain("districtId")
   })
 
   it("rejects empty districtId", async () => {
     const dto = plainToInstance(ReconcileDto, { districtId: "" })
     const errors = await validate(dto)
-    expect(errors.map((e) => e.property)).toContain("districtId")
+    expect(errors.map(e => e.property)).toContain("districtId")
   })
 
   it("rejects whitespace-only districtId", async () => {
     const dto = plainToInstance(ReconcileDto, { districtId: "   " })
     const errors = await validate(dto)
-    expect(errors.map((e) => e.property)).toContain("districtId")
+    expect(errors.map(e => e.property)).toContain("districtId")
   })
 
   it("accepts a valid districtId", async () => {

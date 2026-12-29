@@ -12,7 +12,7 @@ import {
   SheetTitle,
 } from "@workspace/ui/components/sheet"
 import { Textarea } from "@workspace/ui/components/textarea"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import type { ReferenceEntry } from "../lib/types"
 
 export function ReferenceDrawer({
@@ -43,7 +43,10 @@ export function ReferenceDrawer({
   const [description, setDescription] = useState("")
   const [value, setValue] = useState("")
 
-  useEffect(() => {
+  const hydrateKey = open ? `${mode}:${entry?.code ?? ""}:${entry?.name ?? ""}` : ""
+  const [hydratedKey, setHydratedKey] = useState("")
+  if (hydrateKey !== hydratedKey) {
+    setHydratedKey(hydrateKey)
     if (entry && mode === "edit") {
       setCode(entry.code)
       setName(entry.name)
@@ -55,7 +58,7 @@ export function ReferenceDrawer({
       setDescription("")
       setValue("")
     }
-  }, [entry, mode, open])
+  }
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>

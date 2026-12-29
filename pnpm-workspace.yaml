@@ -10,6 +10,14 @@ overrides:
   # fixed in 2.5.0); compression <1.8.2 has a memory-leak DoS. Both are semver-minor bumps.
   multer: "^2.5.0"
   compression: "^1.8.2"
+  # Security floors (2026-12 audit). The parent packages pin or cap the vulnerable version; each floor stays on a
+  # compatible API. exceljs loads unzipper only for its streaming reader and uses only uuid.v4.
+  "effect@>=3.0.0 <3.22.1": "^3.22.1"
+  "exceljs>unzipper": "^0.12.5"
+  "exceljs>uuid": "^11.1.1"
+  "mysql2@>=3.0.0 <3.25.0": "^3.25.0"
+  "semver@>=7.0.0 <7.8.6": "^7.8.6"
+  "viem>ws": "^8.23.0"
 
 allowBuilds:
   "@clerk/shared": true

@@ -128,7 +128,7 @@ describe("TaxConfigsService bulkApply / firstWithRates", () => {
     expect(result).toEqual({ updated: 3 })
     expect(taxRateCellUpsert).toHaveBeenCalledTimes(6)
     expect(
-      taxRateCellUpsert.mock.calls.every((call) => {
+      taxRateCellUpsert.mock.calls.every(call => {
         const args = call[0] as { update?: { annualRatePerSqFt?: number }; create?: { annualRatePerSqFt?: number } }
         return args.update?.annualRatePerSqFt === 0 || args.create?.annualRatePerSqFt === 0
       })

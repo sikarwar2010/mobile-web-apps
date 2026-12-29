@@ -12,7 +12,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@workspace/ui/components/sheet"
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import type { GeographyTreeNode } from "../lib/types"
 
 export type GeoLevel = "state" | "district" | "ulb" | "ward"
@@ -112,31 +112,35 @@ export function AddLocationDrawer({
   const [districtId, setDistrictId] = useState<string>("")
   const [ulbId, setUlbId] = useState<string>("")
 
-  useEffect(() => {
-    if (!open) return
-
-    if (mode === "edit" && initial) {
-      setLevel(initial.level)
-      setName(initial.name)
-      setCode(initial.code ?? "")
-      setWardNumber(initial.wardNumber ?? "")
-      setUlbType(initial.ulbType ?? "MUNICIPAL_COUNCIL")
-      setStateId(initial.parentIds?.stateId ?? "")
-      setDistrictId(initial.parentIds?.districtId ?? "")
-      setUlbId(initial.parentIds?.ulbId ?? "")
-      return
+  const hydrateKey = open
+    ? `${mode}:${initial?.level ?? ""}:${initial?.name ?? ""}:${createDefaults?.level ?? ""}:${createDefaults?.ulbId ?? ""}`
+    : ""
+  const [hydratedKey, setHydratedKey] = useState("")
+  if (hydrateKey !== hydratedKey) {
+    setHydratedKey(hydrateKey)
+    if (open) {
+      if (mode === "edit" && initial) {
+        setLevel(initial.level)
+        setName(initial.name)
+        setCode(initial.code ?? "")
+        setWardNumber(initial.wardNumber ?? "")
+        setUlbType(initial.ulbType ?? "MUNICIPAL_COUNCIL")
+        setStateId(initial.parentIds?.stateId ?? "")
+        setDistrictId(initial.parentIds?.districtId ?? "")
+        setUlbId(initial.parentIds?.ulbId ?? "")
+      } else {
+        const defaults = createDefaults
+        setLevel(defaults?.level ?? "state")
+        setName("")
+        setCode("")
+        setWardNumber("")
+        setUlbType("MUNICIPAL_COUNCIL")
+        setStateId(defaults?.stateId ?? "")
+        setDistrictId(defaults?.districtId ?? "")
+        setUlbId(defaults?.ulbId ?? "")
+      }
     }
-
-    const defaults = createDefaults
-    setLevel(defaults?.level ?? "state")
-    setName("")
-    setCode("")
-    setWardNumber("")
-    setUlbType("MUNICIPAL_COUNCIL")
-    setStateId(defaults?.stateId ?? "")
-    setDistrictId(defaults?.districtId ?? "")
-    setUlbId(defaults?.ulbId ?? "")
-  }, [open, mode, initial, createDefaults])
+  }
 
   const stateOptions = useMemo(() => collectByType(tree, "state"), [tree])
   const districtOptions = useMemo(() => childrenOfType(tree, stateId || undefined, "district"), [tree, stateId])

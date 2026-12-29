@@ -111,7 +111,7 @@ export function buildFieldMetrics(input: BuildFieldMetricsInput): FieldMetricsRe
     }
   }
 
-  const wardInfo = new Map(input.wards.map((w) => [w.id, w]))
+  const wardInfo = new Map(input.wards.map(w => [w.id, w]))
   const wards: FieldMetricsWard[] = [...byWard.entries()]
     .map(([wardId, wardTotals]) => {
       const info = wardInfo.get(wardId)
@@ -131,7 +131,7 @@ export function buildFieldMetrics(input: BuildFieldMetricsInput): FieldMetricsRe
   const surveyors: FieldMetricsSurveyor[] =
     input.scope === "team"
       ? input.surveyors
-          .map((s) => ({
+          .map(s => ({
             userId: s.userId,
             fullName: s.fullName,
             wards: s.wards,
@@ -145,7 +145,7 @@ export function buildFieldMetrics(input: BuildFieldMetricsInput): FieldMetricsRe
 
   const activeSurveyorCount =
     input.scope === "team"
-      ? surveyors.filter((s) => {
+      ? surveyors.filter(s => {
           const last = input.lastActivityByUser.get(s.userId)
           return Boolean(last && last >= input.todayStart)
         }).length

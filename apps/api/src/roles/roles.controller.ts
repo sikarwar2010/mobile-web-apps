@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query } from "@
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger"
 import { PERMISSIONS } from "../common/constants/permissions.js"
 import { CurrentUser } from "../common/decorators/current-user.decorator.js"
-import { RequirePermission } from "../common/decorators/require-permission.decorator.js"
+import { RequireGlobalPermission, RequirePermission } from "../common/decorators/require-permission.decorator.js"
 import { PaginationQueryDto } from "../common/dto/pagination-query.dto.js"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
 import {
@@ -27,19 +27,19 @@ export class RolesController {
   }
 
   @Post("permissions/assign")
-  @RequirePermission(PERMISSIONS.ROLE_ASSIGN)
+  @RequireGlobalPermission(PERMISSIONS.ROLE_ASSIGN)
   assignPermission(@Body() dto: AssignPermissionDto) {
     return this.rolesService.assignPermission(dto)
   }
 
   @Delete(":roleId/permissions/:permissionId")
-  @RequirePermission(PERMISSIONS.ROLE_ASSIGN)
+  @RequireGlobalPermission(PERMISSIONS.ROLE_ASSIGN)
   removePermission(@Param("roleId") roleId: string, @Param("permissionId") permissionId: string) {
     return this.rolesService.removePermission(roleId, permissionId)
   }
 
   @Put(":id/permissions")
-  @RequirePermission(PERMISSIONS.ROLE_ASSIGN)
+  @RequireGlobalPermission(PERMISSIONS.ROLE_ASSIGN)
   @ApiOperation({ summary: "Replace the full permission set for a role (matrix save)" })
   setPermissions(@Param("id") id: string, @Body() dto: SetRolePermissionsDto, @CurrentUser() user: AuthenticatedUser) {
     return this.rolesService.setPermissions(id, dto, user)
@@ -60,7 +60,7 @@ export class RolesController {
   }
 
   @Post(":id/clone")
-  @RequirePermission(PERMISSIONS.ROLE_ASSIGN)
+  @RequireGlobalPermission(PERMISSIONS.ROLE_ASSIGN)
   @ApiOperation({ summary: "Clone a role and its permissions" })
   clone(@Param("id") id: string, @Body() dto: CloneRoleDto) {
     return this.rolesService.clone(id, dto)
@@ -73,19 +73,19 @@ export class RolesController {
   }
 
   @Post()
-  @RequirePermission(PERMISSIONS.ROLE_ASSIGN)
+  @RequireGlobalPermission(PERMISSIONS.ROLE_ASSIGN)
   create(@Body() dto: CreateRoleDto) {
     return this.rolesService.create(dto)
   }
 
   @Patch(":id")
-  @RequirePermission(PERMISSIONS.ROLE_ASSIGN)
+  @RequireGlobalPermission(PERMISSIONS.ROLE_ASSIGN)
   update(@Param("id") id: string, @Body() dto: UpdateRoleDto) {
     return this.rolesService.update(id, dto)
   }
 
   @Delete(":id")
-  @RequirePermission(PERMISSIONS.ROLE_ASSIGN)
+  @RequireGlobalPermission(PERMISSIONS.ROLE_ASSIGN)
   remove(@Param("id") id: string) {
     return this.rolesService.delete(id)
   }

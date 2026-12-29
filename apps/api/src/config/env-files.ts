@@ -16,9 +16,7 @@ export function findMonorepoRoot(start = process.cwd()): string {
 export function monorepoEnvFiles(start = process.cwd()): string[] {
   const root = findMonorepoRoot(start)
   const nodeEnv = process.env.NODE_ENV ?? readNodeEnvFromFile(join(root, ".env.local")) ?? "development"
-  return [join(root, ".env.local"), join(root, `.env.${nodeEnv}`), join(root, ".env")].filter((path) =>
-    existsSync(path)
-  )
+  return [join(root, ".env.local"), join(root, `.env.${nodeEnv}`), join(root, ".env")].filter(path => existsSync(path))
 }
 
 /** Absolute path to monorepo root (for scripts / ESM packages). */

@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/dialog"
 import { Input } from "@workspace/ui/components/input"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
 
 export function UserEditDialog({
@@ -30,11 +30,15 @@ export function UserEditDialog({
   const [fullName, setFullName] = useState("")
   const [phone, setPhone] = useState("")
 
-  useEffect(() => {
-    if (!open || !user) return
-    setFullName(user.fullName)
-    setPhone(user.phone ?? "")
-  }, [open, user])
+  const hydrateKey = open && user ? `${user.id}:${user.fullName}:${user.phone ?? ""}` : ""
+  const [hydratedKey, setHydratedKey] = useState("")
+  if (hydrateKey !== hydratedKey) {
+    setHydratedKey(hydrateKey)
+    if (open && user) {
+      setFullName(user.fullName)
+      setPhone(user.phone ?? "")
+    }
+  }
 
   const handleSave = async () => {
     if (!user) return

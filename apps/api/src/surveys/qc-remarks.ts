@@ -23,7 +23,7 @@ export function buildQcRemarkRows(dto: RejectSurveyDto): QcRemarkInput[] {
 }
 
 export function correctionsAuditValue(items: QcCorrectionItemDto[]) {
-  return items.map((item) => ({
+  return items.map(item => ({
     section: item.section,
     field: clean(item.field),
     reason: clean(item.reason),

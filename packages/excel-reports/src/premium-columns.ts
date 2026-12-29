@@ -8,7 +8,7 @@ import {
   type ExportTaxSummary,
 } from "@workspace/validation"
 import { display, number } from "./convex-full.js"
-import type { FloorExportRow, SurveyExportBundle } from "./types.js"
+import type { SurveyExportBundle } from "./types.js"
 import type { ColumnKind } from "./workbook-shell.js"
 
 export type PremiumColumn = {
@@ -60,45 +60,6 @@ export function formatWardNumberAndName(
   if (name) return name
   if (num) return num
   return "N/A"
-}
-
-function floorByPosition(floors: FloorExportRow[], position: string): FloorExportRow | undefined {
-  return floors.find(
-    (f) =>
-      f.floorPosition === position ||
-      (position === "FIFTH_FLOOR" && (f.floorPosition === "FIFTH_FLOOR" || f.floorPosition === "FIFTH_FLOOR_PLUS"))
-  )
-}
-
-function buildFloorPivotColumns(): PremiumColumn[] {
-  const cols: PremiumColumn[] = []
-  for (const floor of FLOOR_EXPORT_POSITIONS) {
-    cols.push(
-      { header: `${floor.label} Area`, kind: "number" },
-      { header: `${floor.label} Usage Factor`, kind: "text" },
-      { header: `${floor.label} Usage Type`, kind: "text" },
-      { header: `${floor.label} Construction Type`, kind: "text" }
-    )
-  }
-  return cols
-}
-
-function floorPivotValues(floors: FloorExportRow[]): unknown[] {
-  const values: unknown[] = []
-  for (const floor of FLOOR_EXPORT_POSITIONS) {
-    const row = floorByPosition(floors, floor.code)
-    if (!row) {
-      values.push("", "N/A", "N/A", "N/A")
-      continue
-    }
-    values.push(
-      number(row.areaSqFt),
-      display(row.usageFactor) || "N/A",
-      display(row.usageType) || "N/A",
-      display(row.constructionType) || "N/A"
-    )
-  }
-  return values
 }
 
 export function resolvePremiumSurveyId(row: SurveyExportBundle): string {

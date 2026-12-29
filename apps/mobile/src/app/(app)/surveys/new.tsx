@@ -1,11 +1,6 @@
-import { useAppSession } from "@/features/auth/session/AppSessionProvider";
-import { NewSurveyScreen } from "@/features/surveys/screens/NewSurveyScreen";
-import { Redirect } from "expo-router";
+import { WithProfile } from "@/features/auth/session/WithProfile"
+import { NewSurveyScreen } from "@/features/surveys/screens/NewSurveyScreen"
 
 export default function NewSurveyRoute() {
-  const { state } = useAppSession();
-  if (state.status !== "ready") {
-    return <Redirect href="/" />;
-  }
-  return <NewSurveyScreen profile={state.profile} />;
+  return <WithProfile permission="survey:create">{(profile) => <NewSurveyScreen profile={profile} />}</WithProfile>
 }

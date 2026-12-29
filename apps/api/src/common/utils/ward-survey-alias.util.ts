@@ -34,7 +34,7 @@ export async function resolveWardIdAliases(
     }
   }
 
-  const knownIds = [...activeWards.map((w) => w.id), ...aliasToActive.keys()]
+  const knownIds = [...activeWards.map(w => w.id), ...aliasToActive.keys()]
   const strayIds = await prisma.db.survey.findMany({
     where: {
       ulbId,

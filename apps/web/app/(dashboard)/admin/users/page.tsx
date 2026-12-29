@@ -31,6 +31,7 @@ import { EmptyState, PageHeader, QueryErrorBanner } from "@/components/shared/pa
 import { useDeleteUser, useUpdateUser, useUsers, useUserStats } from "@/hooks/use-api"
 import { getApiErrorMessage } from "@/lib/api/client"
 import type { AuthenticatedProfile } from "@/lib/api/types"
+import { exportUsers } from "@/lib/users-export"
 import { useAuthStore } from "@/stores/app-store"
 import type { ColumnDef, RowSelectionState, VisibilityState } from "@tanstack/react-table"
 import { Button } from "@workspace/ui/components/button"
@@ -44,9 +45,8 @@ import {
 import { motion, useReducedMotion } from "framer-motion"
 import { CloudDownload, Download, FileSpreadsheet, MoreHorizontal, Shield, Upload, UserRound } from "lucide-react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react"
+import { Suspense, useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import { toast } from "sonner"
-import * as XLSX from "xlsx"
 
 function useDebouncedValue<T>(value: T, delayMs: number): T {
   const [debounced, setDebounced] = useState(value)
@@ -55,29 +55,6 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
     return () => window.clearTimeout(timer)
   }, [value, delayMs])
   return debounced
-}
-
-function exportUsers(users: AuthenticatedProfile[], format: "xlsx" | "csv") {
-  const rows = users.map((u) => {
-    const a = primaryAssignment(u.tenantRoles)
-    const geo = assignmentGeoLabels(a)
-    return {
-      Name: u.fullName,
-      Mobile: u.phone ?? "",
-      Email: u.email,
-      Role: a?.role?.name ?? a?.roleName ?? "",
-      State: geo.state,
-      District: geo.district,
-      ULB: geo.ulb,
-      Ward: geo.ward,
-      Status: u.isActive ? "Active" : "Disabled",
-      "Last Login": u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : "",
-    }
-  })
-  const sheet = XLSX.utils.json_to_sheet(rows)
-  const book = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(book, sheet, "Users")
-  XLSX.writeFile(book, `users-export.${format === "csv" ? "csv" : "xlsx"}`)
 }
 
 function scopeSummary(user: AuthenticatedProfile): string {
@@ -140,7 +117,7 @@ function AdminUsersPage() {
   const [bulkPending, setBulkPending] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [syncOpen, setSyncOpen] = useState(false)
-  const drawerDismissedRef = useRef(false)
+  const [drawerDismissed, setDrawerDismissed] = useState(false)
 
   const queryParams = useMemo(
     () => ({
@@ -163,6 +140,11 @@ function AdminUsersPage() {
   const { data: stats, isLoading: statsLoading, isError: statsError } = useUserStats()
 
   const selectedUserId = searchParams.get("user")
+  if (!selectedUserId && drawerDismissed) {
+    setDrawerDismissed(false)
+  }
+  const drawerUser =
+    selected ?? (!drawerDismissed && selectedUserId ? (data?.items.find((u) => u.id === selectedUserId) ?? null) : null)
 
   const replaceQuery = useCallback(
     (mutate: (params: URLSearchParams) => void) => {
@@ -177,7 +159,7 @@ function AdminUsersPage() {
   )
 
   const closeProfileDrawer = useCallback(() => {
-    drawerDismissedRef.current = true
+    setDrawerDismissed(true)
     setSelected(null)
     // Clear ?user= immediately so a refetch cannot re-hydrate the drawer open.
     replaceQuery((params) => {
@@ -186,7 +168,7 @@ function AdminUsersPage() {
   }, [replaceQuery])
 
   const openProfileDrawer = useCallback((user: AuthenticatedProfile) => {
-    drawerDismissedRef.current = false
+    setDrawerDismissed(false)
     setSelected(user)
   }, [])
 
@@ -205,27 +187,14 @@ function AdminUsersPage() {
     if (debouncedSearch) params.set("search", debouncedSearch)
     if (filters.roleName) params.set("role", filters.roleName)
     if (filters.isActive) params.set("status", filters.isActive)
-    if (selected?.id) params.set("user", selected.id)
+    if (drawerUser?.id) params.set("user", drawerUser.id)
     const next = params.toString()
     const current = searchParams.toString()
     if (next === current) return
     startTransition(() => {
       router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false })
     })
-  }, [page, debouncedSearch, filters.roleName, filters.isActive, selected?.id, pathname, router, searchParams])
-
-  // Deep-link / refresh: keep drawer user in sync with list data. Do not depend on
-  // `selected` — closing sets selected=null while ?user= may briefly remain; depending
-  // on selected would re-open the drawer.
-  useEffect(() => {
-    if (!selectedUserId) {
-      drawerDismissedRef.current = false
-      return
-    }
-    if (drawerDismissedRef.current || !data?.items) return
-    const match = data.items.find((u) => u.id === selectedUserId)
-    if (match) setSelected(match)
-  }, [data?.items, selectedUserId])
+  }, [page, debouncedSearch, filters.roleName, filters.isActive, drawerUser?.id, pathname, router, searchParams])
 
   const selectedRows = useMemo(() => {
     const items = data?.items ?? []
@@ -649,14 +618,14 @@ function AdminUsersPage() {
               <DropdownMenuContent align="end" className="rounded-xl">
                 <DropdownMenuItem
                   className="cursor-pointer"
-                  onClick={() => exportUsers(selectedRows.length ? selectedRows : (data?.items ?? []), "xlsx")}
+                  onClick={() => void exportUsers(selectedRows.length ? selectedRows : (data?.items ?? []), "xlsx")}
                 >
                   <FileSpreadsheet className="mr-2 size-3.5" />
                   Excel ({selectedRows.length || data?.items.length || 0})
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   className="cursor-pointer"
-                  onClick={() => exportUsers(selectedRows.length ? selectedRows : (data?.items ?? []), "csv")}
+                  onClick={() => void exportUsers(selectedRows.length ? selectedRows : (data?.items ?? []), "csv")}
                 >
                   <Download className="mr-2 size-3.5" />
                   CSV
@@ -795,26 +764,26 @@ function AdminUsersPage() {
       </div>
 
       <UserProfileDrawer
-        user={selected}
-        open={Boolean(selected)}
+        user={drawerUser}
+        open={Boolean(drawerUser)}
         onOpenChange={(open) => !open && closeProfileDrawer()}
         canUpdate={canUpdate}
         canAssign={canAssign}
-        canDelete={canDelete && selected?.id !== currentUserId}
-        onEdit={() => selected && openDialogFromDrawer(selected, setEditUser)}
+        canDelete={canDelete && drawerUser?.id !== currentUserId}
+        onEdit={() => drawerUser && openDialogFromDrawer(drawerUser, setEditUser)}
         onAssignRole={() => {
-          if (!selected) return
-          openDialogFromDrawer(selected, (u) => {
+          if (!drawerUser) return
+          openDialogFromDrawer(drawerUser, (u) => {
             setAssignMode("role")
             setAssignUser(u)
           })
         }}
-        onToggleStatus={() => selected && openDialogFromDrawer(selected, setStatusUser)}
+        onToggleStatus={() => drawerUser && openDialogFromDrawer(drawerUser, setStatusUser)}
         onDelete={() => {
-          if (!selected) return
-          openDialogFromDrawer(selected, setDeleteTarget)
+          if (!drawerUser) return
+          openDialogFromDrawer(drawerUser, setDeleteTarget)
         }}
-        onOnboard={() => selected && openDialogFromDrawer(selected, setOnboardUser)}
+        onOnboard={() => drawerUser && openDialogFromDrawer(drawerUser, setOnboardUser)}
       />
 
       <UserEditDialog user={editUser} open={Boolean(editUser)} onOpenChange={(o) => !o && setEditUser(null)} />
@@ -831,7 +800,7 @@ function AdminUsersPage() {
         open={Boolean(deleteTarget)}
         onOpenChange={(o) => !o && setDeleteTarget(null)}
         onDeleted={(userId) => {
-          if (selected?.id === userId) closeProfileDrawer()
+          if (drawerUser?.id === userId) closeProfileDrawer()
           setRowSelection((prev) => {
             if (!prev[userId]) return prev
             const next = { ...prev }

@@ -8,16 +8,16 @@ import { useMemo, useState } from "react"
 import type { GeographyTreeNode } from "../lib/types"
 import { SearchToolbar } from "./ConfigurationToolbar"
 
-function nodeIcon(type: GeographyTreeNode["type"]) {
+function NodeTypeIcon({ type }: { type: GeographyTreeNode["type"] }) {
   switch (type) {
     case "state":
-      return Landmark
+      return <Landmark className="size-3.5 shrink-0 text-muted-foreground" />
     case "district":
-      return MapPin
+      return <MapPin className="size-3.5 shrink-0 text-muted-foreground" />
     case "ulb":
-      return Building2
+      return <Building2 className="size-3.5 shrink-0 text-muted-foreground" />
     case "ward":
-      return Home
+      return <Home className="size-3.5 shrink-0 text-muted-foreground" />
   }
 }
 
@@ -52,7 +52,6 @@ function TreeNodeRow({
   onToggle: (id: string) => void
   onSelect: (node: GeographyTreeNode) => void
 }) {
-  const Icon = nodeIcon(node.type)
   const hasChildren = Boolean(node.children?.length)
   const isOpen = expanded.has(node.id)
   const count = node.counts.districts ?? node.counts.ulbs ?? node.counts.wards ?? node.counts.surveys ?? 0
@@ -97,7 +96,7 @@ function TreeNodeRow({
             <span className="size-3.5" />
           )}
         </button>
-        <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+        <NodeTypeIcon type={node.type} />
         <span className="min-w-0 flex-1 truncate font-medium">
           {node.type === "ward" ? `${node.wardNumber} — ${node.name}` : node.name}
           {node.type !== "ward" && node.code ? (

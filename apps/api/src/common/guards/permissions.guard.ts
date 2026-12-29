@@ -1,8 +1,13 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Logger } from "@nestjs/common"
 import { Reflector } from "@nestjs/core"
 import { IS_PUBLIC_KEY } from "../decorators/public.decorator.js"
-import { ANY_PERMISSIONS_KEY, PERMISSIONS_KEY } from "../decorators/require-permission.decorator.js"
+import {
+  ANY_PERMISSIONS_KEY,
+  GLOBAL_PERMISSIONS_KEY,
+  PERMISSIONS_KEY,
+} from "../decorators/require-permission.decorator.js"
 import type { AuthenticatedUser } from "../interfaces/authenticated-user.interface.js"
+import { userHasGlobalPermission } from "../utils/tenant-scope.util.js"
 
 @Injectable()
 export class PermissionsGuard implements CanActivate {
@@ -26,7 +31,12 @@ export class PermissionsGuard implements CanActivate {
       context.getClass(),
     ])
 
-    if (!anyRequired?.length && !allRequired?.length) return true
+    const globalRequired = this.reflector.getAllAndOverride<string[]>(GLOBAL_PERMISSIONS_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ])
+
+    if (!anyRequired?.length && !allRequired?.length && !globalRequired?.length) return true
 
     const request = context.switchToHttp().getRequest<{ user?: AuthenticatedUser }>()
     const user = request.user
@@ -35,7 +45,7 @@ export class PermissionsGuard implements CanActivate {
     }
 
     if (anyRequired?.length) {
-      const hasAny = anyRequired.some((p) => user.permissions.includes(p))
+      const hasAny = anyRequired.some(p => user.permissions.includes(p))
       if (!hasAny) {
         this.logger.warn(
           `Authorization denied user=${user.id} requiredAny=${anyRequired.join(",")} has=${user.permissions.join(",")}`
@@ -45,13 +55,18 @@ export class PermissionsGuard implements CanActivate {
     }
 
     if (allRequired?.length) {
-      const hasAll = allRequired.every((p) => user.permissions.includes(p))
+      const hasAll = allRequired.every(p => user.permissions.includes(p))
       if (!hasAll) {
         this.logger.warn(
           `Authorization denied user=${user.id} required=${allRequired.join(",")} has=${user.permissions.join(",")}`
         )
         throw new ForbiddenException(`Missing permission: ${allRequired.join(", ")}`)
       }
+    }
+
+    if (globalRequired?.length && !globalRequired.every(p => userHasGlobalPermission(user, p))) {
+      this.logger.warn(`Authorization denied user=${user.id} requiredGlobal=${globalRequired.join(",")}`)
+      throw new ForbiddenException(`Requires a platform-wide role with permission: ${globalRequired.join(", ")}`)
     }
 
     return true

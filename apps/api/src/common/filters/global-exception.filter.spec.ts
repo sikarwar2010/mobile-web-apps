@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals"
-import { HttpStatus } from "@nestjs/common"
+import { HttpStatus, Logger } from "@nestjs/common"
 import { GlobalExceptionFilter } from "./global-exception.filter.js"
 
 describe("GlobalExceptionFilter unique vs prisma dump", () => {
@@ -60,6 +60,27 @@ describe("GlobalExceptionFilter unique vs prisma dump", () => {
     expect(statusCode).toBe(HttpStatus.INTERNAL_SERVER_ERROR)
     expect(body.message).not.toMatch(/duplicate code or name/i)
     expect(body.message).toMatch(/database operation failed/i)
+  })
+
+  it("hides the text of unexpected errors from clients", () => {
+    filter.catch(new Error("connect ECONNREFUSED 10.0.3.7:5432 user=postgres"), host as never)
+    expect(statusCode).toBe(HttpStatus.INTERNAL_SERVER_ERROR)
+    expect(body.message).toBe("Internal server error")
+  })
+
+  it("logs Prisma errors with a path-only route and never the query token", () => {
+    const error = jest.spyOn(Logger.prototype, "error").mockImplementation(() => undefined)
+    const tokenHost = {
+      switchToHttp: () => ({
+        getResponse: () => response,
+        getRequest: () => ({ method: "GET", url: "/photos/access/photo-1?token=leak-print-token" }),
+      }),
+    }
+    filter.catch(new Error("Invalid `prisma.photo.findUnique()` invocation"), tokenHost as never)
+    const logged = error.mock.calls.map(call => call.map(String).join(" ")).join("\n")
+    expect(logged).not.toContain("leak-print-token")
+    expect(logged).toContain("/photos/access/photo-1")
+    expect(body).toMatchObject({ path: "/photos/access/photo-1" })
   })
 
   it("maps missing REFRESH_PENDING enum to an actionable migrate message", () => {

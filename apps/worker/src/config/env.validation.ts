@@ -85,7 +85,7 @@ export class WorkerEnvironmentVariables {
   @IsUrl({ require_tld: false })
   MINIO_PUBLIC_URL?: string
 
-  /** Public Nest API base for Parcel Images Excel links (`{API_URL}/api/storage/{objectKey}`). */
+  /** Public Nest API base for Parcel Images Excel links (`{API_URL}/photos/access/{photoId}`). */
   @IsOptional()
   @Transform(emptyToUndefined)
   @IsUrl({ require_tld: false })
@@ -131,6 +131,26 @@ export class WorkerEnvironmentVariables {
   @Transform(emptyToUndefined)
   @IsString()
   AWS_SECRET_ACCESS_KEY?: string
+
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsString()
+  PHOTO_ACCESS_TOKEN_SECRET?: string
+
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsString()
+  DEMAND_NOTICE_PRINT_SECRET?: string
+
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsString()
+  CLERK_SECRET_KEY?: string
+
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsString()
+  METRICS_BEARER_TOKEN?: string
 }
 
 export function validateWorkerEnv(config: Record<string, unknown>) {
@@ -165,6 +185,10 @@ export function validateWorkerEnv(config: Record<string, unknown>) {
           "(or omit both to use the EC2 instance role / default credential chain)"
       )
     }
+  }
+
+  if (validated.NODE_ENV === NodeEnv.Production) {
+    requireValues(validated, ["PHOTO_ACCESS_TOKEN_SECRET", "METRICS_BEARER_TOKEN"], messages, "production")
   }
 
   if (messages.length > 0) {

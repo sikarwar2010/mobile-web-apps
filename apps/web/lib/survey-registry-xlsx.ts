@@ -1,5 +1,5 @@
 import type { SurveyRegistryRecord } from "@/lib/api/types"
-import * as XLSX from "xlsx"
+import { downloadXlsx } from "@/lib/xlsx-download"
 
 const EXPORT_HEADERS = [
   "S.No",
@@ -13,21 +13,21 @@ const EXPORT_HEADERS = [
   "Survey Date",
 ] as const
 
-export function exportRegistryToExcel(rows: SurveyRegistryRecord[], filename = "Survey_Registry.xlsx") {
-  const data = rows.map((row, index) => ({
-    "S.No": index + 1,
-    Status: row.status,
-    "Surveyor Name": row.surveyorName,
-    "Property ID": row.propertyId,
-    "Ward Number": row.wardNumber,
-    "Sector Number": row.sectorNo,
-    "Parcel Number": row.parcelNumber,
-    "Owner Name": row.ownerName,
-    "Survey Date": row.surveyDate,
-  }))
-
-  const worksheet = XLSX.utils.json_to_sheet(data, { header: [...EXPORT_HEADERS] })
-  const workbook = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(workbook, worksheet, "Survey Registry")
-  XLSX.writeFile(workbook, filename)
+export async function exportRegistryToExcel(rows: SurveyRegistryRecord[], filename = "Survey_Registry.xlsx") {
+  await downloadXlsx(
+    "Survey Registry",
+    EXPORT_HEADERS,
+    rows.map((row, index) => [
+      index + 1,
+      row.status,
+      row.surveyorName,
+      row.propertyId,
+      row.wardNumber,
+      row.sectorNo,
+      row.parcelNumber,
+      row.ownerName,
+      row.surveyDate,
+    ]),
+    filename
+  )
 }

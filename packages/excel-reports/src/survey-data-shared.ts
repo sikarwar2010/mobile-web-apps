@@ -252,11 +252,15 @@ export function toQcFinalRow(row: SurveyExportBundle, serialNumber: number, tax:
   ]
 }
 
+/** C0 control characters are not allowed in Windows file names or ZIP entry names. */
+function replaceControlCharacters(value: string): string {
+  return Array.from(value, (character) => (character.charCodeAt(0) < 0x20 ? "-" : character)).join("")
+}
+
 export function sanitizeExportPathSegment(value: string): string {
   return (
-    value
-      .trim()
-      .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-")
+    replaceControlCharacters(value.trim())
+      .replace(/[<>:"/\\|?*]/g, "-")
       .replace(/\s+/g, "-")
       .replace(/-+/g, "-")
       .replace(/^-|-$/g, "")

@@ -17,7 +17,7 @@ import type {
   WardOption,
 } from "@/features/surveys/types"
 import { File } from "expo-file-system"
-import { apiDelete, apiGet, apiPatch, apiPost, apiPostForm, apiPutForm } from "./client"
+import { apiDelete, apiGet, apiPatch, apiPost, apiPostForm, apiPutForm, toQuery } from "./client"
 
 export type SurveyListParams = {
   surveyStatus?: SurveyStatus
@@ -31,18 +31,8 @@ export type SurveyListParams = {
   limit?: number
 }
 
-function toQuery(params: Record<string, string | number | undefined | null>): string {
-  const search = new URLSearchParams()
-  for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === null || value === "") continue
-    search.set(key, String(value))
-  }
-  const qs = search.toString()
-  return qs ? `?${qs}` : ""
-}
-
 /** Cursor-paginated, tenant-scoped list (existing `GET /surveys`). */
-export function listSurveys(params: SurveyListParams): Promise<CursorPage<SurveyRecord>> {
+export function listSurveys(params: SurveyListParams, signal?: AbortSignal): Promise<CursorPage<SurveyRecord>> {
   return apiGet(
     `/surveys${toQuery({
       cursorPagination: "true",
@@ -56,7 +46,8 @@ export function listSurveys(params: SurveyListParams): Promise<CursorPage<Survey
       surveyorId: params.surveyorId,
       search: params.search,
       dateFrom: params.dateFrom,
-    })}`
+    })}`,
+    signal
   )
 }
 
@@ -91,6 +82,35 @@ export function submitSurvey(id: string): Promise<SurveyRecord> {
 
 export function reopenSurvey(id: string): Promise<SurveyRecord> {
   return apiPost(`/surveys/${encodeURIComponent(id)}/reopen`)
+}
+
+export type SurveyHistoryRow = {
+  when: string
+  action: string
+  actor: string | null
+  role: string | null
+  details: string | null
+}
+
+export function getSurveyAuditHistory(id: string): Promise<SurveyHistoryRow[]> {
+  return apiGet(`/surveys/${encodeURIComponent(id)}/audit-history`)
+}
+
+export function approveSurvey(id: string): Promise<SurveyRecord> {
+  return apiPost(`/surveys/${encodeURIComponent(id)}/approve`)
+}
+
+export type CorrectionInput = { section: string; field?: string; reason: string; note?: string }
+
+export function rejectSurvey(
+  id: string,
+  body: { qcRemarks: string; corrections?: CorrectionInput[] }
+): Promise<SurveyRecord> {
+  return apiPost(`/surveys/${encodeURIComponent(id)}/reject`, body)
+}
+
+export function assignSurvey(id: string, assigneeId: string): Promise<SurveyRecord> {
+  return apiPost(`/surveys/${encodeURIComponent(id)}/assign`, { assigneeId })
 }
 
 export type CreateFloorInput = {
@@ -177,8 +197,17 @@ export function photoFilePath(id: string): string {
   return `/photos/${encodeURIComponent(id)}/file`
 }
 
-export function listWards(ulbId: string): Promise<{ items: WardOption[] }> {
-  return apiGet(`/wards${toQuery({ ulbId, limit: 100, sortBy: "wardNumber", sortOrder: "asc" })}`)
+/** Every ward of the ULB. The endpoint returns at most 100 per page, and larger ULBs exceed that. */
+export async function listWards(ulbId: string): Promise<{ items: WardOption[] }> {
+  const items: WardOption[] = []
+  for (let page = 1; page <= 20; page += 1) {
+    const result = await apiGet<{ items: WardOption[]; meta?: { totalPages?: number } }>(
+      `/wards${toQuery({ ulbId, limit: 100, page, sortBy: "wardNumber", sortOrder: "asc" })}`
+    )
+    items.push(...result.items)
+    if (page >= (result.meta?.totalPages ?? 1)) break
+  }
+  return { items }
 }
 
 export type UlbPinCodeItem = {

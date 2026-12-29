@@ -18,7 +18,7 @@ import { Throttle } from "@nestjs/throttler"
 import { memoryStorage } from "multer"
 import { PERMISSIONS } from "../common/constants/permissions.js"
 import { CurrentUser } from "../common/decorators/current-user.decorator.js"
-import { RequirePermission } from "../common/decorators/require-permission.decorator.js"
+import { RequireGlobalPermission, RequirePermission } from "../common/decorators/require-permission.decorator.js"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
 import { AssignTenantRoleDto, CreateUserDto, ListUsersQueryDto, SyncUserDto, UpdateUserDto } from "./dto/user.dto.js"
 import { UsersService } from "./users.service.js"
@@ -44,13 +44,13 @@ export class UsersController {
   }
 
   @Post("sync-from-clerk")
-  @RequirePermission(PERMISSIONS.USER_CREATE)
+  @RequireGlobalPermission(PERMISSIONS.USER_CREATE)
   @Throttle({ default: { limit: 3, ttl: 60_000 } })
   @ApiOperation({
     summary: "Paginate Clerk users.list and upsert into the app DB (PENDING_APPROVAL when no role)",
   })
-  syncFromClerk() {
-    return this.usersService.syncFromClerk()
+  syncFromClerk(@CurrentUser() user: AuthenticatedUser) {
+    return this.usersService.syncFromClerk(user)
   }
 
   @Get("import/template")
@@ -96,6 +96,15 @@ export class UsersController {
   @ApiOperation({ summary: "User directory KPI counts" })
   getStats(@CurrentUser() user: AuthenticatedUser) {
     return this.usersService.getStats(user)
+  }
+
+  @Get("field-access-audit")
+  @RequireGlobalPermission(PERMISSIONS.USER_VIEW)
+  @ApiOperation({
+    summary: "Read-only list of active field roles with missing or invalid geography. Does not change assignments.",
+  })
+  fieldAccessAudit(@CurrentUser() user: AuthenticatedUser) {
+    return this.usersService.listFieldAccessAudit(user)
   }
 
   @Get(":id/audits")

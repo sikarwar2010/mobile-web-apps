@@ -1,6 +1,6 @@
 import { SectionHeading } from "@/components/dashboard/section-heading"
 import { StatCard } from "@/components/dashboard/stat-card"
-import { formatDashboardNumber, type OrgMiniCard } from "@/lib/dashboard-mock"
+import { formatDashboardNumber, type OrgMiniCard } from "@/lib/dashboard-view"
 import type { LucideIcon } from "lucide-react"
 import { Landmark, MapPin, ShieldCheck, Users } from "lucide-react"
 

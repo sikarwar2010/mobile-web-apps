@@ -127,7 +127,7 @@ export class FloorsRepository {
     }
 
     try {
-      return await this.prisma.db.$transaction(async (tx) => {
+      return await this.prisma.db.$transaction(async tx => {
         const existing = await tx.floor.findFirst({
           where: {
             surveyId: data.surveyId,
@@ -169,7 +169,7 @@ export class FloorsRepository {
         // Race: peer insert won the unique key — update that row instead of failing.
         // Prefer findFirst + update/create over upsert: upsert's ON CONFLICT needs the DB
         // unique index applied (42P10 if migration pending / name mismatch).
-        return await this.prisma.db.$transaction(async (tx) => {
+        return await this.prisma.db.$transaction(async tx => {
           const raced = await tx.floor.findFirst({
             where: {
               surveyId: data.surveyId,
@@ -234,7 +234,7 @@ export class FloorsRepository {
     }
 
     try {
-      return await this.prisma.db.$transaction(async (tx) => {
+      return await this.prisma.db.$transaction(async tx => {
         await this.assertAreasWithinPlot(tx, {
           surveyId: existing.surveyId,
           floorPosition: nextPosition,
@@ -268,7 +268,7 @@ export class FloorsRepository {
 
   async delete(id: string) {
     const existing = await this.findById(id)
-    return this.prisma.db.$transaction(async (tx) => {
+    return this.prisma.db.$transaction(async tx => {
       await tx.floor.delete({ where: { id } })
       const areas = await this.recalculateAreas(tx, existing.surveyId)
       return { id, areas }
@@ -288,7 +288,7 @@ export class FloorsRepository {
 
     if (!isOpenLandPropertyUse(survey?.propertyUse)) {
       totalBuilt = sumBuiltUpArea(
-        floors.map((f) => ({
+        floors.map(f => ({
           floorPosition: f.floorPosition,
           usageFactor: f.usageFactor,
           areaSqFt: f.areaSqFt != null ? Number(f.areaSqFt) : 0,

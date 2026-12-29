@@ -6,17 +6,10 @@ import type { DemandNoticeDocument } from "@/lib/demand-notice/types"
 import { useQuery } from "@tanstack/react-query"
 import { Button } from "@workspace/ui/components/button"
 import { Skeleton } from "@workspace/ui/components/skeleton"
+import { notoSansDevanagari } from "@/lib/fonts"
 import { ArrowLeft, Printer } from "lucide-react"
-import { Noto_Sans_Devanagari } from "next/font/google"
 import Link from "next/link"
 import { use, useEffect } from "react"
-
-const notoDevanagari = Noto_Sans_Devanagari({
-  subsets: ["devanagari"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-devanagari",
-  display: "swap",
-})
 
 export default function DemandNoticeDetailPage({ params }: { params: Promise<{ surveyId: string }> }) {
   const { surveyId } = use(params)
@@ -34,7 +27,7 @@ export default function DemandNoticeDetailPage({ params }: { params: Promise<{ s
   }, [])
 
   return (
-    <div className={`demand-notice-page mx-auto w-full max-w-[210mm] space-y-4 p-4 ${notoDevanagari.variable}`}>
+    <div className={`demand-notice-page mx-auto w-full max-w-[210mm] space-y-4 p-4 ${notoSansDevanagari.variable}`}>
       <div className="print-hidden sticky top-4 z-40 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur">
         <Button asChild variant="outline" size="sm" className="cursor-pointer gap-1.5">
           <Link href="/reports/demand-notices">

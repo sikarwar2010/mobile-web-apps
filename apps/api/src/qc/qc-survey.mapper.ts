@@ -151,7 +151,7 @@ function normalizeFloorFields(floor: { usageFactor: string | null; constructionT
 export function mapQcEditable(survey: SurveyForEditable): QcSurveyEditable {
   const floors = [...(survey.floors ?? [])]
     .sort((a, b) => a.position - b.position)
-    .map((floor) => {
+    .map(floor => {
       const normalized = normalizeFloorFields(floor)
       return {
         id: floor.id,
@@ -166,7 +166,7 @@ export function mapQcEditable(survey: SurveyForEditable): QcSurveyEditable {
 
   const coOwners = [...(survey.coOwners ?? [])]
     .sort((a, b) => a.ownerIndex - b.ownerIndex)
-    .map((owner) => ({
+    .map(owner => ({
       id: owner.id,
       name: owner.name,
       fatherOrHusbandName: owner.fatherOrHusbandName,

@@ -13,6 +13,7 @@ import {
   SanitationType,
   Situation,
   SourceOfWater,
+  QcStatus,
   SurveyStatus,
   TaxRateZone,
   UsageFactor,
@@ -388,6 +389,7 @@ async function seedSampleSurveys(db: PrismaClient, geo: Geography, users: SeedUs
       longitude: new Prisma.Decimal("78.661200"),
       gpsSource: GpsSource.DEVICE,
       surveyStatus: SurveyStatus.APPROVED,
+      qcStatus: QcStatus.APPROVED,
       submittedAt: new Date("2026-05-15T09:00:00.000Z"),
       approvedAt: new Date("2026-05-20T14:30:00.000Z"),
       qcRemarks: "Verified on site; measurements match",
@@ -395,6 +397,7 @@ async function seedSampleSurveys(db: PrismaClient, geo: Geography, users: SeedUs
     update: {
       respondentName: "Demo Respondent C",
       surveyStatus: SurveyStatus.APPROVED,
+      qcStatus: QcStatus.APPROVED,
       submittedAt: new Date("2026-05-15T09:00:00.000Z"),
       approvedAt: new Date("2026-05-20T14:30:00.000Z"),
       qcRemarks: "Verified on site; measurements match",

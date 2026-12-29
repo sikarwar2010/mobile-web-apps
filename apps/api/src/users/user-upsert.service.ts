@@ -1,11 +1,31 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger } from "@nestjs/common"
+import type { Prisma } from "@workspace/database"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
 import { RoleProvisioningService } from "../common/services/role-provisioning.service.js"
 import { canGrantRole } from "../common/utils/tenant-scope.util.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import { isPendingClerkUserId, normalizeEmail, pendingClerkUserId } from "./pending-clerk-id.util.js"
+import { canManageUser } from "./user-access.util.js"
 
-const GEO_REQUIRED_ROLES = new Set(["SURVEYOR", "FIELD_SUPERVISOR"])
+/** Field roles need State/District/ULB. An import file has none, and a role without geography is platform-wide. */
+const GEO_REQUIRED_ROLES = new Set(["SURVEYOR", "FIELD_SUPERVISOR", "QC_SUPERVISOR"])
+const OUT_OF_SCOPE = "This account holds roles outside your tenant scope"
+
+const existingUserInclude = {
+  tenantRoles: {
+    where: { isActive: true },
+    select: {
+      isActive: true,
+      stateId: true,
+      districtId: true,
+      ulbId: true,
+      wardId: true,
+      role: { select: { name: true } },
+    },
+  },
+} satisfies Prisma.UserInclude
+
+type ExistingUser = Prisma.UserGetPayload<{ include: typeof existingUserInclude }>
 const IMPORTABLE_ROLES = new Set(["PENDING_APPROVAL", "SURVEYOR", "FIELD_SUPERVISOR", "QC_SUPERVISOR", "ADMIN"])
 
 export type UpsertUserSource = "clerk-sync" | "file-import" | "auth"
@@ -19,6 +39,8 @@ export type UpsertUserInput = {
   /** Optional role from file import (not used by Clerk sync). */
   roleName?: string | null
   source: UpsertUserSource
+  /** Clerk proved the user owns `email`. Required before a Clerk identity may take over a pending account. */
+  emailVerified?: boolean
   /** Actor performing import (required when roleName is set). */
   actor?: AuthenticatedUser
 }
@@ -53,6 +75,21 @@ export class UserUpsertService {
     }
 
     const existing = await this.findExisting(realClerkId, email)
+    if (existing) {
+      if (input.source === "file-import" && input.actor && !canManageUser(input.actor, existing)) {
+        throw new ForbiddenException(OUT_OF_SCOPE)
+      }
+      if (this.isUnprovenPendingClaim(input, realClerkId, existing)) {
+        this.logger.warn(`Pending account id=${existing.id} not linked: Clerk email is unverified`)
+        return {
+          action: "skipped",
+          userId: existing.id,
+          clerkUserId: existing.clerkUserId,
+          email: existing.email,
+          warnings: ["Clerk email is not verified — the pending account was not linked"],
+        }
+      }
+    }
     const fullName = this.pickNonEmpty(input.fullName, existing?.fullName) ?? email.split("@")[0] ?? "User"
     const phone = this.pickOptionalPhone(input.phone, existing?.phone)
     const clerkUserId = realClerkId ?? existing?.clerkUserId ?? pendingClerkUserId(email)
@@ -67,7 +104,7 @@ export class UserUpsertService {
           isActive: true,
         },
       })
-      await this.applyAccess(created.id, input, warnings)
+      await this.applyAccess(created.id, [], input, warnings)
       this.logger.log(`User upsert created id=${created.id} source=${input.source}`)
       return {
         action: "created",
@@ -108,7 +145,7 @@ export class UserUpsertService {
         ? await this.prisma.db.user.update({ where: { id: existing.id }, data: patch })
         : existing
 
-    await this.applyAccess(updated.id, input, warnings)
+    await this.applyAccess(updated.id, existing.tenantRoles, input, warnings)
 
     this.logger.log(`User upsert updated id=${updated.id} source=${input.source}`)
     return {
@@ -142,6 +179,9 @@ export class UserUpsertService {
 
       const existing = await this.findExisting(realClerkId, email)
       const action = existing ? ("update" as const) : ("create" as const)
+      if (existing && input.actor && !canManageUser(input.actor, existing)) {
+        return { status: "error", action, message: OUT_OF_SCOPE, warnings }
+      }
 
       if (!realClerkId) {
         warnings.push("No Clerk id — will use pending: placeholder until first sign-in")
@@ -178,17 +218,35 @@ export class UserUpsertService {
     }
   }
 
-  private async findExisting(clerkUserId: string | null, email: string) {
-    if (clerkUserId) {
-      const byClerk = await this.prisma.db.user.findUnique({ where: { clerkUserId } })
-      if (byClerk) return byClerk
-    }
-    return this.prisma.db.user.findUnique({ where: { email } })
+  /**
+   * A pending account already carries the role an admin gave to an email address. Clerk sync and webhooks
+   * may bind it to a Clerk user only when Clerk verified that the user owns the address.
+   */
+  private isUnprovenPendingClaim(input: UpsertUserInput, realClerkId: string | null, existing: ExistingUser): boolean {
+    return (
+      input.source === "clerk-sync" &&
+      realClerkId !== null &&
+      isPendingClerkUserId(existing.clerkUserId) &&
+      input.emailVerified !== true
+    )
   }
 
-  private async applyAccess(userId: string, input: UpsertUserInput, warnings: string[]): Promise<void> {
+  private async findExisting(clerkUserId: string | null, email: string): Promise<ExistingUser | null> {
+    if (clerkUserId) {
+      const byClerk = await this.prisma.db.user.findUnique({ where: { clerkUserId }, include: existingUserInclude })
+      if (byClerk) return byClerk
+    }
+    return this.prisma.db.user.findUnique({ where: { email }, include: existingUserInclude })
+  }
+
+  private async applyAccess(
+    userId: string,
+    activeRoles: ExistingUser["tenantRoles"],
+    input: UpsertUserInput,
+    warnings: string[]
+  ): Promise<void> {
     if (input.source === "file-import" && input.roleName?.trim()) {
-      await this.assignImportRole(userId, input.roleName.trim(), input.actor, warnings)
+      await this.assignImportRole(userId, activeRoles, input.roleName.trim(), input.actor, warnings)
       return
     }
 
@@ -208,18 +266,19 @@ export class UserUpsertService {
     if (!actor) {
       return { error: "Actor required to assign roles on import", warnings }
     }
-    const actorRoleNames = actor.tenantRoles.filter((r) => r.isActive).map((r) => r.roleName)
+    const actorRoleNames = actor.tenantRoles.filter(r => r.isActive).map(r => r.roleName)
     if (!canGrantRole(actorRoleNames, roleName)) {
       return { error: `Your role cannot grant ${roleName}`, warnings }
     }
     if (GEO_REQUIRED_ROLES.has(roleName)) {
-      warnings.push(`${roleName} assigned without geography — set location via onboard later`)
+      warnings.push(`${roleName} needs geography — the user waits in Pending Approval until you assign a location`)
     }
     return { warnings }
   }
 
   private async assignImportRole(
     userId: string,
+    activeRoles: ExistingUser["tenantRoles"],
     roleNameRaw: string,
     actor: AuthenticatedUser | undefined,
     warnings: string[]
@@ -229,27 +288,29 @@ export class UserUpsertService {
     warnings.push(...check.warnings)
 
     const roleName = roleNameRaw.trim().toUpperCase()
+    if (GEO_REQUIRED_ROLES.has(roleName)) {
+      if (activeRoles.some(assignment => assignment.role.name !== "PENDING_APPROVAL")) {
+        warnings.push("Existing role and location kept — change them from the user page")
+        return
+      }
+      await this.prisma.db.user.update({ where: { id: userId }, data: { requestedRole: roleName } })
+      await this.roleProvisioning.ensurePendingApproval(userId)
+      return
+    }
+
     const role = await this.prisma.db.role.findUnique({ where: { name: roleName } })
     if (!role) throw new BadRequestException(`Role ${roleName} not found — run db seed`)
 
     const assignedBy = actor!.id
-    await this.prisma.db.userTenantRole.updateMany({
-      where: { userId, isActive: true },
-      data: { isActive: false, deactivatedAt: new Date(), deactivatedBy: assignedBy },
-    })
-
-    await this.prisma.db.userTenantRole.create({
-      data: {
-        userId,
-        roleId: role.id,
-        assignedBy,
-        stateId: null,
-        districtId: null,
-        ulbId: null,
-        wardId: null,
-        isActive: true,
-      },
-    })
+    await this.prisma.db.$transaction([
+      this.prisma.db.userTenantRole.updateMany({
+        where: { userId, isActive: true },
+        data: { isActive: false, deactivatedAt: new Date(), deactivatedBy: assignedBy },
+      }),
+      this.prisma.db.userTenantRole.create({
+        data: { userId, roleId: role.id, assignedBy, isActive: true },
+      }),
+    ])
   }
 
   private pickNonEmpty(incoming: string | null | undefined, existing: string | null | undefined): string | null {

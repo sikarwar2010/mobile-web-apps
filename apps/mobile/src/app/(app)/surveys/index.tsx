@@ -1,36 +1,23 @@
-import { useAppSession } from "@/features/auth/session/AppSessionProvider";
-import {
-  isListFilterId,
-  SurveyListScreen,
-} from "@/features/surveys/screens/SurveyListScreen";
-import { Redirect, useLocalSearchParams } from "expo-router";
+import { WithProfile } from "@/features/auth/session/WithProfile"
+import { isListFilterId } from "@/features/surveys/lib/list-filters"
+import { SurveyListScreen } from "@/features/surveys/screens/SurveyListScreen"
+import { useLocalSearchParams, useRouter } from "expo-router"
 
+/** Survey list opened from a total or from one surveyor. */
 export default function SurveyListRoute() {
-  const { state } = useAppSession();
-  const { filter, surveyorId, title } = useLocalSearchParams<{
-    filter?: string;
-    surveyorId?: string;
-    title?: string;
-  }>();
-
-  if (state.status !== "ready") {
-    return <Redirect href="/" />;
-  }
-
-  const scopedSurveyor = typeof surveyorId === "string" && surveyorId ? surveyorId : null;
+  const router = useRouter()
+  const { filter, surveyorId, title } = useLocalSearchParams<{ filter?: string; surveyorId?: string; title?: string }>()
   return (
-    <SurveyListScreen
-      key={`${scopedSurveyor ?? "all"}`}
-      profile={state.profile}
-      initialFilter={typeof filter === "string" && isListFilterId(filter) ? filter : "all"}
-      surveyorId={scopedSurveyor}
-      title={
-        typeof title === "string" && title
-          ? title
-          : scopedSurveyor === state.profile.id
-            ? "My surveys"
-            : "Surveys"
-      }
-    />
-  );
+    <WithProfile>
+      {(profile) => (
+        <SurveyListScreen
+          profile={profile}
+          surveyorId={surveyorId || null}
+          initialFilter={isListFilterId(filter) ? filter : "all"}
+          title={title || "Surveys"}
+          onBack={() => router.back()}
+        />
+      )}
+    </WithProfile>
+  )
 }

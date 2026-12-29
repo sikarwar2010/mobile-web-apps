@@ -16,6 +16,7 @@ import {
   useReferenceMutations,
 } from "@/features/configuration/hooks/use-configuration"
 import type { ReferenceEntry } from "@/features/configuration/lib/types"
+import { downloadTextFile, toCsvDocument } from "@/lib/csv"
 import { useAuthStore } from "@/stores/app-store"
 import { Button } from "@workspace/ui/components/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@workspace/ui/components/select"
@@ -53,19 +54,17 @@ export default function ReferenceCategoryPage() {
   const selectedList = useMemo(() => Array.from(selectedIds), [selectedIds])
 
   function exportCsv(): void {
-    const header = ["code", "name", "description", "value", "status", "version", "updatedAt"]
-    const rows = items.map((entry) =>
-      [entry.code, entry.name, entry.description ?? "", entry.value ?? "", entry.status, entry.version, entry.updatedAt]
-        .map((value) => `"${String(value).replaceAll('"', '""')}"`)
-        .join(",")
-    )
-    const blob = new Blob([[header.join(","), ...rows].join("\n")], { type: "text/csv" })
-    const url = URL.createObjectURL(blob)
-    const anchor = document.createElement("a")
-    anchor.href = url
-    anchor.download = `${categoryCode}.csv`
-    anchor.click()
-    URL.revokeObjectURL(url)
+    const header = ["code", "name", "description", "value", "status", "version", "updatedAt"] as const
+    const rows = items.map((entry) => ({
+      code: entry.code,
+      name: entry.name,
+      description: entry.description ?? "",
+      value: entry.value ?? "",
+      status: entry.status,
+      version: entry.version,
+      updatedAt: entry.updatedAt,
+    }))
+    downloadTextFile(toCsvDocument(header, rows), `${categoryCode}.csv`, "text/csv;charset=utf-8")
   }
 
   if (!canView) {

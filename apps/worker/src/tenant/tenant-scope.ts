@@ -7,10 +7,14 @@ interface TenantScope {
   districtIds: string[]
   ulbIds: string[]
   wardIds: string[]
-  /** Guard-only parents from narrower allotments; never used in buildTenantWhere. */
-  parentStateIds: string[]
-  parentDistrictIds: string[]
-  parentUlbIds: string[]
+}
+
+function hasNoGeography(role: TenantRolePayload): boolean {
+  return !role.stateId && !role.districtId && !role.ulbId && !role.wardId
+}
+
+function isGlobalAdminAssignment(role: TenantRolePayload): boolean {
+  return role.isActive && role.roleName === "ADMIN" && hasNoGeography(role)
 }
 
 export function resolveTenantScope(roles: TenantRolePayload[]): TenantScope {
@@ -21,28 +25,21 @@ export function resolveTenantScope(roles: TenantRolePayload[]): TenantScope {
     districtIds: [],
     ulbIds: [],
     wardIds: [],
-    parentStateIds: [],
-    parentDistrictIds: [],
-    parentUlbIds: [],
   }
 
   for (const role of active) {
-    if (!role.stateId && !role.districtId && !role.ulbId && !role.wardId) {
-      scope.isGlobal = true
+    if (hasNoGeography(role)) {
+      if (isGlobalAdminAssignment(role)) {
+        scope.isGlobal = true
+      }
       continue
     }
     if (role.wardId) {
       scope.wardIds.push(role.wardId)
-      if (role.ulbId) scope.parentUlbIds.push(role.ulbId)
-      if (role.districtId) scope.parentDistrictIds.push(role.districtId)
-      if (role.stateId) scope.parentStateIds.push(role.stateId)
     } else if (role.ulbId) {
       scope.ulbIds.push(role.ulbId)
-      if (role.districtId) scope.parentDistrictIds.push(role.districtId)
-      if (role.stateId) scope.parentStateIds.push(role.stateId)
     } else if (role.districtId) {
       scope.districtIds.push(role.districtId)
-      if (role.stateId) scope.parentStateIds.push(role.stateId)
     } else if (role.stateId) {
       scope.stateIds.push(role.stateId)
     }
@@ -52,9 +49,6 @@ export function resolveTenantScope(roles: TenantRolePayload[]): TenantScope {
   scope.districtIds = [...new Set(scope.districtIds)]
   scope.ulbIds = [...new Set(scope.ulbIds)]
   scope.wardIds = [...new Set(scope.wardIds)]
-  scope.parentStateIds = [...new Set(scope.parentStateIds)]
-  scope.parentDistrictIds = [...new Set(scope.parentDistrictIds)]
-  scope.parentUlbIds = [...new Set(scope.parentUlbIds)]
 
   return scope
 }
@@ -70,20 +64,16 @@ export function buildTenantWhere(scope: TenantScope): Prisma.SurveyWhereInput | 
   return or.length ? { AND: [{ OR: or }] } : { AND: [{ id: "__no_access__" }] }
 }
 
-export function canAccessTenant(
+/** Whether a row's resolved geography lies inside the scope. Parents never count. */
+export function isGeoInScope(
   scope: TenantScope,
   geo: { stateId?: string | null; districtId?: string | null; ulbId?: string | null; wardId?: string | null }
 ): boolean {
   if (scope.isGlobal) return true
-  if (geo.wardId && scope.wardIds.includes(geo.wardId)) return true
-  if (geo.ulbId && scope.ulbIds.includes(geo.ulbId)) return true
-  if (geo.districtId && scope.districtIds.includes(geo.districtId)) return true
-  if (geo.stateId && scope.stateIds.includes(geo.stateId)) return true
-  if (geo.wardId && scope.wardIds.length > 0 && !scope.wardIds.includes(geo.wardId)) {
-    return false
-  }
-  if (geo.ulbId && scope.parentUlbIds.includes(geo.ulbId)) return true
-  if (geo.districtId && scope.parentDistrictIds.includes(geo.districtId)) return true
-  if (geo.stateId && scope.parentStateIds.includes(geo.stateId)) return true
-  return false
+  return Boolean(
+    (geo.wardId && scope.wardIds.includes(geo.wardId)) ||
+    (geo.ulbId && scope.ulbIds.includes(geo.ulbId)) ||
+    (geo.districtId && scope.districtIds.includes(geo.districtId)) ||
+    (geo.stateId && scope.stateIds.includes(geo.stateId))
+  )
 }

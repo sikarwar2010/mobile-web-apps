@@ -24,7 +24,7 @@ describe("evaluateMixedUseFloorWarnings", () => {
         { floorPosition: "GROUND_FLOOR", usageFactor: "COMMERCIAL", areaSqFt: 400 },
       ],
     })
-    expect(warnings.some((w) => w.code === "MIXED_USE_PROPERTY_USE_MISMATCH")).toBe(true)
+    expect(warnings.some(w => w.code === "MIXED_USE_PROPERTY_USE_MISMATCH")).toBe(true)
   })
 
   it("allows multi-story stacking at full plot without survey-wide plot exceed", () => {
@@ -42,8 +42,8 @@ describe("evaluateMixedUseFloorWarnings", () => {
         { floorPosition: "SIXTH_FLOOR", usageFactor: "RESIDENTIAL", areaSqFt: 750 },
       ],
     })
-    expect(warnings.some((w) => w.code === "FLOOR_AREA_EXCEEDS_PLOT")).toBe(false)
-    expect(warnings.some((w) => w.code === "FLOOR_AREA_UNUSUALLY_HIGH")).toBe(true)
+    expect(warnings.some(w => w.code === "FLOOR_AREA_EXCEEDS_PLOT")).toBe(false)
+    expect(warnings.some(w => w.code === "FLOOR_AREA_UNUSUALLY_HIGH")).toBe(true)
   })
 
   it("does not warn survey-wide plinth when each floor is within plinth", () => {
@@ -56,7 +56,7 @@ describe("evaluateMixedUseFloorWarnings", () => {
         { floorPosition: "FIRST_FLOOR", usageFactor: "RESIDENTIAL", areaSqFt: 450 },
       ],
     })
-    expect(warnings.some((w) => w.code === "FLOOR_AREA_EXCEEDS_PLINTH")).toBe(false)
+    expect(warnings.some(w => w.code === "FLOOR_AREA_EXCEEDS_PLINTH")).toBe(false)
   })
 
   it("excludes OPEN_LAND from built-up mismatch comparison", () => {
@@ -69,7 +69,7 @@ describe("evaluateMixedUseFloorWarnings", () => {
         { floorPosition: "OPEN_LAND", usageFactor: "OPEN_LAND", areaSqFt: 600 },
       ],
     })
-    expect(warnings.some((w) => w.code === "BUILT_UP_MISMATCH")).toBe(false)
+    expect(warnings.some(w => w.code === "BUILT_UP_MISMATCH")).toBe(false)
   })
 
   it("warns when open-land property use still has built-up floor rows", () => {
@@ -77,7 +77,7 @@ describe("evaluateMixedUseFloorWarnings", () => {
       propertyUse: "OPEN_LAND",
       floors: [{ floorPosition: "GROUND_FLOOR", usageFactor: "RESIDENTIAL", areaSqFt: 100 }],
     })
-    expect(warnings.some((w) => w.code === "OPEN_LAND_HAS_FLOORS")).toBe(true)
+    expect(warnings.some(w => w.code === "OPEN_LAND_HAS_FLOORS")).toBe(true)
   })
 
   it("does not warn when open-land property use only has OPEN_LAND floor rows", () => {
@@ -85,7 +85,7 @@ describe("evaluateMixedUseFloorWarnings", () => {
       propertyUse: "OPEN_LAND",
       floors: [{ floorPosition: "OPEN_LAND", usageFactor: "OPEN_LAND", areaSqFt: 1000 }],
     })
-    expect(warnings.some((w) => w.code === "OPEN_LAND_HAS_FLOORS")).toBe(false)
+    expect(warnings.some(w => w.code === "OPEN_LAND_HAS_FLOORS")).toBe(false)
   })
 
   it("warns when floor area on one position exceeds plinth", () => {
@@ -94,7 +94,7 @@ describe("evaluateMixedUseFloorWarnings", () => {
       plinthAreaSqFt: 100,
       floors: [{ floorPosition: "GROUND_FLOOR", usageFactor: "COMMERCIAL", areaSqFt: 200 }],
     })
-    expect(warnings.some((w) => w.code === "FLOOR_AREA_EXCEEDS_PLINTH")).toBe(true)
+    expect(warnings.some(w => w.code === "FLOOR_AREA_EXCEEDS_PLINTH")).toBe(true)
   })
 
   it("warns on built-up mismatch beyond tolerance", () => {
@@ -103,7 +103,7 @@ describe("evaluateMixedUseFloorWarnings", () => {
       totalBuiltAreaSqFt: 900,
       floors: [{ floorPosition: "GROUND_FLOOR", usageFactor: "RESIDENTIAL", areaSqFt: 1000 }],
     })
-    expect(warnings.some((w) => w.code === "BUILT_UP_MISMATCH")).toBe(true)
+    expect(warnings.some(w => w.code === "BUILT_UP_MISMATCH")).toBe(true)
   })
 
   it("does not warn built-up within 0.01 tolerance", () => {
@@ -112,7 +112,7 @@ describe("evaluateMixedUseFloorWarnings", () => {
       totalBuiltAreaSqFt: 1000.005,
       floors: [{ floorPosition: "GROUND_FLOOR", usageFactor: "RESIDENTIAL", areaSqFt: 1000 }],
     })
-    expect(warnings.some((w) => w.code === "BUILT_UP_MISMATCH")).toBe(false)
+    expect(warnings.some(w => w.code === "BUILT_UP_MISMATCH")).toBe(false)
   })
 
   it("warns on missing area when sibling on same floor has area", () => {
@@ -123,7 +123,7 @@ describe("evaluateMixedUseFloorWarnings", () => {
         { floorPosition: "GROUND_FLOOR", usageFactor: "COMMERCIAL", areaSqFt: null },
       ],
     })
-    expect(warnings.some((w) => w.code === "MISSING_FLOOR_AREA" && w.usageFactor === "COMMERCIAL")).toBe(true)
+    expect(warnings.some(w => w.code === "MISSING_FLOOR_AREA" && w.usageFactor === "COMMERCIAL")).toBe(true)
   })
 
   it("warns when MIXED usage factor sits beside split usages on same floor", () => {
@@ -134,7 +134,7 @@ describe("evaluateMixedUseFloorWarnings", () => {
         { floorPosition: "GROUND_FLOOR", usageFactor: "RESIDENTIAL", areaSqFt: 200 },
       ],
     })
-    expect(warnings.some((w) => w.code === "USAGE_FACTOR_MIXED_AMBIGUOUS")).toBe(true)
+    expect(warnings.some(w => w.code === "USAGE_FACTOR_MIXED_AMBIGUOUS")).toBe(true)
   })
 
   it("returns no warnings for empty floors", () => {
@@ -152,7 +152,7 @@ describe("evaluateMixedUseFloorWarnings", () => {
       propertyUse: "RESIDENTIAL",
       floors: [{ floorPosition: "GROUND_FLOOR", usageFactor: "RESIDENTIAL", areaSqFt: 5000 }],
     })
-    expect(warnings.some((w) => w.code === "FLOOR_AREA_EXCEEDS_PLOT")).toBe(false)
+    expect(warnings.some(w => w.code === "FLOOR_AREA_EXCEEDS_PLOT")).toBe(false)
   })
 
   it("warns per floorPosition when mixed usages on one floor exceed plot", () => {
@@ -165,7 +165,7 @@ describe("evaluateMixedUseFloorWarnings", () => {
         { floorPosition: "GROUND_FLOOR", usageFactor: "COMMERCIAL", areaSqFt: 450 },
       ],
     })
-    const perFloor = warnings.find((w) => w.code === "FLOOR_AREA_EXCEEDS_PLOT" && w.floorPosition === "GROUND_FLOOR")
+    const perFloor = warnings.find(w => w.code === "FLOOR_AREA_EXCEEDS_PLOT" && w.floorPosition === "GROUND_FLOOR")
     expect(perFloor).toBeDefined()
     expect(perFloor?.message).toMatch(/Total area on this floor exceeds plot area/)
   })
@@ -180,7 +180,7 @@ describe("evaluateMixedUseFloorWarnings", () => {
         { floorPosition: "GROUND_FLOOR", usageFactor: "COMMERCIAL", areaSqFt: 350 },
       ],
     })
-    expect(warnings.some((w) => w.code === "FLOOR_AREA_EXCEEDS_PLOT" && w.floorPosition)).toBe(false)
+    expect(warnings.some(w => w.code === "FLOOR_AREA_EXCEEDS_PLOT" && w.floorPosition)).toBe(false)
   })
 
   it("allows Residential Pakka + Tin Shed segments on the same floor without mix mismatch", () => {
@@ -193,8 +193,8 @@ describe("evaluateMixedUseFloorWarnings", () => {
         { floorPosition: "GROUND_FLOOR", usageFactor: "RESIDENTIAL", areaSqFt: 400 },
       ],
     })
-    expect(warnings.some((w) => w.code === "MIXED_USE_PROPERTY_USE_MISMATCH")).toBe(false)
-    expect(warnings.some((w) => w.code === "FLOOR_AREA_EXCEEDS_PLOT")).toBe(false)
+    expect(warnings.some(w => w.code === "MIXED_USE_PROPERTY_USE_MISMATCH")).toBe(false)
+    expect(warnings.some(w => w.code === "FLOOR_AREA_EXCEEDS_PLOT")).toBe(false)
     expect(
       sumBuiltUpArea([
         { floorPosition: "GROUND_FLOOR", usageFactor: "RESIDENTIAL", areaSqFt: 600 },

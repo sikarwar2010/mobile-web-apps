@@ -5,8 +5,10 @@ import {
   buildTenantWhere,
   canAccessTenant,
   canGrantRole,
+  isGeoInScope,
   resolveTenantScope,
   userHasAdminRole,
+  userHasGlobalPermission,
   userHasPermissionInTenant,
 } from "./tenant-scope.util.js"
 
@@ -24,10 +26,19 @@ describe("tenant-scope.util", () => {
     ...overrides,
   })
 
-  it("marks global when all geo fields are null", () => {
-    const scope = resolveTenantScope([baseRole({})])
-    expect(scope.isGlobal).toBe(true)
-    expect(buildTenantWhere(scope)).toBeUndefined()
+  it("marks global only for an all-null ADMIN assignment", () => {
+    const admin = resolveTenantScope([baseRole({ roleName: "ADMIN" })])
+    expect(admin.isGlobal).toBe(true)
+    expect(buildTenantWhere(admin)).toBeUndefined()
+  })
+
+  it("denies geo-less field roles instead of treating them as global", () => {
+    for (const roleName of ["SURVEYOR", "FIELD_SUPERVISOR", "QC_SUPERVISOR", "PENDING_APPROVAL"]) {
+      const scope = resolveTenantScope([baseRole({ roleName })])
+      expect(scope.isGlobal).toBe(false)
+      expect(buildTenantWhere(scope)).toEqual({ AND: [{ id: "__no_access__" }] })
+      expect(assignmentCoversGeo(baseRole({ roleName }), { ulbId: "ulb1" })).toBe(false)
+    }
   })
 
   it("collects ulb and ward scopes", () => {
@@ -137,6 +148,56 @@ describe("tenant-scope.util", () => {
     expect(buildTenantWhere(qcWard5)).toEqual({ AND: [{ OR: [{ wardId: { in: ["ward5"] } }] }] })
     expect(canAccessTenant(qcWard10, { wardId: "ward5", ulbId: "ulb1" })).toBe(false)
     expect(canAccessTenant(qcWard5, { wardId: "ward10", ulbId: "ulb1" })).toBe(false)
+  })
+
+  it("never treats a shared district or state as access to a sibling ULB or ward", () => {
+    const stored = { stateId: "st1", districtId: "dist1" }
+    const allWards = resolveTenantScope([baseRole({ ...stored, ulbId: "ulb1" })])
+    const oneWard = resolveTenantScope([baseRole({ ...stored, ulbId: "ulb1", wardId: "ward1" })])
+
+    expect(isGeoInScope(allWards, { ...stored, ulbId: "ulb1", wardId: "any" })).toBe(true)
+    expect(isGeoInScope(allWards, { ...stored, ulbId: "ulb2", wardId: "ward9" })).toBe(false)
+    expect(isGeoInScope(oneWard, { ...stored, ulbId: "ulb1", wardId: "ward1" })).toBe(true)
+    expect(isGeoInScope(oneWard, { ...stored, ulbId: "ulb1", wardId: "ward2" })).toBe(false)
+    // A ULB-wide or district-wide assignment is not "inside" a narrower scope.
+    expect(isGeoInScope(oneWard, { ...stored, ulbId: "ulb1" })).toBe(false)
+    expect(isGeoInScope(allWards, stored)).toBe(false)
+
+    // Request filters: the most specific geo decides, so naming the shared district does not help.
+    expect(canAccessTenant(allWards, { ...stored, ulbId: "ulb2" })).toBe(false)
+    expect(canAccessTenant(allWards, { ...stored, wardId: "ward9" })).toBe(false)
+  })
+
+  it("grants platform-wide permissions only through an assignment without geography", () => {
+    const user = (role: Partial<TenantRoleAssignment>) => ({
+      id: "u1",
+      clerkUserId: "c1",
+      email: "a@b.c",
+      fullName: "A",
+      phone: null,
+      isActive: true,
+      permissions: ["role:assign"],
+      tenantRoles: [baseRole({ roleName: "ADMIN", permissions: ["role:assign"], ...role })],
+    })
+    expect(userHasGlobalPermission(user({}), "role:assign")).toBe(true)
+    expect(userHasGlobalPermission(user({ ulbId: "ulb1" }), "role:assign")).toBe(false)
+    expect(userHasGlobalPermission(user({ isActive: false }), "role:assign")).toBe(false)
+    expect(userHasGlobalPermission(user({}), "settings:manage")).toBe(false)
+    expect(
+      userHasGlobalPermission(
+        {
+          id: "u1",
+          clerkUserId: "c1",
+          email: "a@b.c",
+          fullName: "A",
+          phone: null,
+          isActive: true,
+          permissions: ["role:assign"],
+          tenantRoles: [baseRole({ permissions: ["role:assign"] })],
+        },
+        "role:assign"
+      )
+    ).toBe(false)
   })
 
   it("returns impossible filter when no scope", () => {

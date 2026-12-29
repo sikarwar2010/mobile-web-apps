@@ -49,16 +49,18 @@ function supervisorActor(): AuthenticatedUser {
 describe("UserUpsertService", () => {
   const users = new Map<string, Record<string, unknown>>()
 
+  const withRoles = (user: Record<string, unknown> | undefined) => (user ? { tenantRoles: [], ...user } : null)
+
   function buildPrismaMock() {
     return {
       db: {
         user: {
           findUnique: jest.fn(({ where }: { where: { clerkUserId?: string; email?: string } }) => {
             if (where.clerkUserId) {
-              return Promise.resolve([...users.values()].find((u) => u.clerkUserId === where.clerkUserId) ?? null)
+              return Promise.resolve(withRoles([...users.values()].find(u => u.clerkUserId === where.clerkUserId)))
             }
             if (where.email) {
-              return Promise.resolve([...users.values()].find((u) => u.email === where.email) ?? null)
+              return Promise.resolve(withRoles([...users.values()].find(u => u.email === where.email)))
             }
             return Promise.resolve(null)
           }),
@@ -86,6 +88,7 @@ describe("UserUpsertService", () => {
           updateMany: jest.fn(() => Promise.resolve({ count: 0 })),
           create: jest.fn(() => Promise.resolve({ id: "utr-1" })),
         },
+        $transaction: jest.fn((operations: Array<Promise<unknown>>) => Promise.all(operations)),
       },
     }
   }
@@ -158,10 +161,34 @@ describe("UserUpsertService", () => {
       email: "link@example.com",
       fullName: "Link Me",
       source: "clerk-sync",
+      emailVerified: true,
     })
 
     expect(result.action).toBe("updated")
     expect(users.get("u-2")?.clerkUserId).toBe("user_linked")
+  })
+
+  it("leaves a pending account alone when Clerk has not verified the email", async () => {
+    const pending = {
+      id: "u-2",
+      clerkUserId: "pending:link@example.com",
+      email: "link@example.com",
+      fullName: "Link Me",
+      phone: null,
+      isActive: true,
+    }
+    users.set("u-2", pending)
+
+    const result = await service.upsert({
+      clerkUserId: "user_attacker",
+      email: "link@example.com",
+      fullName: "Mallory",
+      source: "clerk-sync",
+      emailVerified: false,
+    })
+
+    expect(result.action).toBe("skipped")
+    expect(users.get("u-2")).toEqual(pending)
   })
 
   it("does not overwrite fullName with blank values", async () => {
@@ -197,7 +224,7 @@ describe("UserUpsertService", () => {
     ).rejects.toBeInstanceOf(ForbiddenException)
   })
 
-  it("assigns import role when actor is allowed", async () => {
+  it("keeps an imported field role pending until an admin assigns its geography", async () => {
     const result = await service.upsert({
       email: "surveyor@example.com",
       fullName: "Surveyor",
@@ -207,9 +234,45 @@ describe("UserUpsertService", () => {
     })
 
     expect(result.action).toBe("created")
-    expect(result.warnings.some((w) => w.includes("geography"))).toBe(true)
-    expect(roleProvisioning.ensurePendingApproval).not.toHaveBeenCalled()
-    expect(prisma.db.userTenantRole.create).toHaveBeenCalled()
+    expect(result.warnings.some(w => w.includes("geography"))).toBe(true)
+    expect(users.get(result.userId)?.requestedRole).toBe("SURVEYOR")
+    expect(roleProvisioning.ensurePendingApproval).toHaveBeenCalledWith(result.userId)
+    // A field role without geography would be a platform-wide assignment.
+    expect(prisma.db.userTenantRole.create).not.toHaveBeenCalled()
+  })
+
+  it("does not replace the location of a surveyor who is already onboarded", async () => {
+    users.set("u-9", {
+      id: "u-9",
+      clerkUserId: "user_onboarded",
+      email: "onboarded@example.com",
+      fullName: "Onboarded",
+      phone: null,
+      isActive: true,
+      tenantRoles: [{ isActive: true, ulbId: "ulb-1", role: { name: "SURVEYOR" } }],
+    })
+
+    const result = await service.upsert({
+      email: "onboarded@example.com",
+      roleName: "SURVEYOR",
+      source: "file-import",
+      actor: adminActor(),
+    })
+
+    expect(result.warnings.some(w => w.includes("location kept"))).toBe(true)
+    expect(prisma.db.userTenantRole.updateMany).not.toHaveBeenCalled()
+  })
+
+  it("assigns a platform role from the file when the actor may grant it", async () => {
+    await service.upsert({
+      email: "second-admin@example.com",
+      roleName: "ADMIN",
+      source: "file-import",
+      actor: adminActor(),
+    })
+    expect(prisma.db.userTenantRole.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ roleId: "role-admin", assignedBy: "actor-1", isActive: true }),
+    })
   })
 })
 

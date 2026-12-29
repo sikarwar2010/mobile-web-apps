@@ -29,9 +29,9 @@ function ApiTokenBridge() {
   const { getToken } = useAuth()
 
   useEffect(() => {
-    setApiTokenGetter(async () => {
+    setApiTokenGetter(async (options) => {
       try {
-        return await getToken()
+        return await getToken(options)
       } catch {
         return null
       }

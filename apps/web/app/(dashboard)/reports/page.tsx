@@ -28,7 +28,6 @@ import {
   FileText,
   LayoutTemplate,
   Loader2,
-  Save,
   ScrollText,
   Upload,
   Users,
@@ -36,12 +35,6 @@ import {
 import Link from "next/link"
 import { Suspense, useCallback, useMemo, useState, type ReactNode } from "react"
 import { toast } from "sonner"
-
-const SAVED_REPORTS = [
-  { id: "1", name: "Monthly ULB Summary", type: "PDF", updated: "2 days ago" },
-  { id: "2", name: "Surveyor Performance Q1", type: "Excel", updated: "1 week ago" },
-  { id: "3", name: "Ward Coverage Analysis", type: "Dashboard", updated: "2 weeks ago" },
-] as const
 
 function formatNum(n: number) {
   return new Intl.NumberFormat("en-IN").format(n)
@@ -349,7 +342,7 @@ function ReportsPageInner() {
         <p className="text-xs font-semibold tracking-wider text-destructive uppercase">Reports & Analytics</p>
         <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Report Builder</h1>
         <p className="max-w-2xl text-sm text-muted-foreground">
-          Generate, save, and export survey, municipality, and surveyor reports. PDF, Excel and dashboard exports.
+          Export survey, municipality and QC reports to Excel or ZIP, and print demand notices as PDF.
         </p>
       </div>
 
@@ -410,197 +403,147 @@ function ReportsPageInner() {
         />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="space-y-4 lg:col-span-8">
-          <div>
-            <h2 className="text-sm font-semibold tracking-wide uppercase">Visual Report Builder</h2>
-            <p className="text-sm text-muted-foreground">Configure and export reports</p>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <ReportActionCard
-              icon={FileText}
-              title="Survey Report"
-              description="All survey records for the selected ward (any QC status). No tax demand columns."
-            >
-              <Button
-                variant="outline"
-                size="sm"
-                className="cursor-pointer gap-1.5"
-                disabled={!canExport || exporting !== null || !filters.wardId}
-                title={!filters.wardId ? "Select a ward to export Survey Data" : undefined}
-                onClick={() => void handleExport("xlsx", "survey_data")}
-              >
-                {exporting === "survey_data:xlsx" ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                ) : (
-                  <FileSpreadsheet className="h-4 w-4" aria-hidden />
-                )}
-                Export Excel
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="cursor-pointer gap-1.5"
-                disabled={!canExport || exporting !== null || !filters.districtId}
-                title={
-                  filters.districtId
-                    ? "Download one Survey Data Excel per ward as a ZIP"
-                    : "Select a district to enable ZIP download"
-                }
-                onClick={() => void handleDistrictWardZip()}
-              >
-                {exporting === "district_ward_zip:xlsx" ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                ) : (
-                  <Download className="h-4 w-4" aria-hidden />
-                )}
-                Download all wards (ZIP)
-              </Button>
-              {!filters.wardId ? (
-                <p className="basis-full text-[11px] text-muted-foreground">
-                  Select a ward in Report Scope to enable Excel export.
-                </p>
-              ) : null}
-              {!filters.districtId ? (
-                <p className="col-span-full text-[11px] text-muted-foreground">
-                  Select a district to download all ULB wards as a ZIP.
-                </p>
-              ) : null}
-              {canImport ? (
-                <Button asChild variant="outline" size="sm" className="cursor-pointer gap-1.5">
-                  <Link href="/import">
-                    <Upload className="h-4 w-4" aria-hidden />
-                    Import Excel
-                  </Link>
-                </Button>
-              ) : (
-                <Button variant="outline" size="sm" disabled className="gap-1.5">
-                  <Upload className="h-4 w-4" aria-hidden />
-                  Import Excel
-                </Button>
-              )}
-            </ReportActionCard>
-
-            <ReportActionCard
-              icon={Building2}
-              title="Municipality Summary"
-              description="Per-ULB totals and approval rates."
-            >
-              <Button
-                variant="outline"
-                size="sm"
-                className="cursor-pointer gap-1.5"
-                disabled={!canExport}
-                onClick={() => toast.info("PDF export coming soon")}
-              >
-                <FileBarChart className="h-4 w-4" aria-hidden />
-                PDF Export
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="cursor-pointer gap-1.5"
-                disabled={!canExport || exporting !== null}
-                onClick={() => void handleExport("xlsx", "ulb")}
-              >
-                {exporting === "ulb:xlsx" ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                ) : (
-                  <FileSpreadsheet className="h-4 w-4" aria-hidden />
-                )}
-                Excel Export
-              </Button>
-            </ReportActionCard>
-
-            <ReportActionCard
-              icon={Users}
-              title="Surveyor Performance"
-              description="Per-surveyor productivity and approval %."
-            >
-              <Button
-                variant="outline"
-                size="sm"
-                className="cursor-pointer gap-1.5"
-                disabled={!canExport}
-                onClick={() => toast.info("Surveyor PDF export coming soon")}
-              >
-                <FileBarChart className="h-4 w-4" aria-hidden />
-                PDF Export
-              </Button>
-            </ReportActionCard>
-
-            <ReportActionCard
-              icon={LayoutTemplate}
-              title="QC Final Report"
-              description="Ward-wise Excel of QC-approved properties. Includes shared survey fields plus QC and tax demand from published rates."
-            >
-              <Button
-                variant="outline"
-                size="sm"
-                className="cursor-pointer gap-1.5"
-                disabled={!canExport || exporting !== null || !filters.wardId}
-                title={!filters.wardId ? "Select a ward to export QC Final" : undefined}
-                onClick={() => void handleExport("xlsx", "qc_final")}
-              >
-                {exporting === "qc_final:xlsx" ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                ) : (
-                  <FileSpreadsheet className="h-4 w-4" aria-hidden />
-                )}
-                Export Excel
-              </Button>
-              <Button asChild variant="outline" size="sm" className="cursor-pointer gap-1.5">
-                <Link href="/qc/registry">Open Ward Register</Link>
-              </Button>
-              {!filters.wardId ? (
-                <p className="basis-full text-xs text-muted-foreground">
-                  Select a ward in Report Scope to enable Excel export.
-                </p>
-              ) : null}
-            </ReportActionCard>
-
-            <ReportActionCard
-              icon={ScrollText}
-              title="Demand Notice Panel"
-              description="Filtered demand register with printable property notices."
-            >
-              <Button asChild variant="outline" size="sm" className="cursor-pointer gap-1.5">
-                <Link href="/reports/demand-notices">Open Panel</Link>
-              </Button>
-            </ReportActionCard>
-          </div>
+      <div className="space-y-4">
+        <div>
+          <h2 className="text-sm font-semibold tracking-wide uppercase">Visual Report Builder</h2>
+          <p className="text-sm text-muted-foreground">Configure and export reports</p>
         </div>
 
-        <div className="space-y-4 lg:col-span-4">
-          <div>
-            <h2 className="text-sm font-semibold tracking-wide uppercase">Saved Reports</h2>
-            <p className="text-sm text-muted-foreground">Quick access to recent exports</p>
-          </div>
-          <Card className="rounded-2xl border-border/60 shadow-sm">
-            <CardContent className="pt-4">
-              <ul className="space-y-2">
-                {SAVED_REPORTS.map((report) => (
-                  <li
-                    key={report.id}
-                    className="flex cursor-pointer items-center justify-between rounded-xl border border-border/50 px-3 py-2.5 transition-colors duration-200 hover:bg-muted/40"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{report.name}</p>
-                      <p className="text-[10px] text-muted-foreground">
-                        {report.type} · {report.updated}
-                      </p>
-                    </div>
-                    <Save className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-                  </li>
-                ))}
-              </ul>
-              <Button variant="outline" size="sm" className="mt-4 w-full cursor-pointer gap-1.5" disabled>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <ReportActionCard
+            icon={FileText}
+            title="Survey Report"
+            description="All survey records for the selected ward (any QC status). No tax demand columns."
+          >
+            <Button
+              variant="outline"
+              size="sm"
+              className="cursor-pointer gap-1.5"
+              disabled={!canExport || exporting !== null || !filters.wardId}
+              title={!filters.wardId ? "Select a ward to export Survey Data" : undefined}
+              onClick={() => void handleExport("xlsx", "survey_data")}
+            >
+              {exporting === "survey_data:xlsx" ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              ) : (
+                <FileSpreadsheet className="h-4 w-4" aria-hidden />
+              )}
+              Export Excel
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="cursor-pointer gap-1.5"
+              disabled={!canExport || exporting !== null || !filters.districtId}
+              title={
+                filters.districtId
+                  ? "Download one Survey Data Excel per ward as a ZIP"
+                  : "Select a district to enable ZIP download"
+              }
+              onClick={() => void handleDistrictWardZip()}
+            >
+              {exporting === "district_ward_zip:xlsx" ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              ) : (
                 <Download className="h-4 w-4" aria-hidden />
-                Dashboard Export (coming soon)
+              )}
+              Download all wards (ZIP)
+            </Button>
+            {!filters.wardId ? (
+              <p className="basis-full text-[11px] text-muted-foreground">
+                Select a ward in Report Scope to enable Excel export.
+              </p>
+            ) : null}
+            {!filters.districtId ? (
+              <p className="col-span-full text-[11px] text-muted-foreground">
+                Select a district to download all ULB wards as a ZIP.
+              </p>
+            ) : null}
+            {canImport ? (
+              <Button asChild variant="outline" size="sm" className="cursor-pointer gap-1.5">
+                <Link href="/import">
+                  <Upload className="h-4 w-4" aria-hidden />
+                  Import Excel
+                </Link>
               </Button>
-            </CardContent>
-          </Card>
+            ) : (
+              <Button variant="outline" size="sm" disabled className="gap-1.5">
+                <Upload className="h-4 w-4" aria-hidden />
+                Import Excel
+              </Button>
+            )}
+          </ReportActionCard>
+
+          <ReportActionCard
+            icon={Building2}
+            title="Municipality Summary"
+            description="Per-ULB totals and approval rates."
+          >
+            <Button
+              variant="outline"
+              size="sm"
+              className="cursor-pointer gap-1.5"
+              disabled={!canExport || exporting !== null}
+              onClick={() => void handleExport("xlsx", "ulb")}
+            >
+              {exporting === "ulb:xlsx" ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              ) : (
+                <FileSpreadsheet className="h-4 w-4" aria-hidden />
+              )}
+              Excel Export
+            </Button>
+          </ReportActionCard>
+
+          <ReportActionCard
+            icon={Users}
+            title="Surveyor Performance"
+            description="Per-surveyor productivity and approval %."
+          >
+            <Button asChild variant="outline" size="sm" className="cursor-pointer gap-1.5">
+              <Link href="/dashboard">Open Dashboard</Link>
+            </Button>
+          </ReportActionCard>
+
+          <ReportActionCard
+            icon={LayoutTemplate}
+            title="QC Final Report"
+            description="Ward-wise Excel of QC-approved properties. Includes shared survey fields plus QC and tax demand from published rates."
+          >
+            <Button
+              variant="outline"
+              size="sm"
+              className="cursor-pointer gap-1.5"
+              disabled={!canExport || exporting !== null || !filters.wardId}
+              title={!filters.wardId ? "Select a ward to export QC Final" : undefined}
+              onClick={() => void handleExport("xlsx", "qc_final")}
+            >
+              {exporting === "qc_final:xlsx" ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              ) : (
+                <FileSpreadsheet className="h-4 w-4" aria-hidden />
+              )}
+              Export Excel
+            </Button>
+            <Button asChild variant="outline" size="sm" className="cursor-pointer gap-1.5">
+              <Link href="/qc/registry">Open Ward Register</Link>
+            </Button>
+            {!filters.wardId ? (
+              <p className="basis-full text-xs text-muted-foreground">
+                Select a ward in Report Scope to enable Excel export.
+              </p>
+            ) : null}
+          </ReportActionCard>
+
+          <ReportActionCard
+            icon={ScrollText}
+            title="Demand Notice Panel"
+            description="Filtered demand register with printable property notices."
+          >
+            <Button asChild variant="outline" size="sm" className="cursor-pointer gap-1.5">
+              <Link href="/reports/demand-notices">Open Panel</Link>
+            </Button>
+          </ReportActionCard>
         </div>
       </div>
     </div>

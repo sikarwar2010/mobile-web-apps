@@ -1,12 +1,21 @@
-import { Text } from "@/components/ui"
-import { colors, spacing, touchTarget } from "@/theme"
+import { FieldLabel, FieldMessage, Icon, Text } from "@/components/ui"
+import { useI18n } from "@/lib/i18n"
+import { colors, radius, spacing, touchTarget } from "@/theme"
 import { Pressable, StyleSheet, View } from "react-native"
 
-import type { ChoiceOption } from "./choice-radios.types"
+export type ChoiceOption = { value: string; label: string }
 
-export type { ChoiceOption } from "./choice-radios.types"
-
-type Props = {
+/** All choices visible at once, for questions with two or three answers. */
+export function ChoiceRadios({
+  label,
+  options,
+  value,
+  onChange,
+  disabled,
+  required,
+  error,
+  helper,
+}: {
   label: string
   options: readonly ChoiceOption[]
   value: string | null
@@ -14,66 +23,66 @@ type Props = {
   disabled?: boolean
   required?: boolean
   error?: string
-}
-
-/**
- * Yes/No style choices. Android uses Jetpack Compose `RadioButton` rows.
- */
-export function ChoiceRadios({ label, options, value, onChange, disabled, required, error }: Props) {
+  helper?: string
+}) {
+  const { t } = useI18n()
   return (
     <View style={styles.wrap}>
-      <Text variant="label">
-        {label}
-        {required ? <Text tone="danger"> *</Text> : null}
-      </Text>
-      <View style={styles.row} accessibilityRole="radiogroup">
+      <FieldLabel label={label} required={required} />
+      <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={t(label)}>
         {options.map((option) => {
           const selected = value === option.value
           return (
             <Pressable
               key={option.value}
               accessibilityRole="radio"
-              accessibilityState={{ selected, disabled: Boolean(disabled) }}
-              accessibilityLabel={option.label}
+              accessibilityState={{ checked: selected, disabled: Boolean(disabled) }}
               disabled={disabled}
               onPress={() => onChange(option.value)}
-              style={styles.choice}
+              style={({ pressed }) => [
+                styles.choice,
+                error ? styles.error : null,
+                selected && styles.selected,
+                pressed && styles.pressed,
+                disabled && styles.disabled,
+              ]}
             >
-              <View style={[styles.ring, selected && styles.ringSelected]}>
-                {selected ? <View style={styles.dot} /> : null}
-              </View>
-              <Text variant="body">{option.label}</Text>
+              <Icon
+                name={selected ? "radio-button-checked" : "radio-button-unchecked"}
+                color={selected ? colors.primary : colors.textSecondary}
+              />
+              <Text variant={selected ? "bodyStrong" : "body"} style={styles.label}>
+                {t(option.label)}
+              </Text>
             </Pressable>
           )
         })}
       </View>
-      {error ? (
-        <Text variant="caption" tone="danger">
-          {error}
-        </Text>
-      ) : null}
+      <FieldMessage error={error} helper={helper} />
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: spacing.sm },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: spacing.lg },
+  wrap: { gap: spacing.xs + 2 },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   choice: {
     minHeight: touchTarget,
+    flexGrow: 1,
+    flexBasis: 130,
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surface,
   },
-  ring: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 2,
-    borderColor: colors.textSecondary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  ringSelected: { borderColor: colors.primary },
-  dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.primary },
+  label: { flexShrink: 1 },
+  selected: { borderColor: colors.primary, backgroundColor: colors.primaryMuted },
+  error: { borderColor: colors.danger },
+  pressed: { backgroundColor: colors.surfaceMuted },
+  disabled: { opacity: 0.6 },
 })

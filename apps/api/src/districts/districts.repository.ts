@@ -4,6 +4,7 @@ import { normalizeDistrictCode } from "@workspace/validation"
 import type { PaginationQueryDto } from "../common/dto/pagination-query.dto.js"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
 import { buildOrderBy, getSkipTake, toPaginatedResult } from "../common/utils/pagination.util.js"
+import { prismaUniqueFields } from "../common/utils/prisma-error.util.js"
 import { resolveTenantScope } from "../common/utils/tenant-scope.util.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import type { CreateDistrictDto, UpdateDistrictDto } from "../states/dto/geo.dto.js"
@@ -12,16 +13,8 @@ function isPrismaCode(error: unknown, code: string): boolean {
   return typeof error === "object" && error !== null && "code" in error && (error as { code: string }).code === code
 }
 
-function isUniqueViolation(error: unknown): boolean {
-  return isPrismaCode(error, "P2002")
-}
-
 function uniqueTargetIncludesCode(error: unknown): boolean {
-  if (!isUniqueViolation(error)) return false
-  const target = (error as { meta?: { target?: string[] | string } }).meta?.target
-  if (Array.isArray(target)) return target.some((t) => t === "code" || t.includes("code"))
-  if (typeof target === "string") return target.includes("code")
-  return false
+  return prismaUniqueFields(error).includes("code")
 }
 
 @Injectable()

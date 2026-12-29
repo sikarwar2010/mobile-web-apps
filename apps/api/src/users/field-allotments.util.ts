@@ -50,7 +50,7 @@ export function validateFieldAllotments(roleName: string, allotments: FieldAllot
     }
   }
 
-  const wardIds = allotments.map((a) => a.wardId).filter((id): id is string => Boolean(id))
+  const wardIds = allotments.map(a => a.wardId).filter((id): id is string => Boolean(id))
   if (new Set(wardIds).size !== wardIds.length) {
     throw new FieldAllotmentValidationError("Duplicate ward allotments are not allowed")
   }
@@ -64,8 +64,8 @@ export function validateFieldAllotments(roleName: string, allotments: FieldAllot
   }
 
   for (const [ulbId, rows] of byUlb) {
-    const allWardsRows = rows.filter((r) => r.wardId == null)
-    const specificRows = rows.filter((r) => r.wardId != null)
+    const allWardsRows = rows.filter(r => r.wardId == null)
+    const specificRows = rows.filter(r => r.wardId != null)
     if (allWardsRows.length > 1) {
       throw new FieldAllotmentValidationError(`At most one All Wards allotment is allowed per ULB (${ulbId})`)
     }

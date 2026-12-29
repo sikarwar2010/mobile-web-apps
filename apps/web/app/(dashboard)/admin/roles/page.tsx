@@ -101,20 +101,25 @@ function AdminRolesPage() {
   const cloneRole = useCloneRole()
   const deleteRole = useDeleteRole()
 
-  const allRoles = data?.items ?? []
   // Platform roles only — Department template tab removed; legacy DEPT_* rows stay in DB.
   const roles = useMemo(() => {
-    return allRoles.filter((r) => !isDepartmentRole(r.name) && r.family !== "DEPARTMENT")
-  }, [allRoles])
+    return (data?.items ?? []).filter((r) => !isDepartmentRole(r.name) && r.family !== "DEPARTMENT")
+  }, [data?.items])
   const catalog = permissions?.items ?? []
 
   const roleFromUrl = searchParams.get("role")
   const [selectedId, setSelectedId] = useState<string | null>(roleFromUrl)
+  const resolvedSelectedId = useMemo(() => {
+    if (selectedId && roles.some((r) => r.id === selectedId)) return selectedId
+    if (roleFromUrl && roles.some((r) => r.id === roleFromUrl)) return roleFromUrl
+    const firstCustom = roles.find((r) => !SYSTEM_ROLE_CODES.has(r.name))
+    return firstCustom?.id ?? roles[0]?.id ?? null
+  }, [roles, selectedId, roleFromUrl])
   const listSelected = useMemo(() => {
-    if (selectedId) return roles.find((r) => r.id === selectedId) ?? null
+    if (resolvedSelectedId) return roles.find((r) => r.id === resolvedSelectedId) ?? null
     return roles[0] ?? null
-  }, [roles, selectedId])
-  const effectiveSelectedId = selectedId ?? listSelected?.id ?? null
+  }, [roles, resolvedSelectedId])
+  const effectiveSelectedId = resolvedSelectedId ?? listSelected?.id ?? null
 
   const { data: roleDetail, isLoading: detailLoading } = useRole(effectiveSelectedId)
   const selected = roleDetail ?? listSelected
@@ -151,18 +156,6 @@ function AdminRolesPage() {
     }
     return map
   }, [userStats?.byRole, roles])
-
-  // Prefer URL role, else first custom, else first platform role
-  useEffect(() => {
-    if (selectedId && roles.some((r) => r.id === selectedId)) return
-    if (roleFromUrl && roles.some((r) => r.id === roleFromUrl)) {
-      setSelectedId(roleFromUrl)
-      return
-    }
-    const firstCustom = roles.find((r) => !SYSTEM_ROLE_CODES.has(r.name))
-    const fallback = firstCustom ?? roles[0]
-    if (fallback) setSelectedId(fallback.id)
-  }, [roles, selectedId, roleFromUrl])
 
   useEffect(() => {
     if (!effectiveSelectedId) return
