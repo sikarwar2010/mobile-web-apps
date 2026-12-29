@@ -22,7 +22,12 @@ import {
   isPrismaUniqueConflict,
   surveyIdentityConflictMessage,
 } from "../common/utils/survey-identity.util.js"
-import { isGeoInScope, resolveTenantScope, userHasPermissionInTenant } from "../common/utils/tenant-scope.util.js"
+import {
+  isGeoInScope,
+  resolveTenantScope,
+  userHasAdminRole,
+  userHasPermissionInTenant,
+} from "../common/utils/tenant-scope.util.js"
 import { JobsService } from "../jobs/jobs.service.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import { StorageService } from "../storage/storage.service.js"
@@ -356,11 +361,16 @@ export class SurveysService {
   async update(id: string, dto: UpdateSurveyDto, user: AuthenticatedUser) {
     const survey = await this.surveysRepository.findById(id, user)
 
-    if (survey.createdById !== user.id && survey.assignedToId !== user.id) {
-      throw new ForbiddenException("Only the creator or assignee can edit this survey")
+    const isOwner = survey.createdById === user.id || survey.assignedToId === user.id
+    const isAdmin = userHasAdminRole(user)
+    if (!isOwner && !isAdmin) {
+      throw new ForbiddenException("Only the creator, assignee, or an administrator can edit this survey")
     }
-    if (!EDITABLE.includes(survey.surveyStatus)) {
+    if (!EDITABLE.includes(survey.surveyStatus) && !(isAdmin && survey.surveyStatus !== "APPROVED")) {
       throw new BadRequestException(`Survey in status ${survey.surveyStatus} cannot be edited`)
+    }
+    if (survey.surveyStatus === "APPROVED") {
+      throw new BadRequestException("Survey cannot be modified in current status")
     }
 
     const nextGeo = {
@@ -424,16 +434,19 @@ export class SurveysService {
     const nextStatus = survey.surveyStatus === "DRAFT" ? ("IN_PROGRESS" as const) : undefined
 
     try {
-      const updated = await this.surveysRepository.update(id, writeDto)
-      if (nextStatus) {
-        await this.surveysRepository.transitionStatus({
-          id,
-          from: survey.surveyStatus,
-          to: nextStatus,
-          changedBy: user.id,
-          action: "STATUS_IN_PROGRESS",
-        })
-        return this.surveysRepository.findById(id, user)
+      const updated = await this.surveysRepository.updateWithConcurrency({
+        id,
+        data: writeDto,
+        expectedVersion: survey.serverVersion,
+        changedBy: user.id,
+        fromStatus: survey.surveyStatus,
+        nextStatus,
+      })
+      if (!updated) {
+        throw new ConflictException("Survey was updated by another request. Refresh and try again.")
+      }
+      if (isAdmin && !isOwner) {
+        this.logger.log(`Admin survey correction ${id} by ${user.id}`)
       }
       return updated
     } catch (err: unknown) {
@@ -791,7 +804,7 @@ export class SurveysService {
     if (survey.surveyStatus !== "REJECTED") {
       throw new BadRequestException("Only REJECTED surveys can be reopened")
     }
-    if (survey.createdById !== user.id && !user.permissions.includes("survey:update")) {
+    if (survey.createdById !== user.id && survey.assignedToId !== user.id && !userHasAdminRole(user)) {
       throw new ForbiddenException("Not allowed to reopen this survey")
     }
 
@@ -873,26 +886,34 @@ export class SurveysService {
     return this.surveysRepository.findById(surveyId, user)
   }
 
-  /** Shared helper for child modules (photos, floors). QC approvers may edit non-APPROVED surveys. */
+  /**
+   * Child-module edits (photos, floors, co-owners).
+   * Surveyors edit only their own drafts. Field supervisors monitor and reassign; they do not
+   * silently edit another surveyor's draft. QC may correct submitted/returned/reopened records
+   * and does not take draft ownership. Administrators may correct in-scope non-approved surveys.
+   */
   async assertEditableSurvey(surveyId: string, user: AuthenticatedUser) {
     const survey = await this.surveysRepository.findById(surveyId, user)
-    const canQcEdit = user.permissions.includes("survey:approve")
 
     if (survey.surveyStatus === "APPROVED") {
       throw new BadRequestException("Survey cannot be modified in current status")
     }
 
-    if (canQcEdit) {
+    if (userHasAdminRole(user)) {
       return survey
     }
 
-    if (survey.surveyStatus === "SUBMITTED" || survey.surveyStatus === "REJECTED") {
-      throw new BadRequestException("Survey cannot be modified in current status")
+    const isOwner = survey.createdById === user.id || survey.assignedToId === user.id
+    if (isOwner && EDITABLE.includes(survey.surveyStatus)) {
+      return survey
     }
-    if (survey.createdById !== user.id && !user.permissions.includes("survey:update")) {
-      throw new ForbiddenException("Not allowed to modify this survey")
+
+    const qcEditable: SurveyStatus[] = ["SUBMITTED", "REJECTED", "REOPENED"]
+    if (user.permissions.includes("survey:approve") && qcEditable.includes(survey.surveyStatus)) {
+      return survey
     }
-    return survey
+
+    throw new ForbiddenException("Not allowed to modify this survey")
   }
 
   async getSurveyOrFail(surveyId: string) {

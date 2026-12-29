@@ -1,83 +1,91 @@
-import { Screen, StatusView } from "@/components/ui";
-import { AppSessionProvider } from "@/features/auth/session/AppSessionProvider";
-import { getClerkPublishableKey } from "@/lib/env";
-import { ClerkProvider } from "@/services/auth/clerk-provider";
-import { QueryProvider } from "@/services/query/QueryProvider";
-import { colors } from "@/theme";
-import { tokenCache } from "@clerk/expo/token-cache";
-import { Stack } from "expo-router";
-import * as SplashScreen from "expo-splash-screen";
-import { StatusBar } from "expo-status-bar";
-import { useEffect, type ReactNode } from "react";
-import { StyleSheet } from "react-native";
-import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { Screen, StatusView } from "@/components/ui"
+import { AppSessionProvider, useAppSession } from "@/features/auth/session/AppSessionProvider"
+import { getClerkPublishableKey } from "@/lib/env"
+import { I18nProvider } from "@/lib/i18n"
+import { NetworkProvider } from "@/lib/network/NetworkProvider"
+import { ClerkProvider } from "@/services/auth/clerk-provider"
+import { QueryProvider } from "@/services/query/QueryProvider"
+import { colors } from "@/theme"
+import { resourceCache } from "@clerk/expo/resource-cache"
+import { tokenCache } from "@clerk/expo/token-cache"
+import { Stack } from "expo-router"
+import * as SplashScreen from "expo-splash-screen"
+import { StatusBar } from "expo-status-bar"
+import { useEffect, type ReactNode } from "react"
+import { StyleSheet } from "react-native"
+import { GestureHandlerRootView } from "react-native-gesture-handler"
+import { SafeAreaProvider } from "react-native-safe-area-context"
 
 SplashScreen.preventAutoHideAsync().catch(() => {
   // Splash may already be hidden in fast refresh.
-});
+})
 
-function RootProviders({ children }: { children: ReactNode }) {
-  return (
-    <GestureHandlerRootView style={styles.root}>
-      <SafeAreaProvider>{children}</SafeAreaProvider>
-    </GestureHandlerRootView>
-  );
+const hideSplash = () => void SplashScreen.hideAsync().catch(() => undefined)
+
+/** After this long the app's own loading screen takes over, so a slow connection never looks frozen. */
+const SPLASH_LIMIT_MS = 4_000
+
+/** Keeps the native splash up until the first real screen is known, so no loading screen flashes in between. */
+function SplashGate({ children }: { children: ReactNode }) {
+  const { state } = useAppSession()
+  const settled = state.status !== "booting" && state.status !== "loading_profile"
+  useEffect(() => {
+    if (settled) {
+      hideSplash()
+      return
+    }
+    const timer = setTimeout(hideSplash, SPLASH_LIMIT_MS)
+    return () => clearTimeout(timer)
+  }, [settled])
+  return children
 }
 
-function MissingClerkConfig() {
+function MissingConfiguration() {
+  useEffect(hideSplash, [])
+  if (__DEV__) console.error("EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY is not set. See apps/mobile/.env.example.")
   return (
     <Screen>
       <StatusView
         variant="error"
-        title="Clerk is not configured"
-        description="Set EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY (publishable key only). Local Metro: apps/mobile/.env with pk_test_…. EAS preview/production: set the same name in the matching EAS environment (pk_live_… for production), then rebuild. See deploy/env/mobile.env.example."
+        title="This app is not set up correctly"
+        description="Install the latest version, or contact your administrator."
       />
     </Screen>
-  );
+  )
 }
 
 export default function RootLayout() {
-  const publishableKey = getClerkPublishableKey();
-
-  useEffect(() => {
-    SplashScreen.hideAsync().catch(() => undefined);
-  }, []);
-
-  if (!publishableKey) {
-    return (
-      <RootProviders>
-        <MissingClerkConfig />
-      </RootProviders>
-    );
-  }
-
+  const publishableKey = getClerkPublishableKey()
   return (
-    <RootProviders>
-      <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
-        <QueryProvider>
-          <AppSessionProvider>
-            <StatusBar style="dark" />
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: colors.background },
-              }}
-            >
-              <Stack.Screen name="index" />
-              <Stack.Screen name="sso-callback" />
-              <Stack.Screen name="(auth)" />
-              <Stack.Screen name="(app)" />
-            </Stack>
-          </AppSessionProvider>
-        </QueryProvider>
-      </ClerkProvider>
-    </RootProviders>
-  );
+    <GestureHandlerRootView style={styles.root}>
+      <SafeAreaProvider>
+        <I18nProvider>
+          <StatusBar style="dark" />
+          {publishableKey ? (
+            <NetworkProvider>
+              <ClerkProvider
+                publishableKey={publishableKey}
+                tokenCache={tokenCache}
+                __experimental_resourceCache={resourceCache}
+              >
+                <QueryProvider>
+                  <AppSessionProvider>
+                    <SplashGate>
+                      <Stack
+                        screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}
+                      />
+                    </SplashGate>
+                  </AppSessionProvider>
+                </QueryProvider>
+              </ClerkProvider>
+            </NetworkProvider>
+          ) : (
+            <MissingConfiguration />
+          )}
+        </I18nProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  )
 }
 
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-  },
-});
+const styles = StyleSheet.create({ root: { flex: 1 } })

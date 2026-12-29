@@ -129,15 +129,17 @@ function SurveysPageInner() {
   const registryQuery = useRegistryData(filters, Boolean(canView) && scopeReady)
   const importMutation = useRegistryImportMutation()
 
-  useEffect(() => {
-    if (registryQuery.data?.counts) {
-      setLastCounts(registryQuery.data.counts)
-    }
-  }, [registryQuery.data?.counts])
+  const liveCounts = registryQuery.data?.counts
+  if (liveCounts && liveCounts !== lastCounts) {
+    setLastCounts(liveCounts)
+  }
 
-  useEffect(() => {
-    clearSelection()
-  }, [page, limit, debouncedSearch, searchField, tab, scope.districtId, scope.ulbId, scope.wardId, clearSelection])
+  const selectionResetKey = `${page}|${limit}|${debouncedSearch}|${searchField}|${tab}|${scope.districtId}|${scope.ulbId}|${scope.wardId}`
+  const [appliedSelectionKey, setAppliedSelectionKey] = useState(selectionResetKey)
+  if (selectionResetKey !== appliedSelectionKey) {
+    setAppliedSelectionKey(selectionResetKey)
+    setRowSelection({})
+  }
 
   const { data: states } = useStates({ limit: 100 })
   const { data: districts } = useDistricts(scope.stateId || undefined)
@@ -206,8 +208,9 @@ function SurveysPageInner() {
       toast.error("No rows available to export")
       return
     }
-    exportRegistryToExcel(rows)
-    toast.success(`Exported ${rows.length} registry rows`)
+    void exportRegistryToExcel(rows)
+      .then(() => toast.success(`Exported ${rows.length} registry rows`))
+      .catch(() => toast.error("Could not export registry rows"))
   }
 
   const onImportFile = async (file: File) => {

@@ -18,8 +18,8 @@ export const PARCEL_IMAGE_HEADERS = [
 ] as const
 
 /**
- * Public Excel/image URL: `{apiBase}/api/storage/{objectKey}`.
- * Does not include the bucket name; Nest streams the object from the configured bucket.
+ * Legacy helper kept for ETL classification tests. Production Excel links must use
+ * HMAC photo-id URLs from `buildPhotoAccessUrl`; this path is closed at the API.
  */
 export function buildPublicStorageUrl(apiBaseUrl: string, objectKey: string): string {
   const base = apiBaseUrl.trim().replace(/\/+$/, "")
@@ -32,6 +32,14 @@ export function buildPublicStorageUrl(apiBaseUrl: string, objectKey: string): st
     .join("/")
   if (!base || !key) return ""
   return `${base}/api/storage/${key}`
+}
+
+function isClosedPublicStorageUrl(value: string): boolean {
+  try {
+    return /\/api\/storage\//i.test(new URL(value).pathname)
+  } catch {
+    return /\/api\/storage\//i.test(value)
+  }
 }
 
 const PHOTO_TYPE_LABELS: Record<string, string> = {
@@ -108,6 +116,7 @@ function durableHttp(photo: PhotoExportRow): string | null {
     const trimmed = candidate.trim()
     if (!isHttpUrl(trimmed)) continue
     if (isConvexHostedUrl(trimmed)) continue
+    if (isClosedPublicStorageUrl(trimmed)) continue
     if (looksLikeStorageKey(trimmed)) continue
     return trimmed
   }
@@ -128,7 +137,7 @@ export function parcelImageName(photo: PhotoExportRow): string {
 /** Prefer a pre-resolved signed URL. Never emit Convex hosts, storage keys, or secrets. */
 export function resolveParcelImageUrl(photo: PhotoExportRow): string {
   const signed = photo.exportUrl?.trim()
-  if (signed && isHttpUrl(signed) && !isConvexHostedUrl(signed)) return signed
+  if (signed && isHttpUrl(signed) && !isConvexHostedUrl(signed) && !isClosedPublicStorageUrl(signed)) return signed
   return durableHttp(photo) ?? ""
 }
 
@@ -156,21 +165,21 @@ export function toParcelImageRows(row: SurveyExportBundle): string[][] {
 
 export async function withParcelImageExportUrls<T extends { photos: PhotoExportRow[] }>(
   row: T,
-  signObjectKey: (objectKey: string) => Promise<string | null>
+  signPhoto: (photo: PhotoExportRow) => Promise<string | null>
 ): Promise<T> {
   if (!row.photos.length) return row
   const photos = await Promise.all(
     row.photos.map(async (photo) => {
       const objectKey = resolveStoredObjectKey(photo)
       let exportUrl: string | null = null
-      if (objectKey) {
+      if (photo.id?.trim()) {
         try {
-          exportUrl = await signObjectKey(objectKey)
+          exportUrl = await signPhoto({ ...photo, objectKey: objectKey ?? photo.objectKey ?? null })
         } catch {
           exportUrl = null
         }
       }
-      if (!exportUrl || !isHttpUrl(exportUrl) || isConvexHostedUrl(exportUrl)) {
+      if (!exportUrl || !isHttpUrl(exportUrl) || isConvexHostedUrl(exportUrl) || isClosedPublicStorageUrl(exportUrl)) {
         exportUrl = durableHttp(photo)
       }
       return { ...photo, objectKey: objectKey ?? photo.objectKey ?? null, exportUrl }

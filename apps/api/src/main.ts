@@ -75,7 +75,9 @@ async function bootstrap() {
     console.log(`BOOTSTRAP_ADMIN_CLERK_USER_IDS configured (${bootstrapAdmins.length} id(s))`)
   } else {
     console.warn(
-      "BOOTSTRAP_ADMIN_CLERK_USER_IDS is empty — until an ADMIN has signed in, the first admin-instance Clerk sign-in becomes ADMIN"
+      configService.get<string>("NODE_ENV") === "production"
+        ? "BOOTSTRAP_ADMIN_CLERK_USER_IDS is empty — new accounts wait for approval; create the first ADMIN with `pnpm admin:promote`"
+        : "BOOTSTRAP_ADMIN_CLERK_USER_IDS is empty — until an ADMIN has signed in, the first admin-instance Clerk sign-in becomes ADMIN"
     )
   }
 

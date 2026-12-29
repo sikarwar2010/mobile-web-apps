@@ -4,15 +4,8 @@ import { ClerkProvider } from "@clerk/nextjs"
 import { Toaster } from "@workspace/ui/components/sonner"
 import "@workspace/ui/globals.css"
 import { cn } from "@workspace/ui/lib/utils"
+import { geistMono, geistSans } from "@/lib/fonts"
 import type { Metadata } from "next"
-import { Geist, Geist_Mono } from "next/font/google"
-
-const geist = Geist({ subsets: ["latin"], variable: "--font-sans" })
-
-const fontMono = Geist_Mono({
-  subsets: ["latin"],
-  variable: "--font-mono",
-})
 
 export const metadata: Metadata = {
   title: "GIS Survey Portal",
@@ -38,7 +31,7 @@ export default function RootLayout({
       <html
         lang="en"
         suppressHydrationWarning
-        className={cn("antialiased", fontMono.variable, "font-sans", geist.variable)}
+        className={cn("antialiased", geistMono.variable, "font-sans", geistSans.variable)}
       >
         <body>
           <ThemeProvider>

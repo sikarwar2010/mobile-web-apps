@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common"
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from "@nestjs/common"
 import {
   AssessmentYear,
   ConstructionType,
@@ -61,7 +61,7 @@ import {
 } from "@workspace/validation"
 import { randomUUID } from "node:crypto"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
-import { isGeoInScope, resolveTenantScope } from "../common/utils/tenant-scope.util.js"
+import { isGeoInScope, resolveTenantScope, userHasAdminRole } from "../common/utils/tenant-scope.util.js"
 import { JobsService } from "../jobs/jobs.service.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import { StorageService } from "../storage/storage.service.js"
@@ -77,6 +77,27 @@ import {
 const SYNC_IMPORT_MAX_ROWS = 500
 const SYNC_IMPORT_MAX_BYTES = 2 * 1024 * 1024
 const CHUNK_SIZE = 50
+
+function canImportUpdateExisting(
+  existing: { createdById: string; assignedToId: string | null; surveyStatus: string },
+  user: AuthenticatedUser
+): boolean {
+  if (existing.surveyStatus === "APPROVED") return false
+  if (userHasAdminRole(user)) return true
+  if (existing.createdById === user.id || existing.assignedToId === user.id) {
+    return (
+      existing.surveyStatus === "DRAFT" ||
+      existing.surveyStatus === "IN_PROGRESS" ||
+      existing.surveyStatus === "REOPENED"
+    )
+  }
+  return (
+    user.permissions.includes("survey:approve") &&
+    (existing.surveyStatus === "SUBMITTED" ||
+      existing.surveyStatus === "REJECTED" ||
+      existing.surveyStatus === "REOPENED")
+  )
+}
 
 export interface ImportRowError {
   row: number
@@ -615,7 +636,14 @@ export class ImportsService {
       const existingByProperty = lookupPropertyIds.length
         ? await this.prisma.db.survey.findMany({
             where: { deletedAt: null, propertyId: { in: lookupPropertyIds } },
-            select: { id: true, propertyId: true, localId: true },
+            select: {
+              id: true,
+              propertyId: true,
+              localId: true,
+              createdById: true,
+              assignedToId: true,
+              surveyStatus: true,
+            },
           })
         : []
       const byPropertyId = new Map(existingByProperty.map(s => [s.propertyId.toUpperCase(), s]))
@@ -628,7 +656,14 @@ export class ImportsService {
                 localId: { in: localIds },
                 NOT: lookupPropertyIds.length ? { propertyId: { in: lookupPropertyIds } } : undefined,
               },
-              select: { id: true, propertyId: true, localId: true },
+              select: {
+                id: true,
+                propertyId: true,
+                localId: true,
+                createdById: true,
+                assignedToId: true,
+                surveyStatus: true,
+              },
             })
           : []
       const byLocalId = new Map(existingByLocal.filter(s => s.localId).map(s => [String(s.localId).toUpperCase(), s]))
@@ -645,6 +680,9 @@ export class ImportsService {
             let created = false
 
             if (existing) {
+              if (!canImportUpdateExisting(existing, user)) {
+                throw new ForbiddenException("Import cannot modify another surveyor's draft or an approved survey")
+              }
               const { createdById, assignedToId, assignedAt, ...updateFields } = item.data
               void createdById
               void assignedToId
@@ -767,6 +805,9 @@ export class ImportsService {
                 id: result.surveyId,
                 propertyId: item.propertyId,
                 localId: item.localId ?? null,
+                createdById: user.id,
+                assignedToId: user.id,
+                surveyStatus: item.data.surveyStatus ?? "DRAFT",
               })
             }
           } else updatedSurveyIds.push(result.surveyId)

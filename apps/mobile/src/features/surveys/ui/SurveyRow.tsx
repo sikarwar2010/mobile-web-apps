@@ -1,51 +1,80 @@
-import { Text } from "@/components/ui"
+import { Pill, Text, type StatusTone } from "@/components/ui"
+import { formatDateTime } from "@/lib/format-date"
+import { useI18n } from "@/lib/i18n"
+import { useOnline } from "@/lib/network/NetworkProvider"
 import { colors, radius, spacing } from "@/theme"
 import { Pressable, StyleSheet, View } from "react-native"
 import { fieldBucket } from "../lib/lifecycle"
 import { surveyListLabel } from "../lib/survey-list-label"
+import { OFFLINE_STATE_LABELS, offlineState, type OfflineState } from "../offline/outbox"
+import { useSync } from "../offline/SyncProvider"
 import type { SurveyRecord } from "../types"
-import { Pill, StatusBadge } from "./primitives"
+import { StatusBadge } from "./primitives"
+
+const STATE_TONE: Record<OfflineState, StatusTone> = {
+  savedLocally: "warning",
+  waiting: "warning",
+  syncing: "progress",
+  synced: "success",
+  failed: "danger",
+}
+
+/** What this device still has to send for a survey. Nothing is shown when everything is on the server. */
+export function SyncPill({ surveyId }: { surveyId: string }) {
+  const { t } = useI18n()
+  const online = useOnline()
+  const { entries, pendingIds, syncingIds } = useSync()
+  if (!pendingIds.includes(surveyId)) return null
+  const state = offlineState({
+    hasWork: true,
+    issue: entries[surveyId]?.issue ?? null,
+    syncing: syncingIds.has(surveyId),
+    online,
+  })
+  return <Pill label={t(OFFLINE_STATE_LABELS[state])} tone={STATE_TONE[state]} />
+}
 
 export function SurveyRow({
   survey,
-  unsynced,
   showAssignee,
   onPress,
 }: {
   survey: SurveyRecord
-  unsynced?: boolean
   showAssignee?: boolean
   onPress: () => void
 }) {
+  const { t } = useI18n()
   const bucket = fieldBucket(survey.surveyStatus, survey.qcStatus)
-  const label = surveyListLabel({
-    propertyId: survey.propertyId,
-    houseDoorNo: survey.houseDoorNo,
-    respondentName: survey.respondentName,
-    wardNumber: survey.ward?.wardNumber ?? null,
-  })
+  const label = surveyListLabel(
+    {
+      propertyId: survey.propertyId,
+      houseDoorNo: survey.houseDoorNo,
+      respondentName: survey.respondentName,
+      wardNumber: survey.ward?.wardNumber ?? null,
+    },
+    t
+  )
   const subtitle = [label.subtitle, showAssignee ? survey.assignedTo?.fullName : null].filter(Boolean).join(" · ")
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Survey ${label.title}`}
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      <View style={styles.main}>
-        <Text variant="bodyStrong" numberOfLines={1}>
-          {label.title}
-        </Text>
-        <Text variant="caption" tone="secondary" numberOfLines={1}>
+      <Text variant="bodyStrong" numberOfLines={2}>
+        {label.title}
+      </Text>
+      {subtitle ? (
+        <Text variant="label" tone="secondary" numberOfLines={2}>
           {subtitle}
         </Text>
-        <Text variant="caption" tone="secondary">
-          Updated {new Date(survey.updatedAt).toLocaleString()}
-        </Text>
-      </View>
-      <View style={styles.side}>
+      ) : null}
+      <Text variant="caption" tone="secondary">
+        {`${t("Updated")} ${formatDateTime(survey.updatedAt)}`}
+      </Text>
+      <View style={styles.badges}>
         <StatusBadge bucket={bucket} />
-        {unsynced ? <Pill label="Unsynced" tone="warning" /> : null}
+        <SyncPill surveyId={survey.id} />
       </View>
     </Pressable>
   )
@@ -53,15 +82,14 @@ export function SurveyRow({
 
 const styles = StyleSheet.create({
   row: {
-    flexDirection: "row",
-    gap: spacing.md,
+    gap: spacing.xs,
     padding: spacing.lg,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
   pressed: { backgroundColor: colors.surfaceMuted },
-  main: { flex: 1, gap: 2 },
-  side: { alignItems: "flex-end", gap: spacing.xs },
+  // Badges have their own row so a long Property ID is never broken to make room for them.
+  badges: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginTop: spacing.xs },
 })

@@ -20,11 +20,11 @@
 3. The first verified request creates the user with the `PENDING_APPROVAL` role, which has no permissions. An existing account is linked by email only when Clerk has verified that email.
 4. An administrator assigns the working role and area.
 
-`BOOTSTRAP_ADMIN_CLERK_USER_IDS` names the first administrators. `ALLOW_DEV_AUTH=true` lets local scripts sign in as any user; the API ignores it when `NODE_ENV=production`.
+`BOOTSTRAP_ADMIN_CLERK_USER_IDS` names the first administrators. Outside production, the first person to sign in also becomes an administrator if there is none. `ALLOW_DEV_AUTH=true` lets local scripts sign in as any user; the API ignores it when `NODE_ENV=production`.
 
 ## Access control
 
-Access is a role **plus an area**. `UserTenantRole` joins a user, a role, and a state, district, ULB or ward. An assignment without an area is platform-wide.
+Access is a role **plus an area**. `UserTenantRole` joins a user, a role, and a state, district, ULB or ward. Only an active `ADMIN` assignment without an area is platform-wide. Field roles with missing geography get no data. See [access-control policy](access-control-policy.md).
 
 | Layer              | File (under `apps/api/src/common`)                                       | Question it answers                                         |
 | ------------------ | ------------------------------------------------------------------------ | ----------------------------------------------------------- |

@@ -5,12 +5,15 @@ import {
   addUlbSummarySheet,
   assertExportRowCount,
   buildExportFilename,
-  buildPublicStorageUrl,
+  PHOTO_EXPORT_URL_TTL_SECONDS,
+  buildPhotoAccessUrl,
   buildUlbSummary,
   renderConvexFullWorkbook,
   renderNagarPanchayatWorkbook,
   renderSurveyDataWorkbook,
+  resolvePhotoAccessSecret,
   resolveStoredObjectKey,
+  signPhotoAccessToken,
   sanitizeExportPathSegment,
   streamQcFinalWideWorkbookToFile,
   streamSurveyDataWorkbookToFile,
@@ -535,20 +538,23 @@ export class ExportWorkerService {
     }
   }
 
-  /** Public Nest proxy URL for Excel — never expose internal minio:9000 or X-Amz-* signatures. */
-  private publicStorageUrlForObjectKey(objectKey: string): string | null {
+  /** HMAC photo-id URL for Excel. Never emit object keys or `/api/storage/` paths. */
+  private signExportPhoto(photoId: string | null | undefined): string | null {
+    const id = photoId?.trim()
+    if (!id) return null
     const base =
       this.config.get<string>("API_URL")?.trim() || this.config.get<string>("NEXT_PUBLIC_API_URL")?.trim() || ""
-    if (!base) {
-      this.logger.warn("API_URL / NEXT_PUBLIC_API_URL unset; Parcel Images URL left empty")
+    const secret = resolvePhotoAccessSecret({
+      PHOTO_ACCESS_TOKEN_SECRET: this.config.get<string>("PHOTO_ACCESS_TOKEN_SECRET"),
+      DEMAND_NOTICE_PRINT_SECRET: this.config.get<string>("DEMAND_NOTICE_PRINT_SECRET"),
+      CLERK_SECRET_KEY: this.config.get<string>("CLERK_SECRET_KEY"),
+    })
+    if (!base || !secret) {
+      this.logger.warn("API_URL or PHOTO_ACCESS_TOKEN_SECRET unset; Parcel Images URL left empty")
       return null
     }
-    const url = buildPublicStorageUrl(base, objectKey)
-    return url || null
-  }
-
-  private signExportPhoto(objectKey: string): Promise<string | null> {
-    return Promise.resolve(this.publicStorageUrlForObjectKey(objectKey))
+    const token = signPhotoAccessToken({ photoId: id, exp: Date.now() + PHOTO_EXPORT_URL_TTL_SECONDS * 1000 }, secret)
+    return buildPhotoAccessUrl(base, id, token) || null
   }
 
   /**
@@ -633,7 +639,7 @@ export class ExportWorkerService {
     const cache = new Map<string, string | null>()
     for await (const row of this.iterateSurveyBundles(where)) {
       const withKeys = await this.ensureSurveyPhotosForExport(row, cache)
-      yield await withParcelImageExportUrls(withKeys, (objectKey) => this.signExportPhoto(objectKey))
+      yield await withParcelImageExportUrls(withKeys, (photo) => Promise.resolve(this.signExportPhoto(photo.id)))
     }
   }
 
@@ -993,7 +999,9 @@ export class ExportWorkerService {
       const cache = new Map<string, string | null>()
       const withKeys = await Promise.all(bundles.map((row) => this.ensureSurveyPhotosForExport(row, cache)))
       const withUrls = await Promise.all(
-        withKeys.map((row) => withParcelImageExportUrls(row, (objectKey) => this.signExportPhoto(objectKey)))
+        withKeys.map((row) =>
+          withParcelImageExportUrls(row, (photo) => Promise.resolve(this.signExportPhoto(photo.id)))
+        )
       )
       return renderSurveyDataWorkbook(withUrls)
     }

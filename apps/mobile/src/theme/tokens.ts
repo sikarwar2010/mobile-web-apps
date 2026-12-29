@@ -1,10 +1,14 @@
 export const colors = {
-  background: "#FAFBFC",
+  background: "#F5F7FA",
   surface: "#FFFFFF",
   surfaceMuted: "#F0F3F8",
   border: "#D8E0EA",
+  /** Input outlines need 3:1 against the surface. */
+  borderStrong: "#8A97A8",
   text: "#0F172A",
-  textSecondary: "#64748B",
+  /** Slate, darkened from #64748B so captions keep 4.5:1 on the page background. */
+  textSecondary: "#526175",
+  textDisabled: "#8A97A8",
   textInverse: "#FFFFFF",
   /** SDV navy — logo primary / municipal blue */
   primary: "#002366",
@@ -12,13 +16,19 @@ export const colors = {
   primaryMuted: "#E8EEF8",
   /** SDV red — logo accent */
   accent: "#C01D1A",
-  danger: "#DC2626",
+  /** Links, focus rings and selected controls. */
+  action: "#2563EB",
+  actionMuted: "#E6EEFD",
+  danger: "#C81E1E",
+  dangerPressed: "#9B1C1C",
   dangerMuted: "#FEE2E2",
-  success: "#059669",
-  successMuted: "#D1FAE5",
-  warning: "#B45309",
+  success: "#15803D",
+  successMuted: "#DCFCE7",
+  warning: "#A34A07",
   warningMuted: "#FFF4CC",
   overlay: "rgba(15, 23, 42, 0.4)",
+  onPrimaryMuted: "rgba(255, 255, 255, 0.86)",
+  onPrimaryTrack: "rgba(255, 255, 255, 0.24)",
 } as const
 
 /** 4 / 8 / 12 / 16 / 20 / 24 / 32 scale for field-operator layouts */
@@ -35,10 +45,10 @@ export const spacing = {
 } as const
 
 export const radius = {
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 20,
+  sm: 6,
+  md: 10,
+  lg: 12,
+  xl: 16,
   full: 999,
 } as const
 
@@ -56,19 +66,19 @@ export const animation = {
 } as const
 
 /** Minimum comfortable one-handed touch target (pt). */
-export const touchTarget = 44
+export const touchTarget = 48
 
 export const typography = {
   title: {
-    fontSize: 28,
+    fontSize: 24,
     fontWeight: "700" as const,
-    lineHeight: 34,
-    letterSpacing: -0.4,
+    lineHeight: 32,
+    letterSpacing: -0.3,
   },
   heading: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: "600" as const,
-    lineHeight: 26,
+    lineHeight: 24,
   },
   body: {
     fontSize: 16,

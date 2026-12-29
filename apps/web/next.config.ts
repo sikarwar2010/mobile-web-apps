@@ -16,9 +16,11 @@ function resolveMonorepoRoot(): string {
   return fromConfig
 }
 
-// Single monorepo `.env` at repo root (same file as Nest / Prisma / Compose)
+// Repo-root env files (same as Nest / Prisma / Compose). Next already loaded
+// `apps/web` and cached that result, so force a reload from the monorepo root.
+// Development must pass `dev: true` or `@next/env` skips `.env.development`.
 const monorepoRoot = resolveMonorepoRoot()
-loadEnvConfig(monorepoRoot)
+loadEnvConfig(monorepoRoot, process.env.NODE_ENV === "development", console, true)
 
 const mapsApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() ?? ""
 

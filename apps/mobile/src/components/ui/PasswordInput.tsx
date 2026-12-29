@@ -1,36 +1,23 @@
-import { colors, radius, spacing, theme, typography } from "@/theme";
-import { useState } from "react";
-import {
-  Pressable,
-  StyleSheet,
-  TextInput,
-  View,
-  type TextInputProps,
-} from "react-native";
-import { Text } from "./Text";
+import { useI18n } from "@/lib/i18n"
+import { colors, radius, spacing, theme, touchTarget, typography } from "@/theme"
+import { useState } from "react"
+import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from "react-native"
+import { FieldLabel, FieldMessage } from "./FieldLabel"
+import { Icon } from "./Icon"
 
 type Props = Omit<TextInputProps, "secureTextEntry"> & {
-  label: string;
-  error?: string;
-};
+  label: string
+  error?: string
+  required?: boolean
+}
 
-/**
- * Password field with show/hide toggle. Touch target for the toggle is ≥ 44px.
- */
-export function PasswordInput({
-  label,
-  error,
-  style,
-  editable = true,
-  ...rest
-}: Props) {
-  const [visible, setVisible] = useState(false);
-
+/** Password field with a show/hide toggle. */
+export function PasswordInput({ label, error, required, style, editable = true, placeholder, ...rest }: Props) {
+  const { t } = useI18n()
+  const [visible, setVisible] = useState(false)
   return (
     <View style={styles.wrap}>
-      <Text variant="label" style={styles.label}>
-        {label}
-      </Text>
+      <FieldLabel label={label} required={required} />
       <View style={[styles.row, error ? styles.rowError : null]}>
         <TextInput
           placeholderTextColor={colors.textSecondary}
@@ -38,65 +25,45 @@ export function PasswordInput({
           autoCorrect={false}
           editable={editable}
           secureTextEntry={!visible}
-          accessibilityLabel={label}
+          accessibilityLabel={t(label)}
+          placeholder={placeholder ? t(placeholder) : undefined}
           {...rest}
           style={[styles.input, style]}
         />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={visible ? "Hide password" : "Show password"}
+          accessibilityLabel={t(visible ? "Hide password" : "Show password")}
           disabled={!editable}
-          hitSlop={4}
           onPress={() => setVisible((value) => !value)}
           style={styles.toggle}
         >
-          <Text variant="label" tone="primary">
-            {visible ? "Hide" : "Show"}
-          </Text>
+          <Icon name={visible ? "visibility-off" : "visibility"} color={colors.textSecondary} />
         </Pressable>
       </View>
-      {error ? (
-        <Text variant="caption" tone="danger">
-          {error}
-        </Text>
-      ) : null}
+      <FieldMessage error={error} />
     </View>
-  );
+  )
 }
 
 const styles = StyleSheet.create({
-  wrap: {
-    gap: spacing.sm,
-  },
-  label: {
-    color: colors.text,
-  },
+  wrap: { gap: spacing.xs + 2 },
   row: {
     flexDirection: "row",
     alignItems: "center",
     minHeight: theme.controlHeight,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     borderRadius: radius.md,
     backgroundColor: colors.surface,
-    paddingLeft: spacing.lg,
+    paddingLeft: spacing.md,
   },
-  rowError: {
-    borderColor: colors.danger,
-  },
+  rowError: { borderColor: colors.danger },
   input: {
     flex: 1,
     minHeight: theme.controlHeight,
     paddingVertical: spacing.sm,
-    paddingRight: spacing.sm,
     color: colors.text,
     fontSize: typography.body.fontSize,
   },
-  toggle: {
-    minWidth: 44,
-    minHeight: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.md,
-  },
-});
+  toggle: { width: touchTarget, height: touchTarget, alignItems: "center", justifyContent: "center" },
+})

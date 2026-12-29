@@ -113,6 +113,8 @@ export class SurveysRepository {
                 { respondentName: { contains: query.search, mode: "insensitive" } },
                 { mobileNumber: { contains: query.search, mode: "insensitive" } },
                 { houseDoorNo: { contains: query.search, mode: "insensitive" } },
+                { parcelNumber: { contains: query.search, mode: "insensitive" } },
+                { coOwners: { some: { name: { contains: query.search, mode: "insensitive" } } } },
               ],
             }
           : {},
@@ -306,6 +308,61 @@ export class SurveysRepository {
         ...(capturedAt !== undefined ? { capturedAt: capturedAt ? new Date(capturedAt) : null } : {}),
       },
       include: surveyInclude,
+    })
+  }
+
+  /**
+   * Patch fields, bump `serverVersion`, optionally move DRAFT → IN_PROGRESS, and write audit rows
+   * in one transaction. A stale version loses with count 0.
+   */
+  async updateWithConcurrency(params: {
+    id: string
+    data: UpdateSurveyDto
+    expectedVersion: number
+    changedBy: string
+    fromStatus: SurveyStatus
+    nextStatus?: SurveyStatus
+  }) {
+    const { capturedAt, ...rest } = params.data
+    return this.prisma.db.$transaction(async tx => {
+      const updated = await tx.survey.updateMany({
+        where: {
+          id: params.id,
+          deletedAt: null,
+          serverVersion: params.expectedVersion,
+          surveyStatus: params.fromStatus,
+        },
+        data: {
+          ...(rest as Prisma.SurveyUpdateManyMutationInput),
+          ...(capturedAt !== undefined ? { capturedAt: capturedAt ? new Date(capturedAt) : null } : {}),
+          serverVersion: { increment: 1 },
+          ...(params.nextStatus ? { surveyStatus: params.nextStatus } : {}),
+        },
+      })
+      if (updated.count === 0) {
+        return null
+      }
+
+      await createSurveyAuditRow(tx, {
+        surveyId: params.id,
+        action: "UPDATED",
+        newValue: { serverVersion: params.expectedVersion + 1 },
+        changedBy: params.changedBy,
+      })
+      if (params.nextStatus) {
+        await createSurveyAuditRow(tx, {
+          surveyId: params.id,
+          action: "STATUS_IN_PROGRESS",
+          oldValue: { surveyStatus: params.fromStatus },
+          newValue: { surveyStatus: params.nextStatus },
+          changedBy: params.changedBy,
+        })
+      }
+
+      return tx.survey.findFirstOrThrow({
+        where: { id: params.id },
+        include: surveyInclude,
+      })
     })
   }
 

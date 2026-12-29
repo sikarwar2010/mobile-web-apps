@@ -4,7 +4,6 @@ import { ChoiceRadios } from "./choice-radios"
 
 /**
  * Yes / No for municipal water. Partial stays visible only when that enum is already stored.
- * Android draws Jetpack Compose radio buttons.
  */
 export function WaterConnectionField({
   label,

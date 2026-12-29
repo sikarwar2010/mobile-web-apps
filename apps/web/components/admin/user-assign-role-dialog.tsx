@@ -32,7 +32,7 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@workspace/ui/components/select"
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { toast } from "sonner"
 
 const GEO_REQUIRED_FULL = new Set(["SURVEYOR", "FIELD_SUPERVISOR", "QC_SUPERVISOR"])
@@ -99,22 +99,26 @@ export function UserAssignRoleDialog({
     return map
   }, [rolesData?.items])
 
-  useEffect(() => {
-    if (!user || !open) return
-    const current = primaryAssignment(user.tenantRoles)
-    const preferred = defaultRoleName && assignableRoles.includes(defaultRoleName) ? defaultRoleName : null
-    const fallback = "SURVEYOR"
-    const code = preferred ?? (current ? tenantRoleCode(current) : fallback)
-    const nextRole = assignableRoles.includes(code) ? code : fallback
-    const drafts = draftsFromUser(user)
-    setRoleName(nextRole)
-    setBaselineRoleName(nextRole)
-    setAllotments(drafts)
-    setBaselineAllotments(drafts)
-    setStateId(current?.stateId ?? "")
-    setDistrictId(current?.districtId ?? "")
-    setUlbId(current?.ulbId ?? "")
-  }, [user, open, defaultRoleName, assignableRoles])
+  const hydrateKey = open && user ? `${user.id}:${defaultRoleName ?? ""}:${assignableRoles.join(",")}` : ""
+  const [hydratedKey, setHydratedKey] = useState("")
+  if (hydrateKey !== hydratedKey) {
+    setHydratedKey(hydrateKey)
+    if (user && open) {
+      const current = primaryAssignment(user.tenantRoles)
+      const preferred = defaultRoleName && assignableRoles.includes(defaultRoleName) ? defaultRoleName : null
+      const fallback = "SURVEYOR"
+      const code = preferred ?? (current ? tenantRoleCode(current) : fallback)
+      const nextRole = assignableRoles.includes(code) ? code : fallback
+      const drafts = draftsFromUser(user)
+      setRoleName(nextRole)
+      setBaselineRoleName(nextRole)
+      setAllotments(drafts)
+      setBaselineAllotments(drafts)
+      setStateId(current?.stateId ?? "")
+      setDistrictId(current?.districtId ?? "")
+      setUlbId(current?.ulbId ?? "")
+    }
+  }
 
   const needsFullGeo = GEO_REQUIRED_FULL.has(roleName)
   const needsUlbOnly = GEO_ULB_ONLY.has(roleName)

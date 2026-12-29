@@ -1,156 +1,152 @@
-import { Screen, StatusView, Text } from "@/components/ui"
+import { AppHeader, FilterChips, Screen, SearchField, SkeletonList, StatusView, TAB_EDGES } from "@/components/ui"
+import { useDebounced } from "@/lib/hooks/use-debounced"
+import { usePullRefresh } from "@/lib/hooks/use-pull-refresh"
 import { getApiErrorMessage } from "@/services/api/client"
-import { colors, radius, spacing } from "@/theme"
+import { colors, spacing } from "@/theme"
 import type { AuthenticatedProfile } from "@/types/user"
-import { useFocusEffect, useRouter } from "expo-router"
-import { useCallback, useMemo, useState } from "react"
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native"
-import { useSurveyList, useTodayDrafts, type SurveyListFilter } from "../hooks/queries"
-import { listPendingSurveyIds } from "../lib/pending-store"
-import type { QcStatus, SurveyStatus } from "../types"
+import { useMemo, useState } from "react"
+import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from "react-native"
+import { localDayStartIso, useFieldMetrics, useMergedSurveyList, type SurveyListFilter } from "../hooks/queries"
+import { useOpenSurvey } from "../hooks/use-open-survey"
+import { LIST_FILTERS, type ListFilterId } from "../lib/list-filters"
+import { useSync } from "../offline/SyncProvider"
+import type { SurveyRecord } from "../types"
 import { SurveyRow } from "../ui/SurveyRow"
+import { SurveySelect } from "../ui/SurveySelect"
 
-export type ListFilterId = "all" | "today" | "draft" | "inProgress" | "underQc" | "returned" | "inCorrection" | "approved"
-
-const FILTERS: { id: ListFilterId; label: string; surveyStatus?: SurveyStatus; qcStatus?: QcStatus }[] = [
-  { id: "all", label: "All" },
-  { id: "today", label: "Today" },
-  { id: "draft", label: "New", surveyStatus: "DRAFT" },
-  { id: "inProgress", label: "In progress", surveyStatus: "IN_PROGRESS" },
-  { id: "underQc", label: "Under QC", surveyStatus: "SUBMITTED", qcStatus: "PENDING" },
-  { id: "returned", label: "Returned", surveyStatus: "REJECTED" },
-  { id: "inCorrection", label: "In correction", surveyStatus: "REOPENED" },
-  { id: "approved", label: "Approved", surveyStatus: "APPROVED" },
-]
-
-export function isListFilterId(value: string): value is ListFilterId {
-  return FILTERS.some((f) => f.id === value)
-}
+const ALL_WARDS = "all"
 
 export function SurveyListScreen({
   profile,
   initialFilter,
   surveyorId,
   title,
+  onBack,
 }: {
   profile: AuthenticatedProfile
   initialFilter: ListFilterId
-  /** Restrict to one surveyor's assigned surveys (self list or supervisor drill-down). */
+  /** Restrict to one surveyor's assigned surveys (own list or supervisor drill-down). */
   surveyorId: string | null
   title: string
+  /** Omitted when the list is a tab. */
+  onBack?: () => void
 }) {
-  const router = useRouter()
   const [filterId, setFilterId] = useState<ListFilterId>(initialFilter)
-  const [pendingIds, setPendingIds] = useState<Set<string>>(new Set())
-  const isToday = filterId === "today"
-  const filterDef = FILTERS.find((f) => f.id === filterId) ?? FILTERS[0]!
-  const filter = useMemo<SurveyListFilter>(
-    () => ({
-      ...(filterDef.surveyStatus ? { surveyStatus: filterDef.surveyStatus } : {}),
-      ...(filterDef.qcStatus ? { qcStatus: filterDef.qcStatus } : {}),
-      ...(surveyorId ? { surveyorId } : {}),
-    }),
-    [filterDef, surveyorId],
-  )
-  const query = useSurveyList(filter, !isToday)
-  const today = useTodayDrafts(surveyorId, isToday)
-  const items = useMemo(
-    () => (isToday ? today.items : (query.data?.pages.flatMap((p) => p.items) ?? [])),
-    [isToday, query.data, today.items],
-  )
-  const isPending = isToday ? today.isLoading : query.isPending
-  const isError = isToday ? today.isError : query.isError
-  const listError = isToday ? today.error : query.error
-  const isRefetching = isToday ? today.isRefetching && !today.isFetchingNextPage : query.isRefetching && !query.isFetchingNextPage
-  const refresh = () => {
-    if (isToday) today.refetch()
-    else void query.refetch()
-  }
-  const loadMore = () => {
-    if (isToday) {
-      if (today.hasNextPage && !today.isFetchingNextPage) today.fetchNextPage()
-      return
-    }
-    if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage()
-  }
+  const [searchText, setSearchText] = useState("")
+  const [wardId, setWardId] = useState<string>(ALL_WARDS)
+  const search = useDebounced(searchText.trim())
   const isSelf = surveyorId === profile.id
+  const metrics = useFieldMetrics(isSelf ? "self" : "team")
+  const { entries } = useSync()
+  const openSurvey = useOpenSurvey(profile)
 
-  useFocusEffect(
-    useCallback(() => {
-      let cancelled = false
-      void listPendingSurveyIds(profile.id).then((ids) => {
-        if (!cancelled) setPendingIds(new Set(ids))
-      })
-      return () => {
-        cancelled = true
-      }
-    }, [profile.id]),
+  const definition = LIST_FILTERS.find((item) => item.id === filterId) ?? LIST_FILTERS[0]!
+  const filters = useMemo<SurveyListFilter[]>(
+    () =>
+      definition.statuses.map((status) => ({
+        ...status,
+        ...(surveyorId ? { surveyorId } : {}),
+        ...(wardId === ALL_WARDS ? {} : { wardId }),
+        ...(search ? { search } : {}),
+        ...(definition.id === "today" ? { dateFrom: localDayStartIso() } : {}),
+      })),
+    [definition, surveyorId, wardId, search]
   )
+  const list = useMergedSurveyList(filters[0]!, filters[1] ?? null)
+  const pull = usePullRefresh(list.refetch)
+
+  const wardOptions = useMemo(() => {
+    const wards = metrics.data?.wards ?? []
+    if (wards.length < 2) return []
+    return [
+      { value: ALL_WARDS, label: "All wards" },
+      ...wards.map((ward) => ({
+        value: ward.wardId,
+        label: [ward.wardNumber, ward.wardName].filter(Boolean).join(" · ") || "—",
+      })),
+    ]
+  }, [metrics.data?.wards])
+
+  // Surveys that exist only on this phone are not in any server list yet.
+  const localOnly = useMemo(() => {
+    if (!isSelf || !(["all", "today", "drafts"] as const).some((id) => id === filterId)) return []
+    const needle = search.toLowerCase()
+    return Object.values(entries)
+      .flatMap((entry) => (entry.local ? [entry.local.record] : []))
+      .filter((record) => wardId === ALL_WARDS || record.wardId === wardId)
+      .filter((record) => !needle || (record.respondentName ?? "").toLowerCase().includes(needle))
+  }, [isSelf, filterId, search, entries, wardId])
+  const items = useMemo<SurveyRecord[]>(() => [...localOnly, ...list.items], [localOnly, list.items])
 
   return (
-    <Screen padded={false}>
-      <View style={styles.header}>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
-          <Text variant="bodyStrong" tone="primary">
-            ‹ Back
-          </Text>
-        </Pressable>
-        <Text variant="heading">{title}</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
-          {FILTERS.map((f) => {
-            const selected = f.id === filterId
-            return (
-              <Pressable
-                key={f.id}
-                accessibilityRole="tab"
-                accessibilityState={{ selected }}
-                onPress={() => setFilterId(f.id)}
-                style={[styles.filter, selected && styles.filterSelected]}
-              >
-                <Text variant="label" tone={selected ? "inverse" : "default"}>
-                  {f.label}
-                </Text>
-              </Pressable>
-            )
-          })}
-        </ScrollView>
+    <Screen padded={false} edges={onBack ? undefined : TAB_EDGES}>
+      <AppHeader title={title} onBack={onBack} />
+      <View style={styles.tools}>
+        <View style={styles.inset}>
+          <SearchField
+            value={searchText}
+            onChangeText={setSearchText}
+            placeholder="Search Property ID, owner or mobile"
+          />
+        </View>
+        <FilterChips label="Survey status" options={LIST_FILTERS} value={filterId} onChange={setFilterId} />
+        {wardOptions.length > 0 ? (
+          <View style={styles.inset}>
+            <SurveySelect
+              label="Ward"
+              options={wardOptions}
+              value={wardId}
+              onChange={(next) => setWardId(next ?? ALL_WARDS)}
+            />
+          </View>
+        ) : null}
       </View>
-      {isPending ? (
-        <StatusView variant="loading" title="Loading surveys…" />
-      ) : isError ? (
+      {list.isLoading && items.length === 0 ? (
+        <SkeletonList rows={6} />
+      ) : list.isError && items.length === 0 ? (
         <StatusView
           variant="error"
           title="Could not load surveys"
-          description={getApiErrorMessage(listError)}
-          actionLabel="Retry"
-          onAction={refresh}
+          description={getApiErrorMessage(list.error)}
+          actionLabel="Try again"
+          onAction={() => void list.refetch()}
         />
       ) : (
         <FlatList
           data={items}
-          keyExtractor={(s) => s.id}
+          keyExtractor={(survey) => survey.id}
           contentContainerStyle={styles.list}
           ItemSeparatorComponent={Separator}
+          initialNumToRender={8}
+          windowSize={7}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           renderItem={({ item }) => (
-            <SurveyRow
-              survey={item}
-              unsynced={isSelf && pendingIds.has(item.id)}
-              showAssignee={!surveyorId}
-              onPress={() => router.push({ pathname: "/(app)/surveys/[id]", params: { id: item.id } })}
-            />
+            <SurveyRow survey={item} showAssignee={!surveyorId} onPress={() => openSurvey(item)} />
           )}
           onEndReachedThreshold={0.4}
-          onEndReached={loadMore}
-          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refresh} />}
+          onEndReached={list.fetchNextPage}
+          refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
           ListEmptyComponent={
-            <Text variant="body" tone="secondary" style={styles.empty}>
-              {isToday ? "No drafts created today." : "No surveys in this list."}
-            </Text>
+            <StatusView
+              variant="empty"
+              icon={search ? "search-off" : "assignment"}
+              title={search ? "No surveys match your search" : "No surveys here yet"}
+              description={search ? "Check the spelling, or search by Property ID." : undefined}
+              actionLabel={search || filterId !== "all" ? "Show all surveys" : undefined}
+              onAction={
+                search || filterId !== "all"
+                  ? () => {
+                      setSearchText("")
+                      setFilterId("all")
+                      setWardId(ALL_WARDS)
+                    }
+                  : undefined
+              }
+            />
           }
           ListFooterComponent={
-            (isToday ? today.isFetchingNextPage : query.isFetchingNextPage) ? (
-              <ActivityIndicator color={colors.primary} style={styles.more} />
-            ) : null
+            list.isFetchingNextPage ? <ActivityIndicator color={colors.primary} style={styles.more} /> : null
           }
         />
       )}
@@ -163,27 +159,15 @@ function Separator() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    gap: spacing.xs,
+  tools: {
+    gap: spacing.sm,
+    paddingVertical: spacing.md,
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  back: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
-  filters: { gap: spacing.sm, paddingVertical: spacing.md },
-  filter: {
-    minHeight: 36,
-    justifyContent: "center",
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  filterSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  inset: { paddingHorizontal: spacing.lg },
   list: { padding: spacing.lg, flexGrow: 1 },
   separator: { height: spacing.sm },
-  empty: { textAlign: "center", marginTop: spacing.xxl },
   more: { marginVertical: spacing.lg },
 })

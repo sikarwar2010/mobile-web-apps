@@ -1,7 +1,9 @@
-import { Button, Text } from "@/components/ui"
-import { colors, radius, spacing } from "@/theme"
+import { Button, Icon, Text } from "@/components/ui"
+import { formatDateTime } from "@/lib/format-date"
+import { useI18n } from "@/lib/i18n"
+import { colors, radius, spacing, touchTarget } from "@/theme"
 import { Pressable, StyleSheet, View } from "react-native"
-import { STEP_TITLES, stepForRemarkSection } from "../lib/requirements"
+import { STEP_TITLES, stepForRemarkSection, type StepId } from "../lib/requirements"
 import type { SurveyRecord } from "../types"
 
 /**
@@ -12,26 +14,31 @@ export function CorrectionPanel({
   record,
   canReopen,
   reopening,
+  showHint,
   onReopen,
   onGoTo,
 }: {
   record: SurveyRecord
   canReopen: boolean
   reopening: boolean
+  /** Shown while the survey is open for correction. */
+  showHint: boolean
   onReopen: () => void
-  onGoTo: (section: string | null, body: string) => void
+  /** Opens the step a remark is about. Leave out for people who cannot correct the survey. */
+  onGoTo?: (step: StepId) => void
 }) {
+  const { t } = useI18n()
   const open = (record.qcRemarkThread ?? []).filter((r) => !r.resolvedAt)
   const summary = record.qcRemarks?.trim()
 
   return (
     <View style={styles.wrap}>
       <Text variant="heading" tone="danger">
-        Changes requested by QC
+        {t("Correction needed")}
       </Text>
       {record.rejectedAt ? (
         <Text variant="caption" tone="secondary">
-          Returned {new Date(record.rejectedAt).toLocaleString()}
+          {`${t("Returned")} ${formatDateTime(record.rejectedAt)}`}
         </Text>
       ) : null}
       {summary && !open.some((r) => r.body === summary) ? <Text variant="body">{summary}</Text> : null}
@@ -42,9 +49,9 @@ export function CorrectionPanel({
         return (
           <Pressable
             key={remark.id}
-            accessibilityRole={step ? "link" : "text"}
-            disabled={!step}
-            onPress={() => onGoTo(remark.section, remark.body)}
+            accessibilityRole={step && onGoTo ? "link" : "text"}
+            disabled={!step || !onGoTo || reopening}
+            onPress={step && onGoTo ? () => onGoTo(step) : undefined}
             style={styles.remark}
           >
             <View style={styles.flex}>
@@ -57,20 +64,23 @@ export function CorrectionPanel({
               ) : null}
             </View>
             {step ? (
-              <Text variant="caption" tone="primary">
-                {STEP_TITLES[step]} ›
-              </Text>
+              <>
+                <Text variant="label" tone={onGoTo ? "action" : "secondary"}>
+                  {t(STEP_TITLES[step])}
+                </Text>
+                {onGoTo ? <Icon name="chevron-right" color={colors.action} /> : null}
+              </>
             ) : null}
           </Pressable>
         )
       })}
       {canReopen ? (
         <Button title="Start correction" loading={reopening} onPress={onReopen} />
-      ) : (
+      ) : showHint ? (
         <Text variant="caption" tone="secondary">
-          Fix the items above, then resubmit from the Photos step. The same survey is sent back to QC.
+          {t("Fix the items above, then resubmit from the Review step.")}
         </Text>
-      )}
+      ) : null}
     </View>
   )
 }
@@ -79,16 +89,14 @@ const styles = StyleSheet.create({
   wrap: {
     gap: spacing.sm,
     padding: spacing.lg,
-    marginBottom: spacing.lg,
     borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.danger,
     backgroundColor: colors.dangerMuted,
   },
   remark: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
+    minHeight: touchTarget,
     padding: spacing.md,
     borderRadius: radius.md,
     backgroundColor: colors.surface,

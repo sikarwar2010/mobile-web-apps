@@ -4,15 +4,8 @@ import { DemandNoticeDocumentView } from "@/components/demand-notice/demand-noti
 import type { DemandNoticeDocument } from "@/lib/demand-notice/types"
 import { apiGet } from "@/lib/api/client"
 import { useQuery } from "@tanstack/react-query"
-import { Noto_Sans_Devanagari } from "next/font/google"
+import { notoSansDevanagari } from "@/lib/fonts"
 import { useSearchParams } from "next/navigation"
-
-const notoDevanagari = Noto_Sans_Devanagari({
-  subsets: ["devanagari"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-devanagari",
-  display: "swap",
-})
 
 export default function PrintWardDemandNoticesPage() {
   const searchParams = useSearchParams()
@@ -40,7 +33,7 @@ export default function PrintWardDemandNoticesPage() {
 
   return (
     <div
-      className={`${notoDevanagari.variable} bg-white`}
+      className={`${notoSansDevanagari.variable} bg-white`}
       style={{ fontFamily: "var(--font-devanagari), system-ui, sans-serif" }}
       data-print-ready="true"
       data-notice-count={data.length}

@@ -62,6 +62,7 @@ describe("RoleProvisioningService", () => {
     roles?: Record<string, { id: string }>
     existing?: Array<{ id: string; role: { name: string } }>
     signedInAdminCount?: number
+    nodeEnv?: string
   }) {
     const existingAdmin = opts.existing?.find(row => row.role.name === "ADMIN")
     const userTenantRole = {
@@ -86,7 +87,10 @@ describe("RoleProvisioningService", () => {
       db,
     }
     const configService = {
-      get: jest.fn((key: string) => (key === "BOOTSTRAP_ADMIN_CLERK_USER_IDS" ? (opts.bootstrapIds ?? "") : undefined)),
+      get: jest.fn((key: string) => {
+        if (key === "BOOTSTRAP_ADMIN_CLERK_USER_IDS") return opts.bootstrapIds ?? ""
+        return key === "NODE_ENV" ? opts.nodeEnv : undefined
+      }),
     } as unknown as ConfigService
 
     const service = new RoleProvisioningService(prisma as never, configService)
@@ -117,6 +121,27 @@ describe("RoleProvisioningService", () => {
         data: expect.objectContaining({ userId, roleId: "role-admin", isActive: true }),
       })
     )
+  })
+
+  it("never promotes the first signed-in user in production", async () => {
+    const { service, userTenantRole } = createService({
+      nodeEnv: "production",
+      roles: { ADMIN: { id: "role-admin" } },
+      existing: [],
+      signedInAdminCount: 0,
+    })
+    await expect(service.ensureBootstrapAdmin(userId, clerkUserId)).resolves.toBe(false)
+    expect(userTenantRole.create).not.toHaveBeenCalled()
+  })
+
+  it("still promotes a configured administrator in production", async () => {
+    const { service } = createService({
+      nodeEnv: "production",
+      bootstrapIds: clerkUserId,
+      roles: { ADMIN: { id: "role-admin" } },
+      existing: [],
+    })
+    await expect(service.ensureBootstrapAdmin(userId, clerkUserId)).resolves.toBe(true)
   })
 
   it("never promotes a portal-instance user just because no signed-in admin exists", async () => {

@@ -65,6 +65,18 @@ export class EnvironmentVariables {
   @IsString()
   DEMAND_NOTICE_PRINT_SECRET?: string
 
+  /** HMAC secret for Excel Parcel Images links (`GET /photos/access/:id`). */
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsString()
+  PHOTO_ACCESS_TOKEN_SECRET?: string
+
+  /** Bearer token required to scrape GET /metrics. Unset means the endpoint fails closed. */
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsString()
+  METRICS_BEARER_TOKEN?: string
+
   @IsOptional()
   @Transform(emptyToUndefined)
   @IsUrl({ require_tld: false })
@@ -323,7 +335,12 @@ export function validateEnv(config: Record<string, unknown>) {
   const crossFieldErrors: string[] = []
 
   if (validated.NODE_ENV === NodeEnv.Production) {
-    requireValues(validated, ["CLERK_SECRET_KEY", "CLERK_PUBLISHABLE_KEY"], crossFieldErrors, "production")
+    requireValues(
+      validated,
+      ["CLERK_SECRET_KEY", "CLERK_PUBLISHABLE_KEY", "PHOTO_ACCESS_TOKEN_SECRET", "METRICS_BEARER_TOKEN"],
+      crossFieldErrors,
+      "production"
+    )
   }
 
   if (validated.STORAGE_PROVIDER === StorageProvider.Minio) {

@@ -3,7 +3,7 @@
 import { Button } from "@workspace/ui/components/button"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@workspace/ui/components/resizable"
 import { useAuthStore } from "@/stores/app-store"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { useReferenceEntries, useTaxConfig, useTaxConfigMutations, useTaxVersions } from "../hooks/use-configuration"
 import { useTaxConfigPreview } from "../hooks/use-tax-config-preview"
@@ -41,17 +41,15 @@ export function TaxWorkspace() {
   const { data: constructions } = useReferenceEntries("CONSTRUCTION_TYPE", { limit: 50 })
   const mutations = useTaxConfigMutations()
 
-  useEffect(() => {
-    if (!roadWidthEntryId && roads?.items[0]) setRoadWidthEntryId(roads.items[0].id)
-    if (!constructionEntryId && constructions?.items[0]) setConstructionEntryId(constructions.items[0].id)
-  }, [roads, constructions, roadWidthEntryId, constructionEntryId])
+  const resolvedRoadWidthEntryId = roadWidthEntryId || roads?.items[0]?.id || ""
+  const resolvedConstructionEntryId = constructionEntryId || constructions?.items[0]?.id || ""
 
   const { preview } = useTaxConfigPreview({
     wardId: wardId || undefined,
     assessmentYearId: assessmentYearId || undefined,
     areaSqFt,
-    roadWidthEntryId: roadWidthEntryId || undefined,
-    constructionEntryId: constructionEntryId || undefined,
+    roadWidthEntryId: resolvedRoadWidthEntryId || undefined,
+    constructionEntryId: resolvedConstructionEntryId || undefined,
   })
 
   const flushCells = useCallback(async () => {
@@ -142,8 +140,8 @@ export function TaxWorkspace() {
               onAreaChange={setAreaSqFt}
               roads={roads?.items ?? []}
               constructions={constructions?.items ?? []}
-              roadWidthEntryId={roadWidthEntryId}
-              constructionEntryId={constructionEntryId}
+              roadWidthEntryId={resolvedRoadWidthEntryId}
+              constructionEntryId={resolvedConstructionEntryId}
               onRoadChange={setRoadWidthEntryId}
               onConstructionChange={setConstructionEntryId}
               result={preview}

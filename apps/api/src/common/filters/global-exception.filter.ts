@@ -73,7 +73,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     } else if (this.isPrismaUniqueConflict(exception)) {
       status = HttpStatus.CONFLICT
       message = this.uniqueConflictMessage(exception)
-      this.logger.warn(`Prisma unique conflict ${request.method} ${request.url}`)
+      this.logger.warn(`Prisma unique conflict ${request.method} ${routeOf(request)}`)
     } else if (prismaErrorCode(exception) === "P2025") {
       status = HttpStatus.NOT_FOUND
       message = "The record no longer exists. Refresh and try again."
@@ -89,7 +89,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         status = HttpStatus.SERVICE_UNAVAILABLE
         message =
           "Database is missing MigrationJobType.REFRESH_PENDING. Redeploy migrate (`prisma migrate deploy`), then retry."
-        this.logger.error(`Missing REFRESH_PENDING enum ${request.method} ${request.url}: ${raw.slice(0, 400)}`)
+        this.logger.error(`Missing REFRESH_PENDING enum ${request.method} ${routeOf(request)}: ${safeLogText(raw)}`)
       } else if (/prisma\./i.test(raw) || /\bP20\d{2}\b/.test(raw)) {
         status = HttpStatus.INTERNAL_SERVER_ERROR
         if (/column .* does not exist|P2022/i.test(raw)) {
@@ -98,7 +98,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         } else {
           message = "A database operation failed. Check API logs for details."
         }
-        this.logger.error(`Prisma error ${request.method} ${request.url}: ${raw.slice(0, 400)}`, exception.stack)
+        this.logger.error(`Prisma error ${request.method} ${routeOf(request)}: ${safeLogText(raw)}`, exception.stack)
       } else {
         // Unexpected errors can name hosts, paths, keys or SQL. Clients get the generic text; logs get the rest.
         this.logger.error(
@@ -116,7 +116,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       data: null,
       errors,
       timestamp: new Date().toISOString(),
-      path: request.url,
+      path: routeOf(request),
       statusCode: status,
     }
 

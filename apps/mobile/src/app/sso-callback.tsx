@@ -33,7 +33,7 @@ export default function SsoCallbackScreen() {
   if (!isLoaded || (!isSignedIn && !waited)) {
     return (
       <Screen>
-        <StatusView variant="loading" title="Completing Google sign-in…" description="Activating your session." />
+        <StatusView variant="loading" title="Finishing Google sign-in…" />
       </Screen>
     )
   }

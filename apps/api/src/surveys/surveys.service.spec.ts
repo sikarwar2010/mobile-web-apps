@@ -26,9 +26,9 @@ describe("SurveysService workflow", () => {
         roleId: "r1",
         roleName: "SURVEYOR",
         permissions: ["survey:submit", "survey:update", "survey:create", "survey:view"],
-        stateId: null,
-        districtId: null,
-        ulbId: null,
+        stateId: "state-1",
+        districtId: "dist-1",
+        ulbId: "ulb-1",
         wardId: null,
         isActive: true,
       },
@@ -47,9 +47,9 @@ describe("SurveysService workflow", () => {
         roleId: "r2",
         roleName: "QC_SUPERVISOR",
         permissions: ["survey:approve", "survey:reject", "survey:view"],
-        stateId: null,
-        districtId: null,
-        ulbId: null,
+        stateId: "state-1",
+        districtId: "dist-1",
+        ulbId: "ulb-1",
         wardId: null,
         isActive: true,
       },
@@ -61,6 +61,10 @@ describe("SurveysService workflow", () => {
     createdById: "user1",
     assignedToId: "user1",
     surveyStatus: "DRAFT" as const,
+    stateId: "state-1",
+    districtId: "dist-1",
+    ulbId: "ulb-1",
+    wardId: "ward-1",
     propertyId: "P1",
     constructedYear: 1998,
     respondentName: "Rama Devi",
@@ -94,11 +98,13 @@ describe("SurveysService workflow", () => {
         alternateMobile: null,
       },
     ],
+    serverVersion: 1,
   }
 
   const repo = {
     findById: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
     update: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+    updateWithConcurrency: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
     transitionStatus: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
   }
 
@@ -379,22 +385,25 @@ describe("SurveysService workflow", () => {
       ulb: { districtId: "dist-1", district: { stateId: "state-1" } },
     })
     prisma.db.survey.findFirst.mockResolvedValue(null)
-    repo.update.mockResolvedValue({ ...survey, propertyId: "801262-007-00747-001-C", wardId: "ward-2" })
+    repo.updateWithConcurrency.mockResolvedValue({ ...survey, propertyId: "801262-007-00747-001-C", wardId: "ward-2" })
     await service.update(
       "s1",
       { wardId: "ward-2", parcelNumber: "747", unitSubNo: "1", propertyId: "client-must-not-win" },
       user
     )
-    expect(repo.update).toHaveBeenCalledWith(
-      "s1",
+    expect(repo.updateWithConcurrency).toHaveBeenCalledWith(
       expect.objectContaining({
-        wardId: "ward-2",
-        wardNumber: "7",
-        propertyId: "801262-007-00747-001-C",
+        id: "s1",
+        expectedVersion: 1,
+        data: expect.objectContaining({
+          wardId: "ward-2",
+          wardNumber: "7",
+          propertyId: "801262-007-00747-001-C",
+        }),
       })
     )
-    const written = repo.update.mock.calls[0]?.[1] as { propertyId?: string }
-    expect(written.propertyId).not.toBe("client-must-not-win")
+    const written = (repo.updateWithConcurrency.mock.calls[0]?.[0] as { data?: { propertyId?: string } }).data
+    expect(written?.propertyId).not.toBe("client-must-not-win")
   })
 
   it("leaves the stored Property ID unchanged until property use is present", async () => {
@@ -416,12 +425,29 @@ describe("SurveysService workflow", () => {
       ulb: { code: "801262" },
     }
     repo.findById.mockResolvedValue(survey)
-    repo.update.mockResolvedValue(survey)
+    repo.updateWithConcurrency.mockResolvedValue(survey)
     await service.update("s1", { parcelNumber: "747", unitSubNo: "1", sectorNo: "3", isSlum: false }, user)
-    const written = repo.update.mock.calls[0]?.[1] as { propertyId?: string; sectorNo?: string; isSlum?: boolean }
-    expect(written.propertyId).toBeUndefined()
-    expect(written.sectorNo).toBe("3")
-    expect(written.isSlum).toBe(false)
+    const written = (
+      repo.updateWithConcurrency.mock.calls[0]?.[0] as {
+        data?: { propertyId?: string; sectorNo?: string; isSlum?: boolean }
+      }
+    ).data
+    expect(written?.propertyId).toBeUndefined()
+    expect(written?.sectorNo).toBe("3")
+    expect(written?.isSlum).toBe(false)
+  })
+
+  it("returns 409 when a concurrent PATCH loses the version race", async () => {
+    repo.findById.mockResolvedValue({ ...baseSurvey, surveyStatus: "IN_PROGRESS" })
+    repo.updateWithConcurrency.mockResolvedValue(null)
+    await expect(service.update("s1", { respondentName: "Other" }, user)).rejects.toThrow(
+      "Survey was updated by another request"
+    )
+  })
+
+  it("denies a surveyor editing another surveyor's draft", async () => {
+    repo.findById.mockResolvedValue({ ...baseSurvey, createdById: "other", assignedToId: "other" })
+    await expect(service.update("s1", { respondentName: "Nope" }, user)).rejects.toBeInstanceOf(ForbiddenException)
   })
 
   it("denies team field metrics without survey:assign or survey:approve", async () => {

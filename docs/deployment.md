@@ -14,7 +14,7 @@ docker build -f apps/web/Dockerfile    -t api-survey-web:prod \
   --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_... .
 ```
 
-The build needs the npm registry, the Prisma engine host, Google Fonts (web) and the Playwright CDN (worker). All images run as a non-root user.
+The build needs the npm registry, the Prisma engine host, and the Playwright CDN (worker). Web fonts are committed under `apps/web/fonts` and do not need Google Fonts. All images run as a non-root user.
 
 ## Dokploy setup
 
@@ -39,7 +39,7 @@ docker compose -f docker-compose.dokploy.yml config --quiet
 
 ## First start on an empty database
 
-1. Set `BOOTSTRAP_ADMIN_CLERK_USER_IDS` to your Clerk user id before the first deploy.
+1. Set `BOOTSTRAP_ADMIN_CLERK_USER_IDS` to your Clerk user id before the first deploy. In production this list (or `pnpm admin:promote`) is the only way to get the first administrator: signing in first does not grant it.
 2. Load the catalogs once, from a machine that can reach the database: `SEED_DEMO=false DATABASE_URL=... pnpm db:seed`.
 3. In Clerk, add a webhook for `user.created`, `user.updated` and `user.deleted` to `https://<api>/webhooks/clerk` and set `CLERK_WEBHOOK_SIGNING_SECRET`.
 4. Sign in with the bootstrap account and check that you see the administration menu.
@@ -62,8 +62,8 @@ Never run `docker compose down -v` or `docker volume prune` on the server. Both 
 
 ## GitHub Actions
 
-- **CI** (`ci.yml`) runs on pull requests and on pushes to `main`: install, lint, types, migrations, all tests, build, three image builds and a check of the compose file.
-- **Release** (`release.yml`) runs on a `v*` tag or by hand. It pushes images to Amazon ECR and can call a Dokploy webhook. It never runs migrations.
+- **CI** (`ci.yml`) runs on pull requests and on pushes to `main`: install, lint, types, migrations, migration guards, `pnpm audit`, all tests, a fonts-offline build, three image builds and a check of the compose file.
+- **Release** (`release.yml`) runs on a `v*` tag or by hand. It publishes only after CI succeeded for that exact commit SHA. It pushes images to Amazon ECR and can call a Dokploy webhook. It never runs migrations.
 
 Release needs the secret `AWS_GITHUB_ACTIONS_ROLE_ARN` and the variables `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`. Optional: secrets `DOKPLOY_WEBHOOK_URL` and `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`; variables `AWS_REGION`, `ECR_REPOSITORY_PREFIX`, `HEALTHCHECK_API_URL` and `HEALTHCHECK_WEB_URL`.
 

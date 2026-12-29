@@ -4,7 +4,9 @@ import {
   assertQcMandatoryFields,
   assertUniqueSurveyId,
   buildExportFilename,
+  buildPhotoAccessUrl,
   buildPublicStorageUrl,
+  signPhotoAccessToken,
   COMMON_SURVEY_COLUMNS,
   FIXED_HEADERS,
   formatWardNumberAndName,
@@ -312,7 +314,8 @@ describe("Excel report templates", () => {
   it("exports public Nest storage URL when objectKey exists beside Convex sourceUrl", async () => {
     const convexUrl = "https://api.sdvedutech.in/api/storage/f7d6f101-12d7-4a39-b802-e1a02f9b0870"
     const objectKey = "etah-images/district-ETA/ward-1/s1/front.jpg"
-    const publicUrl = buildPublicStorageUrl("http://backend.sdvedutech.in", objectKey)
+    const token = signPhotoAccessToken({ photoId: "photo-front", exp: Date.now() + 60_000 }, "test-secret")
+    const publicUrl = buildPhotoAccessUrl("http://backend.sdvedutech.in", "photo-front", token)
     const withUrls = await withParcelImageExportUrls(
       {
         ...bundle,
@@ -326,7 +329,7 @@ describe("Excel report templates", () => {
           },
         ],
       },
-      key => Promise.resolve(buildPublicStorageUrl("http://backend.sdvedutech.in", key))
+      photo => Promise.resolve(buildPhotoAccessUrl("http://backend.sdvedutech.in", photo.id ?? "", token))
     )
     const workbook = await loadFromBuffer(await renderSurveyDataWorkbook([withUrls]))
     const images = workbook.getWorksheet("Parcel Images")!
@@ -338,8 +341,8 @@ describe("Excel report templates", () => {
     expect(workbook.getWorksheet("Survey Data")!.getRow(2).getCell(5).value).toBe(bundle.propertyId)
   })
 
-  it("keeps an existing public storage exportUrl unchanged", async () => {
-    const publicUrl = "http://backend.sdvedutech.in/api/storage/uploads/a/front.jpg"
+  it("drops closed public storage export URLs and keeps HMAC photo-id links", async () => {
+    const publicUrl = "http://backend.sdvedutech.in/photos/access/photo-front?token=abc.def"
     const workbook = await loadFromBuffer(
       await renderSurveyDataWorkbook([
         {
@@ -437,13 +440,20 @@ describe("Excel report templates", () => {
           },
         ],
       },
-      objectKey => Promise.resolve(buildPublicStorageUrl("http://backend.sdvedutech.in", objectKey))
+      photo => {
+        const token = signPhotoAccessToken({ photoId: photo.id ?? "", exp: Date.now() + 60_000 }, "test-secret")
+        return Promise.resolve(buildPhotoAccessUrl("http://backend.sdvedutech.in", photo.id ?? "", token))
+      }
     )
     const workbook = await loadFromBuffer(await renderSurveyDataWorkbook([withUrls]))
     const images = workbook.getWorksheet("Parcel Images")!
-    expect(rowValues(images, 2)[7]).toBe("http://backend.sdvedutech.in/api/storage/uploads/ulb/ward/survey/front.jpg")
-    expect(rowValues(images, 3)[7]).toBe("http://backend.sdvedutech.in/api/storage/uploads/ulb/ward/survey/side.jpg")
-    expect(String(rowValues(images, 2)[7])).not.toMatch(/X-Amz-|minio:9000/)
+    expect(String(rowValues(images, 2)[7])).toMatch(
+      /^http:\/\/backend\.sdvedutech\.in\/photos\/access\/photo-front\?token=/
+    )
+    expect(String(rowValues(images, 3)[7])).toMatch(
+      /^http:\/\/backend\.sdvedutech\.in\/photos\/access\/photo-side\?token=/
+    )
+    expect(String(rowValues(images, 2)[7])).not.toMatch(/\/api\/storage\/|uploads\/|X-Amz-|minio:9000/)
     const survey = workbook.getWorksheet("Survey Data")!
     const headerRow = rowValues(survey, 1)
     expect(survey.getRow(2).getCell(headerRow.indexOf("Property Id") + 1).value).toBe(bundle.propertyId)

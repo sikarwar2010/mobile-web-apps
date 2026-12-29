@@ -1,290 +1,182 @@
-import { Text } from "@/components/ui"
+import { AppHeader, Button, Icon, Pill, Sheet, Text } from "@/components/ui"
+import { useI18n } from "@/lib/i18n"
 import { colors, radius, spacing, touchTarget } from "@/theme"
-import type { ReactNode } from "react"
+import { useState } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
 import type { FieldBucket } from "../lib/lifecycle"
 import { stepOrdinal } from "../lib/navigation"
 import { HEADER_TITLES, STEP_IDS, type StepId, type StepProgress } from "../lib/requirements"
-import type { SyncStatus } from "../lib/sync-state"
-import { FooterButtons, type FooterButton } from "./footer-buttons"
-import { StatusBadge, StepChips, SyncChip } from "./primitives"
-import { SurveyProgressBar } from "./survey-progress"
+import { syncChip, type SyncStatus } from "../lib/sync-state"
+import { StatusBadge } from "./primitives"
 
+/** Compact header: where you are, how much is done, whether it is saved. The step list opens on tap. */
 export function SurveyHeader({
-  propertyId,
-  wardLine,
+  title,
+  subtitle,
   step,
   progress,
   completionPercent,
-  editable,
   bucket,
   syncStatus,
   onBack,
   onRetrySync,
   onSelectStep,
-  onNewSurvey,
-  isStepEnabled,
 }: {
-  propertyId: string
-  wardLine: string
+  title: string
+  subtitle: string
   step: StepId
   progress: Record<StepId, StepProgress>
   completionPercent: number
-  editable: boolean
   bucket: FieldBucket
-  syncStatus: SyncStatus
+  /** Null in read-only views, where the review status is shown instead. */
+  syncStatus: SyncStatus | null
   onBack: () => void
   onRetrySync: () => void
   onSelectStep: (step: StepId) => void
-  onNewSurvey?: () => void
-  isStepEnabled?: (step: StepId) => boolean
 }) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
   const ordinal = stepOrdinal(step)
-  const title = HEADER_TITLES[step]
+  const chip = syncStatus ? syncChip(syncStatus) : null
   return (
     <View style={styles.header}>
-      <View style={styles.headerRow}>
-        <Text variant="caption" tone="inverse" style={styles.kicker}>
-          {editable ? "New survey" : "Survey"}
-        </Text>
-        {editable ? <SyncChip status={syncStatus} onRetry={onRetrySync} /> : <StatusBadge bucket={bucket} />}
-      </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Back from ${title}`}
-        onPress={onBack}
-        style={styles.titleRow}
-        hitSlop={8}
-      >
-        <Text variant="heading" tone="inverse">
-          ‹  {title}
-        </Text>
-      </Pressable>
-      <Text variant="caption" style={styles.meta}>
-        {ordinal.label} · {title} · {completionPercent}% · Jump to any step
-      </Text>
-      <SurveyProgressBar percent={completionPercent} onPrimary />
-      <View style={styles.chipRow}>
-        <View style={styles.flex}>
-          <StepChips
-            steps={STEP_IDS}
-            current={step}
-            progress={progress}
-            onSelect={onSelectStep}
-            variant="header"
-            isStepEnabled={isStepEnabled}
-          />
-        </View>
-        {editable && onNewSurvey ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="New survey" onPress={onNewSurvey} hitSlop={8}>
-            <Text variant="caption" tone="inverse" style={styles.newSurvey}>
-              + New survey
-            </Text>
+      <AppHeader
+        title={title}
+        subtitle={subtitle}
+        onBack={onBack}
+        right={<View style={styles.badge}>{chip ? null : <StatusBadge bucket={bucket} />}</View>}
+      />
+      <View style={styles.stepRow}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint={t("Shows all steps")}
+          onPress={() => setOpen(true)}
+          style={({ pressed }) => [styles.stepButton, pressed && styles.pressed]}
+        >
+          <Text variant="label" tone="secondary">
+            {t("Step {step} of {total}", { step: ordinal.index, total: ordinal.total })}
+          </Text>
+          <Icon name="expand-more" size={20} color={colors.primary} />
+        </Pressable>
+        {chip ? (
+          <Pressable
+            accessibilityRole={chip.canRetry ? "button" : undefined}
+            accessibilityLiveRegion="polite"
+            accessibilityHint={chip.canRetry ? t("Try again") : undefined}
+            disabled={!chip.canRetry}
+            onPress={onRetrySync}
+            style={styles.sync}
+          >
+            <Pill label={t(chip.label)} tone={chip.tone} icon={chip.canRetry ? "refresh" : undefined} />
           </Pressable>
         ) : null}
       </View>
-      <Text variant="caption" numberOfLines={1} style={styles.meta}>
-        {propertyId}
-        {wardLine ? ` · ${wardLine}` : ""}
-      </Text>
+      <View
+        style={styles.track}
+        accessibilityRole="progressbar"
+        accessibilityLabel={t("Survey progress")}
+        accessibilityValue={{ min: 0, max: 100, now: completionPercent }}
+      >
+        <View style={[styles.fill, { width: `${completionPercent}%` }]} />
+      </View>
+      <Sheet visible={open} title="Survey steps" onClose={() => setOpen(false)}>
+        <View>
+          {STEP_IDS.map((id) => {
+            const { missing, filled } = progress[id]
+            const done = missing.length === 0 && filled > 0
+            const current = id === step
+            return (
+              <Pressable
+                key={id}
+                accessibilityRole="button"
+                accessibilityState={{ selected: current }}
+                onPress={() => {
+                  setOpen(false)
+                  onSelectStep(id)
+                }}
+                style={({ pressed }) => [styles.option, current && styles.optionCurrent, pressed && styles.pressed]}
+              >
+                <Icon
+                  name={done ? "check-circle" : "radio-button-unchecked"}
+                  color={done ? colors.success : colors.textDisabled}
+                />
+                <Text variant={current ? "bodyStrong" : "body"} style={styles.flex}>
+                  {t(HEADER_TITLES[id])}
+                </Text>
+                {missing.length > 0 ? (
+                  <Text variant="caption" tone="secondary">
+                    {t("{count} left", { count: missing.length })}
+                  </Text>
+                ) : null}
+              </Pressable>
+            )
+          })}
+        </View>
+      </Sheet>
     </View>
   )
 }
 
 export function BottomActionBar({
-  canGoBack,
-  canGoNext,
-  nextTitle,
-  editable,
-  isLast,
-  submitting,
-  savingDraft,
   onBack,
-  onSaveDraft,
+  nextTitle,
   onNext,
-  onSubmit,
-  onDone,
+  nextDisabled,
+  busy,
 }: {
-  canGoBack: boolean
-  canGoNext: boolean
+  onBack?: () => void
   nextTitle: string
-  editable: boolean
-  isLast: boolean
-  submitting: boolean
-  savingDraft: boolean
-  onBack: () => void
-  onSaveDraft: () => void
   onNext: () => void
-  onSubmit: () => void
-  onDone: () => void
+  nextDisabled?: boolean
+  busy?: boolean
 }) {
-  const buttons: FooterButton[] = [
-    { title: "Back", onPress: onBack, disabled: !canGoBack, variant: "secondary", flex: 1 },
-  ]
-  if (editable) {
-    buttons.push({
-      title: "Save draft",
-      onPress: onSaveDraft,
-      disabled: savingDraft || submitting,
-      loading: savingDraft,
-      variant: "secondary",
-      flex: 1.2,
-    })
-  }
-  if (isLast) {
-    buttons.push(
-      editable
-        ? {
-          title: submitting ? "Submitting…" : nextTitle,
-          onPress: onSubmit,
-          disabled: !canGoNext || submitting || savingDraft,
-          variant: "primary",
-          flex: 1.6,
-        }
-        : { title: "Done", onPress: onDone, variant: "primary", flex: 1.6 },
-    )
-  } else {
-    buttons.push({ title: nextTitle, onPress: onNext, disabled: !canGoNext, variant: "primary", flex: 1.6 })
-  }
   return (
     <View style={styles.footer}>
-      <FooterButtons buttons={buttons} />
-    </View>
-  )
-}
-
-export function ValidationBanner({
-  title,
-  children,
-  tone = "danger",
-}: {
-  title: string
-  children: ReactNode
-  tone?: "danger" | "warning"
-}) {
-  const warning = tone === "warning"
-  return (
-    <View style={[styles.banner, warning && styles.bannerWarning]} accessibilityRole="alert">
-      {warning ? (
-        <View style={styles.warningMark}>
-          <Text variant="caption" tone="inverse">
-            !
-          </Text>
-        </View>
-      ) : null}
-      <View style={styles.flex}>
-        <Text variant="label" tone={warning ? "default" : "danger"} style={warning ? styles.warningTitle : undefined}>
-          {title}
-        </Text>
-        {children}
-      </View>
-    </View>
-  )
-}
-
-export function ReviewRow({
-  label,
-  value,
-  onEdit,
-}: {
-  label: string
-  value: string
-  onEdit?: () => void
-}) {
-  return (
-    <View style={styles.reviewRow}>
-      <View style={styles.flex}>
-        <Text variant="caption" tone="secondary">
-          {label}
-        </Text>
-        <Text variant="bodyStrong">{value || "—"}</Text>
-      </View>
-      {onEdit ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Edit ${label}`}
-          onPress={onEdit}
-          style={styles.editHit}
-          hitSlop={8}
-        >
-          <Text variant="label" tone="primary">
-            Edit
-          </Text>
-        </Pressable>
-      ) : null}
+      {onBack ? <Button title="Back" variant="secondary" disabled={busy} onPress={onBack} style={styles.back} /> : null}
+      <Button title={nextTitle} loading={busy} disabled={nextDisabled} onPress={onNext} style={styles.flex} />
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  header: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.sm,
-    gap: spacing.sm,
-    backgroundColor: colors.primary,
-  },
-  headerRow: {
+  header: { backgroundColor: colors.surface },
+  badge: { paddingRight: spacing.md },
+  stepRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: spacing.sm,
-  },
-  kicker: { opacity: 0.9 },
-  titleRow: { minHeight: touchTarget, justifyContent: "center" },
-  chipRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  newSurvey: { fontWeight: "600" },
-  meta: { color: "rgba(255,255,255,0.85)" },
-  footer: {
-    gap: spacing.xs,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    backgroundColor: colors.surface,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
   },
-  flex: { flex: 1 },
-  flex2: { flex: 2 },
-  banner: {
-    gap: spacing.xs,
-    padding: spacing.lg,
-    marginBottom: spacing.lg,
-    borderRadius: radius.md,
-    backgroundColor: colors.dangerMuted,
-  },
-  bannerWarning: {
+  stepButton: {
+    minHeight: touchTarget,
     flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.sm,
-    backgroundColor: colors.warningMuted,
-    borderRadius: radius.md,
-    marginBottom: 0,
-  },
-  warningMark: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
     alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.warning,
+    gap: spacing.xs,
+    borderRadius: radius.sm,
   },
-  warningTitle: {
-    color: colors.warning,
-    fontWeight: "700",
-  },
-  reviewRow: {
+  sync: { minHeight: touchTarget, justifyContent: "center" },
+  track: { height: 4, backgroundColor: colors.border },
+  fill: { height: 4, backgroundColor: colors.success },
+  option: {
+    minHeight: touchTarget + 4,
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
-    minHeight: touchTarget,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.md,
   },
-  editHit: {
-    minHeight: touchTarget,
-    minWidth: touchTarget,
-    alignItems: "center",
-    justifyContent: "center",
+  optionCurrent: { backgroundColor: colors.primaryMuted },
+  pressed: { backgroundColor: colors.surfaceMuted },
+  flex: { flex: 1 },
+  footer: {
+    flexDirection: "row",
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
   },
+  back: { minWidth: 104 },
 })

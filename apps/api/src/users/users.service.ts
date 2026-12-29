@@ -65,6 +65,11 @@ export class UsersService {
     return this.usersRepository.getStats(scope)
   }
 
+  listFieldAccessAudit(actor: AuthenticatedUser) {
+    void actor
+    return this.usersRepository.findInvalidFieldAssignments()
+  }
+
   async getAudits(userId: string, actor: AuthenticatedUser) {
     await this.findById(userId, actor)
     return this.usersRepository.findAuditsForUser(userId)

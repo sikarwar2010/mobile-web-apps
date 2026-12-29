@@ -23,14 +23,14 @@ describe("surveyListLabel", () => {
     assert.deepEqual(actual, { title: "Rama Devi", subtitle: "Ward 12" })
   })
 
-  it("falls back to Draft when house and respondent are empty", () => {
+  it("says the id is pending when house and respondent are empty", () => {
     const actual = surveyListLabel({
       propertyId: "TEMP-MOBILE-0F8FAD5BD9CB469F",
       houseDoorNo: null,
       respondentName: null,
       wardNumber: null,
     })
-    assert.deepEqual(actual, { title: "Draft", subtitle: "Ward —" })
+    assert.deepEqual(actual, { title: "Property ID pending", subtitle: "Ward —" })
   })
 
   it("shows the generated property id once it exists", () => {

@@ -20,7 +20,7 @@ import { Textarea } from "@workspace/ui/components/textarea"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@workspace/ui/components/tooltip"
 import { cn } from "@workspace/ui/lib/utils"
 import { AlertTriangle, Copy, Pencil, Trash2, UserPlus, Users } from "lucide-react"
-import { useEffect, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 
 export type RoleUserRow = {
   id: string
@@ -84,10 +84,13 @@ export function RoleDetailPanel({
   const [description, setDescription] = useState(role.description ?? "")
   const [metaSaving, setMetaSaving] = useState(false)
 
-  useEffect(() => {
+  const roleMetaKey = `${role.id}:${role.name}:${role.description ?? ""}`
+  const [hydratedMetaKey, setHydratedMetaKey] = useState(roleMetaKey)
+  if (roleMetaKey !== hydratedMetaKey) {
+    setHydratedMetaKey(roleMetaKey)
     setDisplayName(roleDisplayName(role.name))
     setDescription(role.description ?? "")
-  }, [role.id, role.name, role.description])
+  }
 
   const metaDirty =
     description !== (role.description ?? "") || (canRename && displayName !== roleDisplayName(role.name))

@@ -1,161 +1,90 @@
-import { Button, PasswordInput, Screen, Text, TextField } from "@/components/ui"
+import { Button, Notice, PasswordInput, TextField } from "@/components/ui"
 import { useForgotPasswordForm } from "@/features/auth/hooks/use-forgot-password-form"
-import { AuthError } from "@/features/auth/ui/AuthError"
-import { AuthFooterLinkRow } from "@/features/auth/ui/AuthFooter"
+import { isCompleteOtpCode } from "@/features/auth/lib/otp"
 import { AuthScreenShell } from "@/features/auth/ui/AuthScreenShell"
-import { OtpInput, isCompleteOtp } from "@/features/auth/ui/OtpInput"
+import { OtpField } from "@/features/auth/ui/OtpField"
 import { PasswordStrength } from "@/features/auth/ui/PasswordStrength"
-import { spacing } from "@/theme"
-import { Link, router } from "expo-router"
+import { useI18n } from "@/lib/i18n"
+import { useRouter } from "expo-router"
 import { useState } from "react"
-import { Pressable, StyleSheet } from "react-native"
 
 export default function ForgotPasswordScreen() {
+  const { t } = useI18n()
+  const router = useRouter()
   const [email, setEmail] = useState("")
   const [code, setCode] = useState("")
   const [password, setPassword] = useState("")
-  const {
-    isLoaded,
-    step,
-    emailUsed,
-    error,
-    loading,
-    resending,
-    requestCode,
-    resendCode,
-    resetPassword,
-    backToRequest,
-  } = useForgotPasswordForm()
+  const form = useForgotPasswordForm()
+  const busy = form.loading || form.resending
+  const toSignIn = () => router.replace("/(auth)/sign-in")
 
-  const isRequest = step === "request"
-  const isSuccess = step === "success"
-  const busy = loading || resending
-
-  if (isSuccess) {
+  if (form.step === "success") {
     return (
-      <Screen scroll>
-        <AuthScreenShell
-          title="Password reset"
-          caption="Your password was updated successfully. Sign in with your new password."
-        >
-          <Button
-            title="Sign in"
-            onPress={() => {
-              router.replace("/(auth)/sign-in")
-            }}
-          />
-        </AuthScreenShell>
-      </Screen>
+      <AuthScreenShell title="Password changed" caption="Sign in with your new password.">
+        <Button title="Sign in" onPress={toSignIn} />
+      </AuthScreenShell>
+    )
+  }
+
+  if (form.step === "request") {
+    return (
+      <AuthScreenShell
+        title="Forgot password"
+        caption="Enter your email. We will send you a code to set a new password."
+        footer={{ actionLabel: "Back to sign in", onPress: toSignIn }}
+      >
+        <TextField
+          label="Email"
+          required
+          value={email}
+          onChangeText={setEmail}
+          keyboardType="email-address"
+          textContentType="emailAddress"
+          autoComplete="email"
+          editable={!busy}
+        />
+        {form.error ? <Notice tone="danger" message={form.error} /> : null}
+        <Button
+          title="Send code"
+          loading={form.loading}
+          disabled={!form.isLoaded}
+          onPress={() => void form.requestCode(email)}
+        />
+      </AuthScreenShell>
     )
   }
 
   return (
-    <Screen scroll keyboard>
-      <AuthScreenShell
-        title={isRequest ? "Forgot password?" : "Reset password"}
-        caption={
-          isRequest
-            ? "Enter your work email and we will send a one-time reset code."
-            : `Enter the code sent to ${emailUsed || "your email"} and choose a new password.`
-        }
-        footer={
-          <AuthFooterLinkRow
-            prompt="Remember your password?"
-            action={
-              <Link href="/(auth)/sign-in">
-                <Text variant="bodyStrong" tone="primary">
-                  Sign in
-                </Text>
-              </Link>
-            }
-          />
-        }
-      >
-        {isRequest ? (
-          <TextField
-            label="Email *"
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
-            textContentType="emailAddress"
-            autoComplete="email"
-            placeholder="you@example.com"
-            editable={!busy}
-          />
-        ) : (
-          <>
-            <OtpInput value={code} onChange={setCode} disabled={busy} />
-            <PasswordInput
-              label="New password *"
-              value={password}
-              onChangeText={setPassword}
-              textContentType="newPassword"
-              autoComplete="new-password"
-              placeholder="At least 8 characters"
-              editable={!busy}
-            />
-            <PasswordStrength password={password} />
-          </>
-        )}
-
-        {error ? <AuthError message={error} /> : null}
-
-        <Button
-          title={
-            loading
-              ? isRequest
-                ? "Sending…"
-                : "Resetting password…"
-              : isRequest
-                ? "Send reset code"
-                : "Update password"
-          }
-          loading={loading}
-          disabled={
-            !isLoaded ||
-            resending ||
-            (isRequest ? !email.trim() : !isCompleteOtp(code) || !password)
-          }
-          onPress={() => {
-            if (isRequest) {
-              void requestCode(email)
-              return
-            }
-            void resetPassword(code, password)
-          }}
-        />
-
-        {!isRequest ? (
-          <>
-            <Button
-              title="Resend code"
-              variant="ghost"
-              loading={resending}
-              disabled={!isLoaded || loading}
-              onPress={() => {
-                void resendCode()
-              }}
-            />
-            <Pressable
-              accessibilityRole="button"
-              disabled={busy}
-              onPress={backToRequest}
-              style={styles.backLink}
-            >
-              <Text variant="bodyStrong" tone="primary">
-                Use a different email
-              </Text>
-            </Pressable>
-          </>
-        ) : null}
-      </AuthScreenShell>
-    </Screen>
+    <AuthScreenShell
+      title="Set a new password"
+      caption={t("Enter the 6-digit code we sent to {target}.", { target: form.emailUsed })}
+      footer={{ actionLabel: "Use a different email", onPress: form.backToRequest }}
+    >
+      <OtpField value={code} onChange={setCode} disabled={busy} />
+      <PasswordInput
+        label="New password"
+        required
+        value={password}
+        onChangeText={setPassword}
+        textContentType="newPassword"
+        autoComplete="new-password"
+        editable={!busy}
+      />
+      <PasswordStrength password={password} />
+      {form.error ? <Notice tone="danger" message={form.error} /> : null}
+      <Button
+        title="Change password"
+        loading={form.loading}
+        disabled={!form.isLoaded || form.resending || !isCompleteOtpCode(code)}
+        onPress={() => void form.resetPassword(code, password)}
+      />
+      <Button
+        title="Send a new code"
+        variant="ghost"
+        loading={form.resending}
+        disabled={!form.isLoaded || form.loading}
+        onPress={() => void form.resendCode()}
+      />
+    </AuthScreenShell>
   )
 }
-
-const styles = StyleSheet.create({
-  backLink: {
-    alignItems: "center",
-    paddingVertical: spacing.sm,
-  },
-})

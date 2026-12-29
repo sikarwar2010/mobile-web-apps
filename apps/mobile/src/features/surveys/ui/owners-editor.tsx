@@ -1,16 +1,21 @@
-import { Button, Text } from "@/components/ui"
+import { Button, ConfirmSheet, IconButton, Notice, Section, Text, cardStyle } from "@/components/ui"
+import { useI18n } from "@/lib/i18n"
 import { getApiErrorMessage } from "@/services/api/client"
-import { createCoOwner, deleteCoOwner, updateCoOwner, type CoOwnerWrite } from "@/services/api/surveys"
-import { colors, radius, spacing, touchTarget } from "@/theme"
+import { colors, spacing } from "@/theme"
 import { OWNER_NAME_UNAVAILABLE } from "@workspace/validation"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Alert, StyleSheet, View } from "react-native"
-import { useRecordCache } from "../hooks/queries"
+import { StyleSheet, View } from "react-native"
 import { digitsOnly, indianMobileRequiredError, phoneError } from "../lib/field-format"
 import { registerOwnerFlush } from "../lib/owner-flush"
 import { ownerContactPatch, primaryOwnerId, sortOwners } from "../lib/owner-mapping"
 import type { SurveyCoOwner, SurveyPatch } from "../types"
-import { BoundTextField } from "./primitives"
+import type { OwnerBody } from "../offline/outbox"
+import { useSync } from "../offline/SyncProvider"
+import { newRowId, useChildWrites } from "../offline/use-child-writes"
+import { FieldAnchor } from "./field-anchor"
+import { BoundTextField, FieldStack } from "./primitives"
+
+const OWNER_SAVE_DELAY_MS = 1_000
 
 type Draft = {
   name: string
@@ -26,7 +31,7 @@ function blankToNull(value: string): string | null {
   return trimmed === "" ? null : trimmed
 }
 
-function toWrite(draft: Draft): CoOwnerWrite {
+function toWrite(draft: Draft): OwnerBody {
   return {
     name: draft.name.trim(),
     fatherOrHusbandName: blankToNull(draft.fatherOrHusbandName),
@@ -70,136 +75,169 @@ export function OwnersEditor({
   showErrors?: boolean
   fieldErrors?: Record<string, string>
 }) {
+  const { t } = useI18n()
+  const { store } = useSync()
   const owners = sortOwners(coOwners)
   const primaryId = primaryOwnerId(owners)
   const [adding, setAdding] = useState(owners.length === 0)
+  const showForm = editable && (adding || owners.length === 0)
 
   return (
-    <View style={styles.wrap}>
-      <Text variant="label">Owners</Text>
-      {showErrors && fieldErrors.owners ? (
-        <Text variant="caption" tone="danger">
-          {fieldErrors.owners}
-        </Text>
-      ) : null}
-      {owners.map((owner, index) => (
-        <OwnerCard
-          key={owner.id}
-          surveyId={surveyId}
-          owner={owner}
-          title={`Owner ${index + 1}`}
-          isPrimary={owner.id === primaryId}
-          editable={editable}
-          onPrimaryContact={onPrimaryContact}
-          showErrors={showErrors}
-          fieldErrors={fieldErrors}
-          ownerIndex={index}
-        />
-      ))}
-      {editable && adding ? (
-        <NewOwnerForm
-          surveyId={surveyId}
-          title={`Owner ${owners.length + 1}`}
-          isPrimary={owners.length === 0}
-          onPrimaryContact={onPrimaryContact}
-          onSaved={() => setAdding(false)}
-        />
-      ) : null}
-      {editable && !adding ? (
-        <Button title="Add another owner" variant="secondary" onPress={() => setAdding(true)} />
-      ) : null}
-    </View>
+    <FieldAnchor name="owners">
+      <Section title="Owners">
+        {showErrors && fieldErrors.owners ? (
+          <Text variant="caption" tone="danger">
+            {t(fieldErrors.owners)}
+          </Text>
+        ) : null}
+        <FieldStack>
+          {owners.map((owner, index) => (
+            <OwnerCard
+              key={store.rowKey(owner.id)}
+              surveyId={surveyId}
+              owner={owner}
+              ownerIndex={index}
+              isPrimary={owner.id === primaryId}
+              nextOwner={owners[index === 0 ? 1 : 0] ?? null}
+              editable={editable}
+              onPrimaryContact={onPrimaryContact}
+              showErrors={showErrors}
+              fieldErrors={fieldErrors}
+            />
+          ))}
+          {showForm ? (
+            <NewOwnerForm
+              surveyId={surveyId}
+              number={owners.length + 1}
+              isPrimary={owners.length === 0}
+              onPrimaryContact={onPrimaryContact}
+              showErrors={showErrors && owners.length === 0}
+              onSaved={() => setAdding(false)}
+              onCancel={owners.length > 0 ? () => setAdding(false) : undefined}
+            />
+          ) : null}
+          {editable && !showForm ? (
+            <Button title="Add another owner" icon="add" variant="secondary" onPress={() => setAdding(true)} />
+          ) : null}
+        </FieldStack>
+      </Section>
+    </FieldAnchor>
   )
 }
 
 function OwnerCard({
   surveyId,
   owner,
-  title,
+  ownerIndex,
   isPrimary,
+  nextOwner,
   editable,
   onPrimaryContact,
   showErrors,
   fieldErrors,
-  ownerIndex,
 }: {
   surveyId: string
   owner: SurveyCoOwner
-  title: string
+  ownerIndex: number
   isPrimary: boolean
+  /** Becomes the survey contact when this owner is the first one and is removed. */
+  nextOwner: SurveyCoOwner | null
   editable: boolean
   onPrimaryContact: ContactHandler
   showErrors: boolean
   fieldErrors: Record<string, string>
-  ownerIndex: number
 }) {
-  const recordCache = useRecordCache()
+  const { t } = useI18n()
+  const write = useChildWrites(surveyId)
   const [draft, setDraft] = useState<Draft>(() => draftFromOwner(owner))
+  const [confirming, setConfirming] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const latest = useRef(draft)
-  const saved = useRef(draftFromOwner(owner))
+  const saved = useRef(draft)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const removed = useRef(false)
 
-  const publishContact = (next: Draft) => {
-    const patch = ownerContactPatch({
+  const save = useCallback(async () => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
+    const next = latest.current
+    if (removed.current || !next.name.trim() || sameDraft(next, saved.current)) return
+    const previous = saved.current
+    saved.current = next
+    try {
+      await write({ kind: "owner", action: "update", id: owner.id, body: toWrite(next) })
+      setError(null)
+    } catch (e) {
+      saved.current = previous
+      setError(getApiErrorMessage(e, "Could not save this owner. Try again."))
+      throw e
+    }
+  }, [write, owner.id])
+
+  useEffect(() => registerOwnerFlush(save), [save])
+
+  const change = (next: Draft) => {
+    latest.current = next
+    setDraft(next)
+    const contact = ownerContactPatch({
       isPrimary,
       mobile: blankToNull(next.mobile),
       alternateMobile: blankToNull(next.alternateMobile),
     })
-    if (patch) onPrimaryContact(patch)
+    if (contact) onPrimaryContact(contact)
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => void save().catch(() => undefined), OWNER_SAVE_DELAY_MS)
   }
 
-  useEffect(() => {
-    return registerOwnerFlush(async () => {
-      const next = latest.current
-      if (!next.name.trim() || sameDraft(next, saved.current)) return
-      const row = await updateCoOwner(owner.id, toWrite(next))
-      saved.current = draftFromOwner(row)
-      recordCache.update(surveyId, (record) => ({
-        ...record,
-        coOwners: record.coOwners.map((item) => (item.id === row.id ? row : item)),
-      }))
-      const patch = ownerContactPatch({
-        isPrimary,
-        mobile: row.mobile,
-        alternateMobile: row.alternateMobile,
-      })
-      if (patch) onPrimaryContact(patch)
-    })
-  }, [owner.id, surveyId, recordCache, isPrimary, onPrimaryContact])
-
-  const remove = () => {
-    Alert.alert(`Remove ${owner.name}?`, "This cannot be undone.", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: () => {
-          void deleteCoOwner(owner.id)
-            .then(() => {
-              recordCache.update(surveyId, (record) => {
-                const remaining = sortOwners(record.coOwners.filter((item) => item.id !== owner.id))
-                const nextPrimary = remaining[0]
-                onPrimaryContact({
-                  mobileNumber: nextPrimary?.mobile ?? null,
-                  alternateMobile: nextPrimary?.alternateMobile ?? null,
-                })
-                return { ...record, coOwners: remaining }
-              })
-            })
-            .catch((error: unknown) => Alert.alert("Delete failed", getApiErrorMessage(error)))
-        },
-      },
-    ])
+  const remove = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      removed.current = true
+      await write({ kind: "owner", action: "delete", id: owner.id })
+      if (isPrimary) {
+        onPrimaryContact({
+          mobileNumber: nextOwner?.mobile ?? null,
+          alternateMobile: nextOwner?.alternateMobile ?? null,
+        })
+      }
+      setConfirming(false)
+    } catch (e) {
+      removed.current = false
+      setError(getApiErrorMessage(e, "Could not remove this owner. Try again."))
+    } finally {
+      setBusy(false)
+    }
   }
 
   const prefix = `owners[${ownerIndex}]`
   return (
-    <View style={styles.card}>
+    <View style={[cardStyle, styles.card]}>
       <View style={styles.cardHeader}>
-        <Text variant="bodyStrong">{title}</Text>
+        <Text variant="bodyStrong" style={styles.flex}>
+          {t("Owner {number}", { number: ownerIndex + 1 })}
+        </Text>
         {editable ? (
-          <Button title="Delete" variant="ghost" accessibilityLabel={`Delete ${title}`} onPress={remove} />
+          <IconButton
+            icon="delete-outline"
+            label="Remove owner"
+            color={colors.danger}
+            onPress={() => {
+              setError(null)
+              setConfirming(true)
+            }}
+          />
         ) : null}
       </View>
+      {error && !confirming ? (
+        <Notice
+          tone="danger"
+          message={error}
+          actionLabel="Try again"
+          onAction={() => void save().catch(() => undefined)}
+        />
+      ) : null}
       <OwnerFields
         draft={draft}
         editable={editable}
@@ -208,14 +246,23 @@ function OwnerCard({
         fatherError={showErrors ? fieldErrors[`${prefix}.fatherOrHusbandName`] : undefined}
         mobileError={
           phoneError(draft.mobile || null) ??
-          (showErrors ? fieldErrors[`${prefix}.mobile`] ?? indianMobileRequiredError(draft.mobile || null) : undefined)
+          (showErrors
+            ? (fieldErrors[`${prefix}.mobile`] ?? indianMobileRequiredError(draft.mobile || null))
+            : undefined)
         }
         alternateError={phoneError(draft.alternateMobile || null)}
-        onChange={(next) => {
-          latest.current = next
-          setDraft(next)
-          if (isPrimary) publishContact(next)
-        }}
+        onChange={change}
+      />
+      <ConfirmSheet
+        visible={confirming}
+        title="Remove this owner?"
+        message="The owner's name and phone numbers are removed from this survey."
+        confirmLabel="Remove owner"
+        destructive
+        busy={busy}
+        error={error}
+        onConfirm={() => void remove()}
+        onClose={() => setConfirming(false)}
       />
     </View>
   )
@@ -223,88 +270,87 @@ function OwnerCard({
 
 function NewOwnerForm({
   surveyId,
-  title,
+  number,
   isPrimary,
   onPrimaryContact,
+  showErrors,
   onSaved,
+  onCancel,
 }: {
   surveyId: string
-  title: string
+  number: number
   isPrimary: boolean
   onPrimaryContact: ContactHandler
+  showErrors: boolean
   onSaved: () => void
+  onCancel?: () => void
 }) {
-  const recordCache = useRecordCache()
+  const { t } = useI18n()
+  const write = useChildWrites(surveyId)
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT)
   const [busy, setBusy] = useState(false)
+  const [nameError, setNameError] = useState<string | undefined>()
+  const [error, setError] = useState<string | null>(null)
   const latest = useRef(draft)
   const creating = useRef(false)
-  const emptyAlertAt = useRef(0)
 
   const persist = useCallback(async (): Promise<void> => {
     const next = latest.current
     if (!next.name.trim() || creating.current) return
     creating.current = true
     setBusy(true)
+    setError(null)
     try {
-      const row = await createCoOwner({ surveyId, ...toWrite(next) })
+      const body = toWrite(next)
+      await write({ kind: "owner", action: "create", id: newRowId(), body })
       latest.current = EMPTY_DRAFT
+      const contact = ownerContactPatch({ isPrimary, mobile: body.mobile, alternateMobile: body.alternateMobile })
+      if (contact) onPrimaryContact(contact)
       setDraft(EMPTY_DRAFT)
-      recordCache.update(surveyId, (record) => ({ ...record, coOwners: [...record.coOwners, row] }))
-      const patch = ownerContactPatch({
-        isPrimary,
-        mobile: row.mobile,
-        alternateMobile: row.alternateMobile,
-      })
-      if (patch) onPrimaryContact(patch)
       onSaved()
+    } catch (e) {
+      setError(getApiErrorMessage(e, "Could not save this owner. Try again."))
+      throw e
     } finally {
       creating.current = false
       setBusy(false)
     }
-  }, [surveyId, isPrimary, recordCache, onPrimaryContact, onSaved])
+  }, [write, isPrimary, onPrimaryContact, onSaved])
 
-  useEffect(() => {
-    return registerOwnerFlush(() => persist())
-  }, [persist])
-
-  const startCreate = () => {
-    if (busy || creating.current) return
-    if (!latest.current.name.trim()) {
-      const now = Date.now()
-      if (now - emptyAlertAt.current < 500) return
-      emptyAlertAt.current = now
-      Alert.alert("Enter the owner name")
-      return
-    }
-    void persist().catch((error: unknown) => {
-      Alert.alert("Could not create owner", getApiErrorMessage(error))
-    })
-  }
+  useEffect(() => registerOwnerFlush(persist), [persist])
 
   return (
-    <View style={styles.card}>
-      <Text variant="bodyStrong">{title}</Text>
+    <View style={[cardStyle, styles.card]}>
+      <Text variant="bodyStrong">{t("Owner {number}", { number })}</Text>
+      {error ? <Notice tone="danger" message={error} /> : null}
       <OwnerFields
         draft={draft}
         editable={!busy}
-        showErrors={false}
-        mobileError={phoneError(draft.mobile || null)}
+        showErrors={showErrors}
+        nameError={nameError}
+        mobileError={
+          phoneError(draft.mobile || null) ?? (showErrors ? indianMobileRequiredError(draft.mobile || null) : undefined)
+        }
         alternateError={phoneError(draft.alternateMobile || null)}
         onChange={(next) => {
           latest.current = next
           setDraft(next)
-          if (isPrimary) {
-            const patch = ownerContactPatch({
-              isPrimary: true,
-              mobile: blankToNull(next.mobile),
-              alternateMobile: blankToNull(next.alternateMobile),
-            })
-            if (patch) onPrimaryContact(patch)
-          }
+          if (next.name.trim()) setNameError(undefined)
         }}
       />
-      <Button title="Create owner" loading={busy} disabled={busy} onPressIn={startCreate} onPress={startCreate} />
+      <Button
+        title="Save owner"
+        variant="secondary"
+        loading={busy}
+        onPress={() => {
+          if (!latest.current.name.trim()) {
+            setNameError("Owner name is required.")
+            return
+          }
+          void persist().catch(() => undefined)
+        }}
+      />
+      {onCancel ? <Button title="Cancel" variant="ghost" disabled={busy} onPress={onCancel} /> : null}
     </View>
   )
 }
@@ -343,6 +389,7 @@ function OwnerFields({
         <Button
           title="Owner name unavailable"
           variant="ghost"
+          disabled={draft.name === OWNER_NAME_UNAVAILABLE}
           onPress={() => onChange({ ...draft, name: OWNER_NAME_UNAVAILABLE })}
         />
       ) : null}
@@ -364,38 +411,26 @@ function OwnerFields({
         value={draft.mobile}
         editable={editable}
         keyboardType="number-pad"
-        maxLength={10}
+        format={(text) => digitsOnly(text).slice(0, 10)}
         error={mobileError}
-        onCommit={(mobile) => onChange({ ...draft, mobile: digitsOnly(mobile).slice(0, 10) })}
+        onCommit={(mobile) => onChange({ ...draft, mobile })}
       />
       <BoundTextField
         label="Alternate mobile number"
         value={draft.alternateMobile}
         editable={editable}
         keyboardType="number-pad"
-        maxLength={10}
+        format={(text) => digitsOnly(text).slice(0, 10)}
         error={alternateError}
-        onCommit={(alternateMobile) =>
-          onChange({ ...draft, alternateMobile: digitsOnly(alternateMobile).slice(0, 10) })
-        }
+        onCommit={(alternateMobile) => onChange({ ...draft, alternateMobile })}
       />
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: spacing.md },
-  card: {
-    gap: spacing.md,
-    padding: spacing.lg,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceMuted,
-  },
-  cardHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    minHeight: touchTarget,
-  },
+  flex: { flex: 1 },
+  card: { gap: spacing.md },
+  cardHeader: { flexDirection: "row", alignItems: "center", marginVertical: -spacing.sm, marginRight: -spacing.sm },
   fields: { gap: spacing.lg },
 })

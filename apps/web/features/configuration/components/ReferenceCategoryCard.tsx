@@ -7,7 +7,7 @@ import { formatDistanceToNow } from "date-fns"
 import { ArrowRight, History, Plus } from "lucide-react"
 import Link from "next/link"
 import type { ReferenceCategory } from "../lib/types"
-import { categoryIcon } from "./ConfigurationStats"
+import { CategoryGlyph } from "./ConfigurationStats"
 
 export function ReferenceCategoryCard({
   category,
@@ -18,7 +18,6 @@ export function ReferenceCategoryCard({
   onCreate?: () => void
   onAudit?: () => void
 }) {
-  const Icon = categoryIcon(category.iconKey)
   const lastUpdated = category.entries[0]?.updatedAt ?? category.updatedAt
 
   return (
@@ -26,7 +25,7 @@ export function ReferenceCategoryCard({
       <CardHeader className="space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div className="flex size-10 items-center justify-center rounded-lg bg-muted text-foreground">
-            <Icon className="size-5" aria-hidden />
+            <CategoryGlyph iconKey={category.iconKey} className="size-5" />
           </div>
           <Badge variant="secondary" className="tabular-nums">
             {category._count.entries} entries

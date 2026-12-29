@@ -1,34 +1,32 @@
-import { Button, Text } from "@/components/ui"
-import { apiUrl, getApiAuthHeader, getApiErrorMessage, isApiClientError } from "@/services/api/client"
-import { deleteSurveyPhoto, replaceSurveyPhoto, uploadSurveyPhoto } from "@/services/api/surveys"
-import { colors, radius, spacing } from "@/theme"
+import { Button, ConfirmSheet, FieldLabel, Icon, Notice, Pill, Sheet, Text } from "@/components/ui"
+import { useI18n } from "@/lib/i18n"
+import { useOnline } from "@/lib/network/NetworkProvider"
+import { getApiErrorMessage } from "@/services/api/client"
+import { deleteSurveyPhoto } from "@/services/api/surveys"
+import { colors, spacing } from "@/theme"
 import { Image } from "expo-image"
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator"
 import * as ImagePicker from "expo-image-picker"
-import { useEffect, useRef, useState } from "react"
-import { ActivityIndicator, Alert, Linking, StyleSheet, View } from "react-native"
+import { useRef, useState } from "react"
+import { Linking, StyleSheet, View } from "react-native"
 import { useRecordCache } from "../hooks/queries"
 import { optionLabel } from "../lib/labels"
-import { createPhotoSlotGuard, photoPreviewPath, photoWriteTarget } from "../lib/photo-upload"
-import { type PhotoType, type SurveyPhoto } from "../types"
+import { createPhotoSlotGuard } from "../lib/photo-upload"
+import { enqueuePhoto, isLocalId, OFFLINE_STATE_LABELS, offlineState } from "../offline/outbox"
+import { useSync } from "../offline/SyncProvider"
+import type { PhotoType, SurveyPhoto } from "../types"
+import { FieldAnchor } from "./field-anchor"
+import { PhotoFrame, ServerPhoto } from "./photo-image"
 
-const PHOTO_SLOTS: { type: PhotoType; hint: string; required: boolean }[] = [
-  { type: "FRONT", hint: "Full front of the building from the street", required: true },
-  { type: "SIDE", hint: "Side elevation along the property boundary", required: true },
+const PHOTO_SLOTS: { type: PhotoType; hint: string }[] = [
+  { type: "FRONT", hint: "Full front of the building, taken from the street" },
+  { type: "SIDE", hint: "Side of the building along the property boundary" },
 ]
 
 const MAX_WIDTH = 1600
 const JPEG_QUALITY = 0.7
 
-type LocalUpload = {
-  uri: string
-  width: number
-  height: number
-  status: "uploading" | "failed"
-  error?: string
-  replaceId?: string
-  canRetry: boolean
-}
+type SlotError = { message: string; openSettings?: boolean }
 
 async function compress(asset: ImagePicker.ImagePickerAsset): Promise<{ uri: string; width: number; height: number }> {
   const context = ImageManipulator.manipulate(asset.uri)
@@ -38,235 +36,230 @@ async function compress(asset: ImagePicker.ImagePickerAsset): Promise<{ uri: str
   return { uri: saved.uri, width: saved.width, height: saved.height }
 }
 
+/**
+ * Each photo is written to app storage first and then uploaded, so a lost connection or a closed app never
+ * loses it. "Uploaded" is shown only for a photo the server has stored.
+ */
 export function PhotosStep({
   surveyId,
   photos,
   editable,
+  showErrors,
 }: {
   surveyId: string
   photos: SurveyPhoto[]
   editable: boolean
+  showErrors: boolean
 }) {
-  const recordCache = useRecordCache()
+  const { t } = useI18n()
+  const online = useOnline()
+  const cache = useRecordCache()
+  const { store, entries, syncingIds, syncOne } = useSync()
   const slots = useRef(createPhotoSlotGuard())
-  const [local, setLocal] = useState<Partial<Record<PhotoType, LocalUpload>>>({})
-  const [authHeaders, setAuthHeaders] = useState<Record<string, string> | null>(null)
+  const [preparing, setPreparing] = useState<PhotoType | null>(null)
+  const [choosing, setChoosing] = useState<PhotoType | null>(null)
+  const [deleting, setDeleting] = useState<SurveyPhoto | null>(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [errors, setErrors] = useState<Partial<Record<PhotoType, SlotError>>>({})
+  const entry = entries[surveyId]
 
-  useEffect(() => {
-    let cancelled = false
-    void getApiAuthHeader().then((h) => {
-      if (!cancelled) setAuthHeaders(h)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [photos.length])
-
-  const setLocalFor = (type: PhotoType, next: LocalUpload | undefined) =>
-    setLocal((prev) => {
-      const copy = { ...prev }
-      if (next) copy[type] = next
-      else delete copy[type]
-      return copy
-    })
-
-  const send = async (type: PhotoType, file: { uri: string; width: number; height: number }, replaceId?: string) => {
-    const write = photoWriteTarget(replaceId)
-    setLocalFor(type, { ...file, status: "uploading", replaceId, canRetry: false })
-    try {
-      const input = {
-        surveyId,
-        photoType: type,
-        uri: file.uri,
-        width: file.width,
-        height: file.height,
-        capturedAt: new Date().toISOString(),
-      }
-      const row = write.mode === "replace" ? await replaceSurveyPhoto(write.photoId, input) : await uploadSurveyPhoto(input)
-      if (!row.objectKey) throw new Error("Upload was not confirmed by storage. Try again.")
-      recordCache.update(surveyId, (record) => ({
-        ...record,
-        photos:
-          write.mode === "replace"
-            ? record.photos.map((photo) => (photo.id === write.photoId ? row : photo))
-            : [...record.photos, row],
-      }))
-      setLocalFor(type, undefined)
-    } catch (e) {
-      const tooLarge = isApiClientError(e) && e.statusCode === 413
-      setLocalFor(type, {
-        ...file,
-        status: "failed",
-        error: getApiErrorMessage(e, "Upload failed"),
-        replaceId,
-        canRetry: !tooLarge,
-      })
-    }
+  const upload = () => {
+    if (!online || isLocalId(surveyId)) return
+    void syncOne(surveyId, { includeFields: false }).catch(() => undefined)
   }
 
-  const upload = async (type: PhotoType, file: { uri: string; width: number; height: number }, replaceId?: string) => {
+  const pick = async (type: PhotoType, source: "camera" | "library") => {
     if (!slots.current.tryAcquire(type)) return
+    setErrors((prev) => ({ ...prev, [type]: undefined }))
+    const fail = (error: SlotError) => setErrors((prev) => ({ ...prev, [type]: error }))
     try {
-      await send(type, file, replaceId)
-    } finally {
-      slots.current.release(type)
-    }
-  }
-
-  const pick = async (type: PhotoType, source: "camera" | "library", replaceId?: string) => {
-    if (!slots.current.tryAcquire(type)) return
-    try {
-      const permission =
-        source === "camera"
-          ? await ImagePicker.requestCameraPermissionsAsync()
-          : await ImagePicker.requestMediaLibraryPermissionsAsync()
-      if (!permission.granted) {
-        Alert.alert(
-          "Permission needed",
-          source === "camera" ? "Camera access is required to photograph the property." : "Photo library access is required.",
-          permission.canAskAgain ? undefined : [{ text: "Cancel" }, { text: "Open settings", onPress: () => void Linking.openSettings() }],
-        )
-        return
+      if (source === "camera") {
+        const permission = await ImagePicker.requestCameraPermissionsAsync()
+        if (!permission.granted) {
+          fail({
+            message: "Camera access is needed to photograph the property.",
+            openSettings: !permission.canAskAgain,
+          })
+          return
+        }
       }
       const options: ImagePicker.ImagePickerOptions = { mediaTypes: "images", quality: 1, exif: false }
       const result =
-        source === "camera" ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options)
+        source === "camera"
+          ? await ImagePicker.launchCameraAsync(options)
+          : await ImagePicker.launchImageLibraryAsync(options)
       const asset = result.canceled ? undefined : result.assets[0]
       if (!asset) return
+      setPreparing(type)
       const file = await compress(asset)
-      await send(type, file, replaceId)
-    } catch (e) {
-      Alert.alert("Could not process photo", getApiErrorMessage(e))
+      const kept = await store.keepPhoto({ ...file, photoType: type, capturedAt: new Date().toISOString() })
+      const { photos: queue, dropped } = enqueuePhoto(store.get(surveyId).photos, kept)
+      await store.update(surveyId, (current) => ({ ...current, photos: queue, issue: null }))
+      for (const old of dropped) store.discardPhoto(old)
+      upload()
+    } catch {
+      fail({ message: "This photo could not be saved on the phone. Check free storage and take it again." })
     } finally {
+      setPreparing(null)
       slots.current.release(type)
     }
   }
 
-  const choose = (type: PhotoType, replaceId?: string) =>
-    Alert.alert(optionLabel(type), undefined, [
-      { text: "Take photo", onPress: () => void pick(type, "camera", replaceId) },
-      { text: "Choose from gallery", onPress: () => void pick(type, "library", replaceId) },
-      { text: "Cancel", style: "cancel" },
-    ])
-
-  const remove = (photo: SurveyPhoto) =>
-    Alert.alert(`Delete ${optionLabel(photo.photoType)}?`, "The photo is removed from storage.", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: () => {
-          void deleteSurveyPhoto(photo.id)
-            .then(() =>
-              recordCache.update(surveyId, (r) => ({ ...r, photos: r.photos.filter((p) => p.id !== photo.id) })),
-            )
-            .catch((e: unknown) => Alert.alert("Delete failed", getApiErrorMessage(e)))
-        },
-      },
-    ])
+  const remove = async () => {
+    if (!deleting) return
+    setDeleteBusy(true)
+    setDeleteError(null)
+    try {
+      await deleteSurveyPhoto(deleting.id)
+      cache.update(surveyId, (record) => ({
+        ...record,
+        photos: record.photos.filter((item) => item.id !== deleting.id),
+      }))
+      setDeleting(null)
+    } catch (error) {
+      setDeleteError(getApiErrorMessage(error, "Could not delete this photo. Try again."))
+    } finally {
+      setDeleteBusy(false)
+    }
+  }
 
   return (
-    <View style={styles.grid}>
-      {PHOTO_SLOTS.map(({ type, hint, required }) => {
-        const confirmed = photos.filter((p) => p.photoType === type && p.objectKey)
-        const latest = confirmed[confirmed.length - 1]
-        const pending = local[type]
-        return (
-          <View key={type} style={styles.slot}>
-            <View style={styles.slotHeader}>
-              <Text variant="bodyStrong">
-                {optionLabel(type)}
-                {required ? <Text tone="danger"> *</Text> : null}
-              </Text>
-              {latest && !pending ? (
-                <Text variant="caption" style={{ color: colors.success, fontWeight: "600" }}>
-                  Uploaded
-                </Text>
-              ) : null}
-            </View>
-            <Text variant="caption" tone="secondary">
-              {hint}
-            </Text>
-            <View style={styles.preview}>
-              {pending ? (
-                <Image source={{ uri: pending.uri }} style={styles.image} contentFit="cover" />
-              ) : latest && authHeaders ? (
-                <Image
-                  source={{ uri: apiUrl(photoPreviewPath(latest.id, latest.objectKey)), headers: authHeaders }}
-                  style={styles.image}
-                  contentFit="cover"
-                  cachePolicy="memory-disk"
-                  accessibilityLabel={`${optionLabel(type)} photo`}
-                />
-              ) : (
-                <Text variant="caption" tone="secondary">
-                  No photo
-                </Text>
-              )}
-              {pending?.status === "uploading" ? (
-                <View style={styles.overlay}>
-                  <ActivityIndicator color={colors.textInverse} />
-                  <Text variant="caption" tone="inverse">
-                    Uploading…
-                  </Text>
+    <FieldAnchor name="photos">
+      <View style={styles.list}>
+        {PHOTO_SLOTS.map(({ type, hint }) => {
+          const stored = photos.filter((photo) => photo.photoType === type && photo.objectKey).at(-1)
+          const queued = entry?.photos.find((photo) => photo.photoType === type)
+          const state = queued
+            ? offlineState({ hasWork: true, issue: entry?.issue ?? null, syncing: syncingIds.has(surveyId), online })
+            : null
+          const error = errors[type]
+          return (
+            <View key={type} style={styles.slot}>
+              <View style={styles.header}>
+                <View style={styles.flex}>
+                  <FieldLabel label={optionLabel(type)} required />
                 </View>
-              ) : null}
-            </View>
-            {pending?.status === "failed" ? (
-              <View style={styles.failed}>
-                <Text variant="caption" tone="danger">
-                  {pending.error}
-                </Text>
-                <View style={styles.actions}>
-                  {pending.canRetry ? (
-                    <Button title="Retry" onPress={() => void upload(type, pending, pending.replaceId)} style={styles.flex} />
-                  ) : null}
-                  <Button title="Discard" variant="secondary" onPress={() => setLocalFor(type, undefined)} style={styles.flex} />
-                </View>
+                {state ? (
+                  <Pill
+                    label={t(state === "syncing" ? "Uploading" : OFFLINE_STATE_LABELS[state])}
+                    tone={state === "failed" ? "danger" : state === "syncing" ? "progress" : "warning"}
+                  />
+                ) : stored ? (
+                  <Pill label={t("Uploaded")} tone="success" icon="check" />
+                ) : null}
               </View>
-            ) : null}
-            {editable && !pending ? (
-              latest ? (
-                <View style={styles.actions}>
-                  <Button title="Retake" variant="secondary" onPress={() => choose(type, latest.id)} style={styles.flex} />
-                  <Button title="Remove" variant="ghost" onPress={() => remove(latest)} style={styles.flex} />
-                </View>
+              {queued ? (
+                <PhotoFrame>
+                  <Image source={{ uri: queued.uri }} style={styles.image} contentFit="cover" />
+                </PhotoFrame>
+              ) : stored ? (
+                <ServerPhoto photo={stored} />
               ) : (
-                <Button title="Open camera" variant={type === "FRONT" ? "primary" : "secondary"} onPress={() => choose(type)} />
-              )
-            ) : null}
-          </View>
-        )
-      })}
-    </View>
+                <PhotoFrame>
+                  <Icon name="photo-camera" size={32} color={colors.textSecondary} />
+                  <Text variant="caption" tone="secondary" style={styles.hint}>
+                    {t(hint)}
+                  </Text>
+                </PhotoFrame>
+              )}
+              {showErrors && !queued && !stored ? (
+                <Text variant="caption" tone="danger">
+                  {t("This photo is required.")}
+                </Text>
+              ) : null}
+              {error ? (
+                <Notice
+                  tone="danger"
+                  message={error.message}
+                  actionLabel={error.openSettings ? "Open settings" : undefined}
+                  onAction={() => void Linking.openSettings()}
+                />
+              ) : null}
+              {queued && state === "failed" ? (
+                <Notice
+                  tone="danger"
+                  title="Photo not uploaded"
+                  message={entry?.issue?.message}
+                  actionLabel="Try again"
+                  onAction={upload}
+                />
+              ) : null}
+              {editable ? (
+                <View style={styles.actions}>
+                  <Button
+                    title={stored || queued ? "Retake" : "Add photo"}
+                    icon="photo-camera"
+                    variant={stored || queued ? "secondary" : "primary"}
+                    loading={preparing === type}
+                    disabled={preparing !== null}
+                    onPress={() => setChoosing(type)}
+                    style={styles.flex}
+                  />
+                  {stored && !queued ? (
+                    <Button
+                      title="Delete"
+                      variant="secondary"
+                      disabled={!online}
+                      onPress={() => {
+                        setDeleteError(null)
+                        setDeleting(stored)
+                      }}
+                      style={styles.flex}
+                    />
+                  ) : null}
+                </View>
+              ) : null}
+            </View>
+          )
+        })}
+      </View>
+      <Sheet
+        visible={choosing !== null}
+        title={choosing ? optionLabel(choosing) : ""}
+        onClose={() => setChoosing(null)}
+      >
+        <Button
+          title="Take photo"
+          icon="photo-camera"
+          onPress={() => {
+            const type = choosing
+            setChoosing(null)
+            if (type) void pick(type, "camera")
+          }}
+        />
+        <Button
+          title="Choose from gallery"
+          icon="photo-library"
+          variant="secondary"
+          onPress={() => {
+            const type = choosing
+            setChoosing(null)
+            if (type) void pick(type, "library")
+          }}
+        />
+      </Sheet>
+      <ConfirmSheet
+        visible={deleting !== null}
+        title="Delete this photo?"
+        message="The photo is removed from the survey. You need a new one before submitting."
+        confirmLabel="Delete photo"
+        destructive
+        busy={deleteBusy}
+        error={deleteError}
+        onConfirm={() => void remove()}
+        onClose={() => setDeleting(null)}
+      />
+    </FieldAnchor>
   )
 }
 
 const styles = StyleSheet.create({
-  grid: { gap: spacing.lg },
+  list: { gap: spacing.xl },
   slot: { gap: spacing.sm },
-  slotHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  preview: {
-    height: 180,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceMuted,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  image: { width: "100%", height: "100%" },
-  overlay: {
-    position: "absolute",
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: colors.overlay,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.xs,
-  },
-  failed: { gap: spacing.sm, padding: spacing.md, borderRadius: radius.sm, backgroundColor: colors.dangerMuted },
-  actions: { flexDirection: "row", gap: spacing.md },
+  header: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   flex: { flex: 1 },
+  image: { width: "100%", height: "100%" },
+  hint: { textAlign: "center", paddingHorizontal: spacing.xl, paddingTop: spacing.xs },
+  actions: { flexDirection: "row", gap: spacing.md },
 })

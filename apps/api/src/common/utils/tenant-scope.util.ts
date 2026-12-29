@@ -6,6 +6,21 @@ import type {
   TenantScope,
 } from "../interfaces/authenticated-user.interface.js"
 
+const FIELD_ROLE_NAMES = new Set(["SURVEYOR", "FIELD_SUPERVISOR", "QC_SUPERVISOR"])
+
+/** Platform-wide access is only for an active ADMIN assignment with no geography. */
+export function isGlobalAdminAssignment(role: TenantRoleAssignment): boolean {
+  return role.isActive && role.roleName === "ADMIN" && !role.stateId && !role.districtId && !role.ulbId && !role.wardId
+}
+
+export function isFieldRoleName(roleName: string): boolean {
+  return FIELD_ROLE_NAMES.has(roleName)
+}
+
+function hasNoGeography(role: Pick<TenantRoleAssignment, "stateId" | "districtId" | "ulbId" | "wardId">): boolean {
+  return !role.stateId && !role.districtId && !role.ulbId && !role.wardId
+}
+
 export function resolveTenantScope(roles: TenantRoleAssignment[]): TenantScope {
   const active = roles.filter(r => r.isActive)
   const scope: TenantScope = {
@@ -20,8 +35,11 @@ export function resolveTenantScope(roles: TenantRoleAssignment[]): TenantScope {
   }
 
   for (const role of active) {
-    if (!role.stateId && !role.districtId && !role.ulbId && !role.wardId) {
-      scope.isGlobal = true
+    if (hasNoGeography(role)) {
+      // Geo-less field roles, pending users and department roles get no data.
+      if (isGlobalAdminAssignment(role)) {
+        scope.isGlobal = true
+      }
       continue
     }
     if (role.wardId) {
@@ -80,8 +98,8 @@ export function buildTenantWhere(scope: TenantScope): Prisma.SurveyWhereInput | 
 /** Whether an assignment's geographic scope covers the target geo. */
 export function assignmentCoversGeo(role: TenantRoleAssignment, geo: TenantGeo): boolean {
   if (!role.isActive) return false
-  if (!role.stateId && !role.districtId && !role.ulbId && !role.wardId) {
-    return true // global assignment
+  if (hasNoGeography(role)) {
+    return isGlobalAdminAssignment(role)
   }
 
   if (role.wardId) {

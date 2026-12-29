@@ -203,6 +203,8 @@ services:
       CORS_ORIGIN: ${CORS_ORIGIN:-}
       APP_URL: ${APP_URL:-}
       DEMAND_NOTICE_PRINT_SECRET: ${DEMAND_NOTICE_PRINT_SECRET:-}
+      PHOTO_ACCESS_TOKEN_SECRET: ${PHOTO_ACCESS_TOKEN_SECRET:-}
+      METRICS_BEARER_TOKEN: ${METRICS_BEARER_TOKEN:-}
       STORAGE_PROVIDER: minio
       # Built from REDIS_PASSWORD (overrides any stale REDIS_URL from env_file). Do not set REDIS_URL in Dokploy UI.
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
@@ -214,7 +216,7 @@ services:
     labels:
       - traefik.enable=true
       - traefik.docker.network=dokploy-network
-      - traefik.http.routers.survey-api.rule=Host(`${API_HOST:-backend.sdvedutech.in}`)
+      - traefik.http.routers.survey-api.rule=Host(`${API_HOST:-backend.sdvedutech.in}`) && !PathPrefix(`/metrics`)
       - traefik.http.routers.survey-api.entrypoints=websecure
       - traefik.http.routers.survey-api.tls=true
       - traefik.http.routers.survey-api.tls.certresolver=letsencrypt
@@ -269,7 +271,10 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
       MINIO_BUCKET: ${MINIO_BUCKET:-api-survey-app}
       STORAGE_BUCKET: ${STORAGE_BUCKET:-api-survey-app}
-      # Parcel Images Excel: {API_URL}/api/storage/{objectKey} (never expose minio:9000)
+      PHOTO_ACCESS_TOKEN_SECRET: ${PHOTO_ACCESS_TOKEN_SECRET:-}
+      METRICS_BEARER_TOKEN: ${METRICS_BEARER_TOKEN:-}
+      DEMAND_NOTICE_PRINT_SECRET: ${DEMAND_NOTICE_PRINT_SECRET:-}
+      # Parcel Images Excel: {API_URL}/photos/access/{photoId}?token= (never expose object keys or minio:9000)
       API_URL: ${API_URL:-${NEXT_PUBLIC_API_URL:-https://backend.sdvedutech.in}}
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://backend.sdvedutech.in}
     healthcheck:

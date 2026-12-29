@@ -257,6 +257,15 @@ export class UsersRepository {
           newValue: audit,
         },
       })
+      await tx.configAuditLog.create({
+        data: {
+          entityType: "UserTenantRole",
+          entityId: userId,
+          action: "ROLE_ASSIGNED",
+          newValue: audit,
+          actorId: assignedBy,
+        },
+      })
       return created
     })
   }
@@ -383,5 +392,36 @@ export class UsersRepository {
   async hardDelete(id: string) {
     await this.findById(id)
     return this.prisma.db.user.delete({ where: { id } })
+  }
+
+  /** Read-only: active field-role rows missing State, District, or ULB. Never remediates. */
+  async findInvalidFieldAssignments() {
+    const rows = await this.prisma.db.userTenantRole.findMany({
+      where: {
+        isActive: true,
+        user: { isActive: true },
+        role: { name: { in: ["SURVEYOR", "FIELD_SUPERVISOR", "QC_SUPERVISOR"] } },
+      },
+      include: {
+        user: { select: { id: true, email: true, fullName: true } },
+        role: { select: { name: true } },
+      },
+      orderBy: { assignedAt: "asc" },
+    })
+
+    return rows
+      .filter(row => !row.stateId || !row.districtId || !row.ulbId)
+      .map(row => ({
+        assignmentId: row.id,
+        userId: row.user.id,
+        email: row.user.email,
+        fullName: row.user.fullName,
+        roleName: row.role.name,
+        stateId: row.stateId,
+        districtId: row.districtId,
+        ulbId: row.ulbId,
+        wardId: row.wardId,
+        reason: "Field role is missing State, District, or ULB",
+      }))
   }
 }

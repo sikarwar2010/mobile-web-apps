@@ -131,27 +131,25 @@ export function QcReviewDetail({ surveyId }: { surveyId: string }) {
 
   // Keep draft floors in sync when floor CRUD refreshes QC detail during edit.
   const nextFloors = survey?.editable.floors
-  useEffect(() => {
-    if (!editMode || !nextFloors) return
-    setDraft((prev) => {
-      if (!prev) return prev
-      const same =
-        prev.floors.length === nextFloors.length &&
-        prev.floors.every((f, i) => {
-          const n = nextFloors[i]
-          return (
-            n &&
-            f.id === n.id &&
-            f.floorPosition === n.floorPosition &&
-            f.usageType === n.usageType &&
-            f.usageFactor === n.usageFactor &&
-            f.constructionType === n.constructionType &&
-            f.areaSqFt === n.areaSqFt
-          )
-        })
-      return same ? prev : { ...prev, floors: nextFloors }
-    })
-  }, [editMode, nextFloors, survey?.id])
+  if (editMode && draft && nextFloors) {
+    const same =
+      draft.floors.length === nextFloors.length &&
+      draft.floors.every((f, i) => {
+        const n = nextFloors[i]
+        return (
+          n &&
+          f.id === n.id &&
+          f.floorPosition === n.floorPosition &&
+          f.usageType === n.usageType &&
+          f.usageFactor === n.usageFactor &&
+          f.constructionType === n.constructionType &&
+          f.areaSqFt === n.areaSqFt
+        )
+      })
+    if (!same) {
+      setDraft({ ...draft, floors: nextFloors })
+    }
+  }
 
   // Bookmark compat: old /qc/review/{propertyId} links redirect to stable survey UUID.
   useEffect(() => {

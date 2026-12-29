@@ -4,10 +4,13 @@ import { ExportFormat as DbExportFormat, JobStatus, type Prisma, type SurveyStat
 import {
   addUlbSummarySheet,
   buildExportFilename,
-  buildPublicStorageUrl,
+  PHOTO_EXPORT_URL_TTL_SECONDS,
+  buildPhotoAccessUrl,
   renderConvexFullWorkbook,
   renderNagarPanchayatWorkbook,
   renderSurveyDataWorkbook,
+  resolvePhotoAccessSecret,
+  signPhotoAccessToken,
   toCsvDocument,
   withParcelImageExportUrls,
   type SurveyExportBundle,
@@ -448,15 +451,7 @@ export class ReportsService {
     if (reportType === "nagar_panchayat") return renderNagarPanchayatWorkbook(bundles)
     if (reportType === "survey_data") {
       const withUrls = await Promise.all(
-        bundles.map(row =>
-          withParcelImageExportUrls(row, objectKey => {
-            if (!this.storageService.isConfigured()) return Promise.resolve(null)
-            const base =
-              this.config.get<string>("API_URL")?.trim() || this.config.get<string>("NEXT_PUBLIC_API_URL")?.trim() || ""
-            if (!base) return Promise.resolve(null)
-            return Promise.resolve(buildPublicStorageUrl(base, objectKey) || null)
-          })
-        )
+        bundles.map(row => withParcelImageExportUrls(row, photo => Promise.resolve(this.signExportPhoto(photo.id))))
       )
       return renderSurveyDataWorkbook(withUrls, { enableAutoFilter: options.enableAutoFilter })
     }
@@ -539,5 +534,23 @@ export class ReportsService {
 
       doc.end()
     })
+  }
+
+  private signExportPhoto(photoId: string | null | undefined): string | null {
+    const id = photoId?.trim()
+    if (!id) return null
+    const base =
+      this.config.get<string>("API_URL")?.trim() || this.config.get<string>("NEXT_PUBLIC_API_URL")?.trim() || ""
+    const secret = resolvePhotoAccessSecret({
+      PHOTO_ACCESS_TOKEN_SECRET: this.config.get<string>("PHOTO_ACCESS_TOKEN_SECRET"),
+      DEMAND_NOTICE_PRINT_SECRET: this.config.get<string>("DEMAND_NOTICE_PRINT_SECRET"),
+      CLERK_SECRET_KEY: this.config.get<string>("CLERK_SECRET_KEY"),
+    })
+    if (!base || !secret) {
+      this.logger.warn("API_URL or PHOTO_ACCESS_TOKEN_SECRET unset; Parcel Images URL left empty")
+      return null
+    }
+    const token = signPhotoAccessToken({ photoId: id, exp: Date.now() + PHOTO_EXPORT_URL_TTL_SECONDS * 1000 }, secret)
+    return buildPhotoAccessUrl(base, id, token) || null
   }
 }

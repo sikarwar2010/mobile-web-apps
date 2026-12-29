@@ -78,3 +78,7 @@ infra/terraform/envs/**/terraform.tfvars
 
 # cursor
 .cursor/
+
+# Generated ops reports and local port-opening scripts (may contain survey identifiers)
+scripts/ops/reports/
+scripts/ops/open-dokploy-ports.ps1

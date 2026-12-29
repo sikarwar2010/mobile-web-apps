@@ -17,6 +17,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
   id-token: write
 
 env:
@@ -25,8 +26,29 @@ env:
   PNPM_VERSION: "12.28.0"
 
 jobs:
+  require-ci:
+    name: Require successful CI for this SHA
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Deploy / Require CI success
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          CONCLUSION="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&per_page=20" \
+            --jq --arg sha "${GITHUB_SHA}" '[.workflow_runs[] | select(.head_sha == $sha)] | sort_by(.run_started_at) | last | .conclusion')"
+          if [ "${CONCLUSION}" != "success" ]; then
+            echo "CI has not succeeded for ${GITHUB_SHA} (conclusion=${CONCLUSION:-none})." >&2
+            exit 1
+          fi
+
   publish:
     name: Build and push ECR images
+    needs: require-ci
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # Expression form: static "production" fails IDE validation until the Environment exists

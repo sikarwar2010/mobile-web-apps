@@ -79,6 +79,28 @@ function toSurveyUpdateData(data: Prisma.SurveyUncheckedCreateInput): Prisma.Sur
   return updateFields
 }
 
+function canImportUpdateExisting(
+  existing: { createdById: string; assignedToId: string | null; surveyStatus: string },
+  actorId: string,
+  roles: Array<{ isActive: boolean; roleName: string; permissions: string[] }>
+): boolean {
+  if (existing.surveyStatus === "APPROVED") return false
+  if (roles.some((role) => role.isActive && role.roleName === "ADMIN")) return true
+  if (existing.createdById === actorId || existing.assignedToId === actorId) {
+    return (
+      existing.surveyStatus === "DRAFT" ||
+      existing.surveyStatus === "IN_PROGRESS" ||
+      existing.surveyStatus === "REOPENED"
+    )
+  }
+  return (
+    roles.some((role) => role.isActive && role.permissions.includes("survey:approve")) &&
+    (existing.surveyStatus === "SUBMITTED" ||
+      existing.surveyStatus === "REJECTED" ||
+      existing.surveyStatus === "REOPENED")
+  )
+}
+
 interface ImportRowError {
   row: number
   propertyId?: string
@@ -298,7 +320,14 @@ export class ImportWorkerService {
         const existingByProperty = lookupPropertyIds.length
           ? await this.prisma.db.survey.findMany({
               where: { deletedAt: null, propertyId: { in: lookupPropertyIds } },
-              select: { id: true, propertyId: true, localId: true },
+              select: {
+                id: true,
+                propertyId: true,
+                localId: true,
+                createdById: true,
+                assignedToId: true,
+                surveyStatus: true,
+              },
             })
           : []
         const byPropertyId = new Map(existingByProperty.map((s) => [s.propertyId.toUpperCase(), s]))
@@ -314,7 +343,14 @@ export class ImportWorkerService {
                   localId: { in: unmatchedLocalIds },
                   NOT: { propertyId: { in: lookupPropertyIds } },
                 },
-                select: { id: true, propertyId: true, localId: true },
+                select: {
+                  id: true,
+                  propertyId: true,
+                  localId: true,
+                  createdById: true,
+                  assignedToId: true,
+                  surveyStatus: true,
+                },
               })
             : []
         const byLocalId = new Map(
@@ -333,6 +369,9 @@ export class ImportWorkerService {
               let created = false
 
               if (existing) {
+                if (!canImportUpdateExisting(existing, payload.createdById, payload.tenantRoles)) {
+                  throw new Error("Import cannot modify another surveyor's draft or an approved survey")
+                }
                 await tx.survey.update({
                   where: { id: existing.id },
                   data: toSurveyUpdateData(item.data),
@@ -462,6 +501,9 @@ export class ImportWorkerService {
                   id: result.surveyId,
                   propertyId: item.propertyId,
                   localId: item.localId ?? null,
+                  createdById: payload.createdById,
+                  assignedToId: payload.createdById,
+                  surveyStatus: item.data.surveyStatus ?? "DRAFT",
                 })
               }
             } else updatedSurveyIds.push(result.surveyId)

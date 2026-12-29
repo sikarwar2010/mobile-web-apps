@@ -51,7 +51,13 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   // env was unset at bundle time). Never put CLERK_SECRET_KEY here.
   const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim() ?? ""
   const clerkPublishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY?.trim() ?? ""
-  const googleMapsApiKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() ?? ""
+  const googleMapsAndroidApiKey =
+    process.env.EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_API_KEY?.trim() ||
+    process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() ||
+    ""
+  const googleMapsIosApiKey =
+    process.env.EXPO_PUBLIC_GOOGLE_MAPS_IOS_API_KEY?.trim() || process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() || ""
+  const googleMapsApiKey = googleMapsAndroidApiKey || googleMapsIosApiKey
 
   return {
     ...config,
@@ -66,7 +72,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       bundleIdentifier: "com.sdvedutech.surveymobile",
       icon: "./assets/expo.icon",
       config: {
-        googleMapsApiKey: googleMapsApiKey || undefined,
+        googleMapsApiKey: googleMapsIosApiKey || undefined,
       },
       ...(cleartext
         ? {
@@ -82,7 +88,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       package: "com.sdvedutech.surveymobile",
       config: {
         googleMaps: {
-          apiKey: googleMapsApiKey || undefined,
+          apiKey: googleMapsAndroidApiKey || undefined,
         },
       },
       adaptiveIcon: {
@@ -144,6 +150,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         apiUrl,
         clerkPublishableKey,
         googleMapsApiKey,
+        googleMapsAndroidApiKey,
+        googleMapsIosApiKey,
       },
       eas: {
         projectId: "63ac0139-08a9-4ca8-b5e0-d0640a496c57",

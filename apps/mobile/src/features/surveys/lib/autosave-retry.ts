@@ -23,5 +23,6 @@ export function isAutosaveAutoRetryable(error: { kind?: string; statusCode?: num
     return true
   }
   const status = error.statusCode ?? 0
-  return status === 502 || status === 503 || status === 504
+  // 409 means another write won the version check; retrying reloads the current serverVersion.
+  return status === 409 || status === 502 || status === 503 || status === 504
 }

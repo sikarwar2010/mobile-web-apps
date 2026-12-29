@@ -6,7 +6,8 @@ import { PrismaService } from "../../prisma/prisma.service.js"
 /**
  * Bootstraps ADMIN when:
  * - clerkUserId is listed in BOOTSTRAP_ADMIN_CLERK_USER_IDS, or
- * - no ADMIN has ever signed in (first real login becomes admin).
+ * - no ADMIN has ever signed in (first real login becomes admin). Never in production, where anyone who can
+ *   reach the sign-up page could otherwise claim the platform before its owner does.
  * Otherwise the caller assigns PENDING_APPROVAL.
  */
 @Injectable()
@@ -31,7 +32,8 @@ export class RoleProvisioningService {
   ): Promise<boolean> {
     const bootstrapIds = this.parseBootstrapIds()
     const listed = bootstrapIds.has(clerkUserId)
-    const firstSignInEligible = options.allowFirstSignInAdmin !== false
+    const isProduction = this.configService.get<string>("NODE_ENV") === "production"
+    const firstSignInEligible = !isProduction && options.allowFirstSignInAdmin !== false
     const allowFirstAdmin = listed || !firstSignInEligible ? false : await this.hasNoSignedInAdmin()
 
     if (!listed && !allowFirstAdmin) {

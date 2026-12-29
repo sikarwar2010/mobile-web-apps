@@ -98,6 +98,15 @@ export class UsersController {
     return this.usersService.getStats(user)
   }
 
+  @Get("field-access-audit")
+  @RequireGlobalPermission(PERMISSIONS.USER_VIEW)
+  @ApiOperation({
+    summary: "Read-only list of active field roles with missing or invalid geography. Does not change assignments.",
+  })
+  fieldAccessAudit(@CurrentUser() user: AuthenticatedUser) {
+    return this.usersService.listFieldAccessAudit(user)
+  }
+
   @Get(":id/audits")
   @RequirePermission(PERMISSIONS.USER_VIEW)
   @ApiOperation({ summary: "Security audit events for a user" })

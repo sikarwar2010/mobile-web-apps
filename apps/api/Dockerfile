@@ -96,6 +96,7 @@ RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
   && echo "Found schema-engine at $ENGINE_BIN" \
   && mkdir -p /deploy/node_modules/.bin \
   && printf '%s\n' '#!/bin/sh' 'exec node /app/node_modules/prisma/build/index.js "$@"' > /deploy/node_modules/.bin/prisma \
+  && sed -i 's/\r$//' /deploy/apps/api/docker-entrypoint.sh /deploy/apps/api/docker-entrypoint.migrate.sh \
   && chmod +x /deploy/node_modules/.bin/prisma /deploy/apps/api/docker-entrypoint.sh /deploy/apps/api/docker-entrypoint.migrate.sh \
   && test -x /deploy/apps/api/docker-entrypoint.sh \
   && test -x /deploy/apps/api/docker-entrypoint.migrate.sh \

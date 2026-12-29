@@ -1,4 +1,3 @@
-import { Text } from "@/components/ui"
 import { getApiErrorMessage } from "@/services/api/client"
 import { useMemo } from "react"
 import { useUlbPinCodes } from "../hooks/queries"
@@ -12,42 +11,31 @@ type Props = {
   ulbId: string
   pinCode: string | null
   editable: boolean
+  fieldError?: string
   setFields: (patch: SurveyPatch) => void
 }
 
-/**
- * Address PIN picker. Options come from the ULB catalog. Android uses the
- * Jetpack Compose exposed menu via `SurveySelect`.
- */
-export function AddressPinField({ ulbId, pinCode, editable, setFields }: Props) {
+/** Address PIN picker. Options come from the ULB catalog. */
+export function AddressPinField({ ulbId, pinCode, editable, fieldError, setFields }: Props) {
   const pinQuery = useUlbPinCodes(ulbId)
   const codes = useMemo(() => (pinQuery.data ?? []).map((item) => item.code), [pinQuery.data])
   const options = useMemo(() => pinCodeOptions(codes, pinCode), [codes, pinCode])
   const catalogEmpty = pinQuery.isSuccess && codes.length === 0
-  const canChoose = editable && !pinQuery.isPending && !pinQuery.isError && options.length > 0
   return (
-    <>
-      <SurveySelect
-        label="PIN code"
-        placeholder="Select PIN code"
-        required
-        options={options}
-        value={pinCode}
-        loading={pinQuery.isPending}
-        error={pinQuery.isError ? getApiErrorMessage(pinQuery.error, "Could not load PIN codes") : null}
-        onRetry={() => {
-          void pinQuery.refetch()
-        }}
-        disabled={!canChoose}
-        onChange={(next) => {
-          if (next) setFields({ pinCode: next })
-        }}
-      />
-      {catalogEmpty ? (
-        <Text variant="caption" tone="secondary">
-          {EMPTY_PIN_CATALOG}
-        </Text>
-      ) : null}
-    </>
+    <SurveySelect
+      label="PIN code"
+      placeholder="Select PIN code"
+      required
+      options={options}
+      value={pinCode}
+      loading={pinQuery.isLoading}
+      error={pinQuery.isError ? getApiErrorMessage(pinQuery.error, "Could not load PIN codes") : fieldError}
+      onRetry={pinQuery.isError ? () => void pinQuery.refetch() : undefined}
+      helper={catalogEmpty ? EMPTY_PIN_CATALOG : undefined}
+      disabled={!editable || options.length === 0}
+      onChange={(next) => {
+        if (next) setFields({ pinCode: next })
+      }}
+    />
   )
 }

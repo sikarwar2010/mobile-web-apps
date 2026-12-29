@@ -35,6 +35,8 @@ pnpm db:seed         # catalogs, roles, permissions; SEED_DEMO=true adds sample 
 
 A URL set in the shell wins, then `packages/database/.env`, then the root env files. `DIRECT_URL` is preferred for migrations when `DATABASE_URL` points at a pooler.
 
+`pnpm verify:migrations` fails if a committed migration drops those SQL-only objects.
+
 **Read the SQL that `pnpm db:migrate` writes before you commit it.** Some objects exist only in migration SQL because the Prisma schema cannot describe them, so Prisma proposes to drop them:
 
 - the partial unique indexes on active surveys and wards (`*_active_key`)

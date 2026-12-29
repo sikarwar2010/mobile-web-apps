@@ -20,12 +20,7 @@ import {
  * Localhost / emulator defaults are development-only.
  */
 
-export {
-  ApiUrlConfigurationError,
-  resolveApiBaseUrl,
-  rewriteAndroidEmulatorLoopback,
-  type AppBuildEnv,
-}
+export { ApiUrlConfigurationError, resolveApiBaseUrl, rewriteAndroidEmulatorLoopback, type AppBuildEnv }
 
 const API_PORT = 4000
 
@@ -70,6 +65,8 @@ type ExpoPublicExtra = {
   apiUrl?: unknown
   clerkPublishableKey?: unknown
   googleMapsApiKey?: unknown
+  googleMapsAndroidApiKey?: unknown
+  googleMapsIosApiKey?: unknown
 }
 
 function readExpoPublicExtra(): ExpoPublicExtra {
@@ -84,10 +81,7 @@ function readExpoPublicExtra(): ExpoPublicExtra {
   return expoPublic as ExpoPublicExtra
 }
 
-function readPublicString(
-  fromProcess: string | undefined,
-  fromExtra: unknown
-): string {
+function readPublicString(fromProcess: string | undefined, fromExtra: unknown): string {
   const envValue = fromProcess?.trim() ?? ""
   if (envValue.length > 0) {
     return envValue
@@ -118,10 +112,7 @@ export function getApiBaseUrl(): string {
 
 export function getClerkPublishableKey(): string {
   const stamped = readExpoPublicExtra()
-  const key = readPublicString(
-    process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY,
-    stamped.clerkPublishableKey
-  )
+  const key = readPublicString(process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY, stamped.clerkPublishableKey)
   if (!key) {
     return ""
   }
@@ -136,10 +127,14 @@ export function getClerkPublishableKey(): string {
 /** Public Maps SDK key. Empty when unset — never invent or commit a key. */
 export function getGoogleMapsApiKey(): string {
   const stamped = readExpoPublicExtra()
-  return readPublicString(
-    process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY,
-    stamped.googleMapsApiKey
-  )
+  const platformKey =
+    Platform.OS === "ios"
+      ? readPublicString(process.env.EXPO_PUBLIC_GOOGLE_MAPS_IOS_API_KEY, stamped.googleMapsIosApiKey)
+      : Platform.OS === "android"
+        ? readPublicString(process.env.EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_API_KEY, stamped.googleMapsAndroidApiKey)
+        : ""
+  if (platformKey) return platformKey
+  return readPublicString(process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY, stamped.googleMapsApiKey)
 }
 
 export function isLocalHttpApi(): boolean {

@@ -65,6 +65,9 @@ jobs:
       AWS_SECRET_ACCESS_KEY: ci
       SWAGGER_ENABLED: "false"
       TURBO_TELEMETRY_DISABLED: "1"
+      PHOTO_ACCESS_TOKEN_SECRET: ci-photo-access-secret
+      METRICS_BEARER_TOKEN: ci-metrics-token
+      DEMAND_NOTICE_PRINT_SECRET: ci-print-secret
 
     steps:
       - name: CI / Checkout
@@ -127,6 +130,12 @@ jobs:
       - name: CI / Prisma migrate deploy
         run: pnpm db:deploy
 
+      - name: CI / Migration guards
+        run: node ./scripts/ops/check-migration-guards.mjs
+
+      - name: CI / Dependency audit
+        run: node ./scripts/ops/check-prod-audit.mjs
+
       - name: CI / API tests
         run: pnpm --filter api test:ci
 
@@ -143,6 +152,14 @@ jobs:
 
       - name: CI / Mobile tests
         run: pnpm --filter mobile test
+
+      - name: CI / Fonts offline
+        run: |
+          if grep -R --include='*.ts' --include='*.tsx' -n "next/font/google" apps/web; then
+            echo "Web still imports next/font/google" >&2
+            exit 1
+          fi
+          sudo sh -c 'printf "127.0.0.1 fonts.googleapis.com\n127.0.0.1 fonts.gstatic.com\n" >> /etc/hosts'
 
       - name: CI / Build
         run: pnpm build

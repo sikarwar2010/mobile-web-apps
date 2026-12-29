@@ -9,6 +9,14 @@ interface TenantScope {
   wardIds: string[]
 }
 
+function hasNoGeography(role: TenantRolePayload): boolean {
+  return !role.stateId && !role.districtId && !role.ulbId && !role.wardId
+}
+
+function isGlobalAdminAssignment(role: TenantRolePayload): boolean {
+  return role.isActive && role.roleName === "ADMIN" && hasNoGeography(role)
+}
+
 export function resolveTenantScope(roles: TenantRolePayload[]): TenantScope {
   const active = roles.filter((role) => role.isActive)
   const scope: TenantScope = {
@@ -20,8 +28,10 @@ export function resolveTenantScope(roles: TenantRolePayload[]): TenantScope {
   }
 
   for (const role of active) {
-    if (!role.stateId && !role.districtId && !role.ulbId && !role.wardId) {
-      scope.isGlobal = true
+    if (hasNoGeography(role)) {
+      if (isGlobalAdminAssignment(role)) {
+        scope.isGlobal = true
+      }
       continue
     }
     if (role.wardId) {

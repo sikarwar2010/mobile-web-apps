@@ -39,14 +39,14 @@ export default {
     ...packageExec("worker", "apps/worker", filenames, "eslint --fix"),
   ],
 
+  "apps/mobile/**/*.{js,jsx,ts,tsx}": (filenames) => [
+    `prettier --write ${filenames.map((f) => `"${f}"`).join(" ")}`,
+    ...packageExec("mobile", "apps/mobile", filenames, "eslint --fix"),
+  ],
+
   "packages/ui/**/*.{js,jsx,ts,tsx}": (filenames) => [
     `prettier --write ${filenames.map((f) => `"${f}"`).join(" ")}`,
-    ...packageExec(
-      "@workspace/ui",
-      "packages/ui",
-      filenames,
-      "eslint --fix"
-    ),
+    ...packageExec("@workspace/ui", "packages/ui", filenames, "eslint --fix"),
   ],
 
   "packages/jobs/**/*.{js,ts,mjs}": (filenames) => [
@@ -56,15 +56,20 @@ export default {
 
   "packages/excel-reports/**/*.{js,ts,mjs}": (filenames) => [
     `prettier --write ${filenames.map((f) => `"${f}"`).join(" ")}`,
-    ...packageExec(
-      "@workspace/excel-reports",
-      "packages/excel-reports",
-      filenames,
-      "eslint --fix"
-    ),
+    ...packageExec("@workspace/excel-reports", "packages/excel-reports", filenames, "eslint --fix"),
   ],
 
-  "packages/{database,validation,eslint-config,typescript-config}/**/*.{js,ts,mjs,cjs}": [
-    "prettier --write",
+  "packages/validation/**/*.{js,ts,mjs}": (filenames) => [
+    `prettier --write ${filenames.map((f) => `"${f}"`).join(" ")}`,
   ],
+
+  "packages/etl-core/**/*.{js,ts,mjs}": (filenames) => [
+    `prettier --write ${filenames.map((f) => `"${f}"`).join(" ")}`,
+  ],
+
+  "packages/audit-etl/**/*.{js,ts,mjs}": (filenames) => [
+    `prettier --write ${filenames.map((f) => `"${f}"`).join(" ")}`,
+  ],
+
+  "packages/{database,eslint-config,typescript-config}/**/*.{js,ts,mjs,cjs}": ["prettier --write"],
 }

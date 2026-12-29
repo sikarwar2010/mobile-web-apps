@@ -26,7 +26,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@workspace/ui/components/select"
 import { cn } from "@workspace/ui/lib/utils"
 import { Check } from "lucide-react"
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { toast } from "sonner"
 
 const GEO_REQUIRED = new Set(["SURVEYOR", "FIELD_SUPERVISOR", "QC_SUPERVISOR"])
@@ -81,15 +81,19 @@ export function UserOnboardWizard({
   const forbidGeo = GEO_FORBIDDEN.has(roleName)
   const editorMode = allotmentModeForRole(roleName)
 
-  useEffect(() => {
-    if (!open) return
-    setStep(1)
-    setRoleName("SURVEYOR")
-    setAllotments([emptyAllotment()])
-    setStateId("")
-    setDistrictId("")
-    setUlbId("")
-  }, [open, user?.id])
+  const hydrateKey = open ? (user?.id ?? "new") : ""
+  const [hydratedKey, setHydratedKey] = useState("")
+  if (hydrateKey !== hydratedKey) {
+    setHydratedKey(hydrateKey)
+    if (open) {
+      setStep(1)
+      setRoleName("SURVEYOR")
+      setAllotments([emptyAllotment()])
+      setStateId("")
+      setDistrictId("")
+      setUlbId("")
+    }
+  }
 
   const canNext = () => {
     if (step === 2) return Boolean(roleName)

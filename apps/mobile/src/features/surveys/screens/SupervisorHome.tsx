@@ -1,211 +1,105 @@
-import { Button, Screen, Text, cardStyle } from "@/components/ui"
+import { AppHeader, Notice, Screen, Section, SkeletonList, StatGrid, StatTile, TAB_EDGES, Text } from "@/components/ui"
+import { usePullRefresh } from "@/lib/hooks/use-pull-refresh"
+import { useI18n } from "@/lib/i18n"
 import { getApiErrorMessage } from "@/services/api/client"
-import { colors, spacing } from "@/theme"
-import type { AuthenticatedProfile } from "@/types/user"
+import { spacing } from "@/theme"
+import { primaryRoleName, roleDisplayName, type AuthenticatedProfile } from "@/types/user"
 import { useRouter } from "expo-router"
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native"
-import { useFieldMetrics } from "../hooks/queries"
-import { MetricTile, Pill } from "../ui/primitives"
-import type { ListFilterId } from "./SurveyListScreen"
+import { RefreshControl, ScrollView, StyleSheet } from "react-native"
+import { useFieldMetrics, useMergedSurveyList } from "../hooks/queries"
+import { useOpenSurvey } from "../hooks/use-open-survey"
+import type { ListFilterId } from "../lib/list-filters"
+import { SurveyRow } from "../ui/SurveyRow"
+import { areaLabel, WardTotals } from "./SurveyorHome"
 
-function relativeTime(iso: string | null): string {
-  if (!iso) return "No activity yet"
-  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60_000)
-  if (minutes < 1) return "Active just now"
-  if (minutes < 60) return `Active ${minutes} min ago`
-  const hours = Math.round(minutes / 60)
-  if (hours < 24) return `Active ${hours} h ago`
-  return `Last active ${new Date(iso).toLocaleDateString()}`
-}
-
-/**
- * Read-only team progress for FIELD_SUPERVISOR / QC_SUPERVISOR. Every number comes from
- * `GET /surveys/field-metrics?scope=team`, which the API scopes to the caller's tenant roles.
- */
-export function SupervisorHome({
-  profile,
-  role,
-  onSignOut,
-}: {
-  profile: AuthenticatedProfile
-  role: "FIELD_SUPERVISOR" | "QC_SUPERVISOR"
-  onSignOut: () => void
-}) {
+/** Team progress. Every number comes from `GET /surveys/field-metrics?scope=team`, scoped by the API. */
+export function SupervisorHome({ profile }: { profile: AuthenticatedProfile }) {
+  const { t } = useI18n()
   const router = useRouter()
   const metrics = useFieldMetrics("team")
-  const data = metrics.data
-  const t = data?.totals
-
-  const openList = (filter: ListFilterId, surveyorId?: string, title?: string) =>
-    router.push({
-      pathname: "/(app)/surveys/list",
-      params: { filter, ...(surveyorId ? { surveyorId } : {}), ...(title ? { title } : {}) },
-    })
-
+  const pending = useMergedSurveyList({ surveyStatus: "SUBMITTED", qcStatus: "PENDING" }, null)
+  const openSurvey = useOpenSurvey(profile)
+  const pull = usePullRefresh(() => Promise.all([metrics.refetch(), pending.refetch()]))
+  const totals = metrics.data?.totals
+  const openList = (filter: ListFilterId) =>
+    router.navigate({ pathname: "/(app)/survey/reviews", params: { filter, at: String(Date.now()) } })
+  const role = primaryRoleName(profile)
   return (
-    <Screen padded={false}>
+    <Screen padded={false} edges={TAB_EDGES}>
+      <AppHeader
+        title={profile.fullName}
+        subtitle={[role ? t(roleDisplayName(role)) : null, areaLabel(profile, t("All wards"))]
+          .filter(Boolean)
+          .join(" · ")}
+      />
       <ScrollView
         contentContainerStyle={styles.body}
-        refreshControl={<RefreshControl refreshing={metrics.isRefetching} onRefresh={() => void metrics.refetch()} />}
+        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
       >
-        <View style={styles.header}>
-          <View style={styles.flex}>
-            <Text variant="caption" tone="secondary">
-              {role === "QC_SUPERVISOR" ? "QC supervisor" : "Supervisor"}
-            </Text>
-            <Text variant="title" numberOfLines={1}>
-              {profile.fullName}
-            </Text>
-          </View>
-          <Button title="Sign out" variant="ghost" onPress={onSignOut} />
-        </View>
-
         {metrics.isPending ? (
-          <ActivityIndicator color={colors.primary} />
+          <SkeletonList rows={4} />
         ) : metrics.isError ? (
-          <View style={[cardStyle, styles.gap]}>
-            <Text variant="caption" tone="danger">
-              {getApiErrorMessage(metrics.error, "Could not load team progress")}
-            </Text>
-            <Button title="Retry" variant="secondary" onPress={() => void metrics.refetch()} />
-          </View>
-        ) : data && t ? (
+          <Notice
+            tone="danger"
+            message={getApiErrorMessage(metrics.error, "Could not load team progress.")}
+            actionLabel="Try again"
+            onAction={() => void metrics.refetch()}
+          />
+        ) : metrics.data && totals ? (
           <>
-            <View style={[cardStyle, styles.team]}>
-              <Stat label="Assigned surveyors" value={data.assignedSurveyorCount ?? 0} />
-              <Stat label="Active today" value={data.activeSurveyorCount ?? 0} />
-              <Stat label="Submitted today" value={t.submittedToday} />
-            </View>
-
-            <Text variant="label" tone="secondary" style={styles.sectionLabel}>
-              Team surveys
-            </Text>
-            <View style={styles.tiles}>
-              <Tile onPress={() => openList("inProgress")} label="Drafts" value={t.fieldDraft} />
-              <Tile onPress={() => openList("underQc")} label="Under QC" value={t.pendingQc} tone="progress" />
-              <Tile onPress={() => openList("returned")} label="Needs correction" value={t.returned + t.rework} tone="danger" />
-              <Tile onPress={() => openList("approved")} label="Approved" value={t.approved} tone="success" />
-            </View>
-            <Text variant="caption" tone="secondary" style={styles.note}>
-              {t.createdToday} created today · {t.resubmitted} resubmitted after correction · {t.total} total
-            </Text>
-
-            <Text variant="label" tone="secondary" style={styles.sectionLabel}>
-              Surveyors
-            </Text>
-            {data.surveyors.length === 0 ? (
+            <Section title="Today">
+              <StatGrid>
+                <StatTile
+                  label="Active surveyors"
+                  value={`${metrics.data.activeSurveyorCount ?? 0} / ${metrics.data.assignedSurveyorCount ?? 0}`}
+                  onPress={() => router.navigate("/(app)/survey/team")}
+                />
+                <StatTile label="Submitted today" value={totals.submittedToday} />
+              </StatGrid>
+            </Section>
+            <Section title="Team surveys">
+              <StatGrid>
+                <StatTile
+                  label="Under QC"
+                  value={totals.pendingQc}
+                  tone="progress"
+                  onPress={() => openList("underQc")}
+                />
+                <StatTile
+                  label="Needs correction"
+                  value={totals.returned + totals.rework}
+                  tone="danger"
+                  onPress={() => openList("needsCorrection")}
+                />
+                <StatTile label="Drafts" value={totals.fieldDraft} onPress={() => openList("drafts")} />
+                <StatTile
+                  label="Approved"
+                  value={totals.approved}
+                  tone="success"
+                  onPress={() => openList("approved")}
+                />
+              </StatGrid>
               <Text variant="caption" tone="secondary">
-                No surveyors are assigned in your area yet.
-              </Text>
-            ) : (
-              <View style={styles.gap}>
-                {data.surveyors.map((s) => {
-                  const active = data.activeSurveyorCount !== null && s.lastActivityAt !== null && s.lastActivityAt >= data.todayStart
-                  return (
-                    <Pressable
-                      key={s.userId}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${s.fullName} surveys`}
-                      onPress={() => openList("all", s.userId, s.fullName)}
-                      style={({ pressed }) => [cardStyle, styles.surveyor, pressed && styles.pressed]}
-                    >
-                      <View style={styles.surveyorTop}>
-                        <View style={styles.flex}>
-                          <Text variant="bodyStrong">{s.fullName}</Text>
-                          <Text variant="caption" tone="secondary" numberOfLines={1}>
-                            {s.wards.length ? `Wards ${s.wards.join(", ")}` : "No ward on record"}
-                          </Text>
-                        </View>
-                        <Pill label={active ? "Active today" : "Idle"} tone={active ? "success" : "neutral"} />
-                      </View>
-                      <Text variant="caption" tone="secondary">
-                        {s.totals.fieldDraft} draft · {s.totals.pendingQc} under QC · {s.totals.returned + s.totals.rework} to fix ·{" "}
-                        {s.totals.approved} approved
-                      </Text>
-                      <Text variant="caption" tone="secondary">
-                        Today: {s.createdToday} created · {s.submittedToday} submitted · {relativeTime(s.lastActivityAt)}
-                      </Text>
-                    </Pressable>
-                  )
+                {t("{created} created today · {resubmitted} resubmitted after correction · {total} total", {
+                  created: totals.createdToday,
+                  resubmitted: totals.resubmitted,
+                  total: totals.total,
                 })}
-              </View>
-            )}
-
-            {data.wards.length > 0 ? (
-              <>
-                <Text variant="label" tone="secondary" style={styles.sectionLabel}>
-                  By ward
-                </Text>
-                <View style={styles.gap}>
-                  {data.wards.map((w) => (
-                    <View key={w.wardId} style={[cardStyle, styles.wardRow]}>
-                      <View style={styles.flex}>
-                        <Text variant="bodyStrong">
-                          Ward {w.wardNumber ?? "—"}
-                          {w.wardName ? ` · ${w.wardName}` : ""}
-                        </Text>
-                        <Text variant="caption" tone="secondary">
-                          {w.ulbName ?? ""}
-                        </Text>
-                      </View>
-                      <Text variant="caption" tone="secondary">
-                        {w.totals.pendingQc} QC · {w.totals.returned + w.totals.rework} fix · {w.totals.approved} ok
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              </>
-            ) : null}
+              </Text>
+            </Section>
           </>
         ) : null}
+        {pending.items.length > 0 ? (
+          <Section title="Waiting for review" actionLabel="See all" onAction={() => openList("underQc")}>
+            {pending.items.slice(0, 5).map((survey) => (
+              <SurveyRow key={survey.id} survey={survey} showAssignee onPress={() => openSurvey(survey)} />
+            ))}
+          </Section>
+        ) : null}
+        {metrics.data && metrics.data.wards.length > 0 ? <WardTotals wards={metrics.data.wards} /> : null}
       </ScrollView>
     </Screen>
   )
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <View style={styles.stat}>
-      <Text variant="heading">{value}</Text>
-      <Text variant="caption" tone="secondary" style={styles.center}>
-        {label}
-      </Text>
-    </View>
-  )
-}
-
-function Tile({
-  label,
-  value,
-  tone,
-  onPress,
-}: {
-  label: string
-  value: number
-  tone?: "progress" | "danger" | "success"
-  onPress: () => void
-}) {
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={styles.tile}>
-      <MetricTile label={label} value={value} tone={tone} />
-    </Pressable>
-  )
-}
-
-const styles = StyleSheet.create({
-  body: { padding: spacing.lg, paddingBottom: spacing.xxxl },
-  header: { flexDirection: "row", alignItems: "center", gap: spacing.md, marginBottom: spacing.lg },
-  flex: { flex: 1 },
-  team: { flexDirection: "row", justifyContent: "space-between", padding: spacing.lg },
-  stat: { flex: 1, alignItems: "center" },
-  center: { textAlign: "center" },
-  sectionLabel: { marginTop: spacing.xl, marginBottom: spacing.sm },
-  tiles: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
-  tile: { flexGrow: 1, flexBasis: "45%" },
-  note: { marginTop: spacing.sm },
-  gap: { gap: spacing.sm },
-  surveyor: { gap: spacing.xs, padding: spacing.lg },
-  surveyorTop: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  pressed: { backgroundColor: colors.surfaceMuted },
-  wardRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, padding: spacing.lg },
-})
+const styles = StyleSheet.create({ body: { padding: spacing.lg, gap: spacing.xl } })

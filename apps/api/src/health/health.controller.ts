@@ -1,10 +1,11 @@
-import { Controller, Get, Header, type OnModuleDestroy, ServiceUnavailableException } from "@nestjs/common"
+import { Controller, Get, Header, Headers, type OnModuleDestroy, ServiceUnavailableException } from "@nestjs/common"
 import { ConfigService } from "@nestjs/config"
 import { ApiTags } from "@nestjs/swagger"
 import { SkipThrottle } from "@nestjs/throttler"
 import { Redis } from "ioredis"
 import { collectDefaultMetrics, Registry } from "prom-client"
 import { Public } from "../common/decorators/public.decorator.js"
+import { assertMetricsBearer } from "../common/utils/metrics-auth.util.js"
 import { redisConnectionOptions } from "../jobs/redis-connection.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import { StorageService } from "../storage/storage.service.js"
@@ -47,7 +48,8 @@ export class HealthController implements OnModuleDestroy {
   @Public()
   @Get("metrics")
   @Header("Content-Type", metricsRegistry.contentType)
-  async getMetrics(): Promise<string> {
+  async getMetrics(@Headers("authorization") authorization?: string): Promise<string> {
+    assertMetricsBearer(authorization, this.configService.get<string>("METRICS_BEARER_TOKEN"))
     return metricsRegistry.metrics()
   }
 

@@ -24,7 +24,7 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/dialog"
 import { motion, useReducedMotion } from "framer-motion"
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { toast } from "sonner"
 
 const FIELD_ROLES = new Set(["SURVEYOR", "FIELD_SUPERVISOR", "QC_SUPERVISOR"])
@@ -65,12 +65,16 @@ export function GrantPermissionModal({
   const editorMode = allotmentModeForRole(roleName)
   const canEdit = FIELD_ROLES.has(roleName)
 
-  useEffect(() => {
-    if (!user || !open) return
-    const drafts = draftsFromUser(user)
-    setAllotments(drafts)
-    setBaseline(drafts)
-  }, [user, open])
+  const hydrateKey = open && user ? user.id : ""
+  const [hydratedKey, setHydratedKey] = useState("")
+  if (hydrateKey !== hydratedKey) {
+    setHydratedKey(hydrateKey)
+    if (user && open) {
+      const drafts = draftsFromUser(user)
+      setAllotments(drafts)
+      setBaseline(drafts)
+    }
+  }
 
   const isDirty = !allotmentsEqual(allotments, baseline)
   const canSave = canEdit && isDirty && allotmentsComplete(allotments, editorMode)

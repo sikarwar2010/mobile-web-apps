@@ -26,10 +26,19 @@ describe("tenant-scope.util", () => {
     ...overrides,
   })
 
-  it("marks global when all geo fields are null", () => {
-    const scope = resolveTenantScope([baseRole({})])
-    expect(scope.isGlobal).toBe(true)
-    expect(buildTenantWhere(scope)).toBeUndefined()
+  it("marks global only for an all-null ADMIN assignment", () => {
+    const admin = resolveTenantScope([baseRole({ roleName: "ADMIN" })])
+    expect(admin.isGlobal).toBe(true)
+    expect(buildTenantWhere(admin)).toBeUndefined()
+  })
+
+  it("denies geo-less field roles instead of treating them as global", () => {
+    for (const roleName of ["SURVEYOR", "FIELD_SUPERVISOR", "QC_SUPERVISOR", "PENDING_APPROVAL"]) {
+      const scope = resolveTenantScope([baseRole({ roleName })])
+      expect(scope.isGlobal).toBe(false)
+      expect(buildTenantWhere(scope)).toEqual({ AND: [{ id: "__no_access__" }] })
+      expect(assignmentCoversGeo(baseRole({ roleName }), { ulbId: "ulb1" })).toBe(false)
+    }
   })
 
   it("collects ulb and ward scopes", () => {
@@ -168,12 +177,27 @@ describe("tenant-scope.util", () => {
       phone: null,
       isActive: true,
       permissions: ["role:assign"],
-      tenantRoles: [baseRole({ permissions: ["role:assign"], ...role })],
+      tenantRoles: [baseRole({ roleName: "ADMIN", permissions: ["role:assign"], ...role })],
     })
     expect(userHasGlobalPermission(user({}), "role:assign")).toBe(true)
     expect(userHasGlobalPermission(user({ ulbId: "ulb1" }), "role:assign")).toBe(false)
     expect(userHasGlobalPermission(user({ isActive: false }), "role:assign")).toBe(false)
     expect(userHasGlobalPermission(user({}), "settings:manage")).toBe(false)
+    expect(
+      userHasGlobalPermission(
+        {
+          id: "u1",
+          clerkUserId: "c1",
+          email: "a@b.c",
+          fullName: "A",
+          phone: null,
+          isActive: true,
+          permissions: ["role:assign"],
+          tenantRoles: [baseRole({ permissions: ["role:assign"] })],
+        },
+        "role:assign"
+      )
+    ).toBe(false)
   })
 
   it("returns impossible filter when no scope", () => {

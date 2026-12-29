@@ -1,10 +1,24 @@
 import { jest } from "@jest/globals"
-import { NotFoundException, ServiceUnavailableException } from "@nestjs/common"
+import { NotFoundException, ServiceUnavailableException, UnauthorizedException } from "@nestjs/common"
+import { signPhotoAccessToken } from "@workspace/excel-reports"
 import { PhotoType } from "@workspace/database"
 import { StorageService } from "../storage/storage.service.js"
 import { SurveysService } from "../surveys/surveys.service.js"
+import { ConfigService } from "@nestjs/config"
+import { ConfigAuditService } from "../config-audit/config-audit.service.js"
 import { PhotosRepository } from "./photos.repository.js"
 import { PhotosService } from "./photos.service.js"
+
+const configService = { get: () => undefined } as unknown as ConfigService
+const configAudit = { log: () => Promise.resolve({}) } as unknown as ConfigAuditService
+
+function createPhotosService(
+  photosRepository: PhotosRepository,
+  surveysService: SurveysService,
+  storageService: StorageService
+) {
+  return new PhotosService(photosRepository, surveysService, storageService, configService, configAudit)
+}
 
 describe("PhotosService download URLs", () => {
   it("authorizes the survey before issuing a short-lived signed URL", async () => {
@@ -30,7 +44,7 @@ describe("PhotosService download URLs", () => {
         return Promise.resolve("https://storage.example.com/signed-photo")
       },
     } as unknown as StorageService
-    const service = new PhotosService(photosRepository, surveysService, storageService)
+    const service = createPhotosService(photosRepository, surveysService, storageService)
 
     await expect(service.getDownloadUrl("photo-1", { id: "user-1" } as never, 300)).resolves.toEqual({
       photoId: "photo-1",
@@ -58,7 +72,7 @@ describe("PhotosService download URLs", () => {
     const storageService = {
       getPresignedDownloadUrl: (key: string) => Promise.resolve(`https://signed/${key}`),
     } as unknown as StorageService
-    const service = new PhotosService(photosRepository, surveysService, storageService)
+    const service = createPhotosService(photosRepository, surveysService, storageService)
 
     await expect(service.getDownloadUrl("photo-1", { id: "user-1" } as never)).resolves.toEqual({
       photoId: "photo-1",
@@ -93,7 +107,7 @@ describe("PhotosService getFileStream", () => {
           key,
         }),
     } as unknown as StorageService
-    const service = new PhotosService(photosRepository, surveysService, storageService)
+    const service = createPhotosService(photosRepository, surveysService, storageService)
 
     const file = await service.getFileStream("photo-1", { id: "user-1" } as never)
     expect(file.contentType).toBe("image/jpeg")
@@ -129,7 +143,7 @@ describe("PhotosService getFileStream", () => {
         })
       },
     } as unknown as StorageService
-    const service = new PhotosService(photosRepository, surveysService, storageService)
+    const service = createPhotosService(photosRepository, surveysService, storageService)
 
     const file = await service.getFileStream("photo-1", { id: "user-1" } as never)
     expect(tried[0]).toBe("etah-images/district-05/ward-12/legacy/front.webp")
@@ -155,9 +169,84 @@ describe("PhotosService getFileStream", () => {
         return Promise.reject(err)
       },
     } as unknown as StorageService
-    const service = new PhotosService(photosRepository, surveysService, storageService)
+    const service = createPhotosService(photosRepository, surveysService, storageService)
 
     await expect(service.getFileStream("photo-1", { id: "user-1" } as never)).rejects.toBeInstanceOf(NotFoundException)
+  })
+})
+
+describe("PhotosService HMAC access tokens", () => {
+  const secret = "unit-photo-secret"
+  const secretConfig = {
+    get: (key: string) => (key === "PHOTO_ACCESS_TOKEN_SECRET" ? secret : undefined),
+  } as unknown as ConfigService
+
+  function hmacService(options?: { photoId?: string; audit?: { log: (row: unknown) => Promise<unknown> } }) {
+    const photosRepository = {
+      findById: () =>
+        Promise.resolve({
+          id: options?.photoId ?? "photo-1",
+          surveyId: "survey-1",
+          objectKey: "uploads/state/district/ulb/ward/survey/survey-1/front.jpg",
+          url: "uploads/state/district/ulb/ward/survey/survey-1/front.jpg",
+          sourceUrl: null,
+          mimeType: "image/jpeg",
+        }),
+      update: () => Promise.resolve({}),
+    } as unknown as PhotosRepository
+    const surveysService = {
+      getSurveyOrFail: () => Promise.resolve({ id: "survey-1", deletedAt: null }),
+    } as unknown as SurveysService
+    const storageService = {
+      getObjectStream: () =>
+        Promise.resolve({
+          body: { pipe: () => undefined },
+          contentType: "image/jpeg",
+          contentLength: 4,
+        }),
+    } as unknown as StorageService
+    const audit = options?.audit ?? { log: () => Promise.resolve({}) }
+    return new PhotosService(
+      photosRepository,
+      surveysService,
+      storageService,
+      secretConfig,
+      audit as unknown as ConfigAuditService
+    )
+  }
+
+  it("streams a photo for a valid token and writes a download audit row", async () => {
+    const logged: unknown[] = []
+    const service = hmacService({
+      audit: {
+        log: row => {
+          logged.push(row)
+          return Promise.resolve({})
+        },
+      },
+    })
+    const token = signPhotoAccessToken({ photoId: "photo-1", exp: Date.now() + 60_000, jobId: "job-1" }, secret)
+    const file = await service.getFileStreamByAccessToken("photo-1", token)
+    expect(file.contentType).toBe("image/jpeg")
+    expect(logged).toEqual([
+      expect.objectContaining({
+        entityType: "Photo",
+        entityId: "photo-1",
+        action: "DOWNLOAD",
+      }),
+    ])
+  })
+
+  it("rejects forged, expired, and mismatched tokens", async () => {
+    const service = hmacService()
+    const valid = signPhotoAccessToken({ photoId: "photo-1", exp: Date.now() + 60_000 }, secret)
+    await expect(service.getFileStreamByAccessToken("photo-1", `${valid}x`)).rejects.toBeInstanceOf(
+      UnauthorizedException
+    )
+    const expired = signPhotoAccessToken({ photoId: "photo-1", exp: Date.now() - 1 }, secret)
+    await expect(service.getFileStreamByAccessToken("photo-1", expired)).rejects.toBeInstanceOf(UnauthorizedException)
+    const other = signPhotoAccessToken({ photoId: "photo-2", exp: Date.now() + 60_000 }, secret)
+    await expect(service.getFileStreamByAccessToken("photo-1", other)).rejects.toBeInstanceOf(UnauthorizedException)
   })
 })
 
@@ -218,7 +307,7 @@ describe("PhotosService replace", () => {
         return Promise.resolve({ deleted: true })
       },
     } as unknown as StorageService
-    return { service: new PhotosService(photosRepository, surveysService, storageService), deleted, create }
+    return { service: createPhotosService(photosRepository, surveysService, storageService), deleted, create }
   }
 
   it("replaces the existing FRONT row and removes the previous object", async () => {
@@ -263,7 +352,7 @@ describe("PhotosService replace", () => {
     const storageService = {
       deleteObject: () => Promise.resolve({ deleted: false }),
     } as unknown as StorageService
-    const service = new PhotosService(photosRepository, surveysService, storageService)
+    const service = createPhotosService(photosRepository, surveysService, storageService)
     await expect(service.delete("photo-1", user)).rejects.toBeInstanceOf(ServiceUnavailableException)
     expect(deletePhoto).not.toHaveBeenCalled()
   })

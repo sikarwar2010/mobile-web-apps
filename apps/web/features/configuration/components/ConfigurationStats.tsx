@@ -65,6 +65,35 @@ export function ConfigurationStats({
   )
 }
 
+export function CategoryGlyph({ iconKey, className }: { iconKey?: string | null; className?: string }) {
+  switch (iconKey) {
+    case "Calendar":
+      return <Calendar className={className} aria-hidden />
+    case "Users":
+      return <Users className={className} aria-hidden />
+    case "Building2":
+      return <Building2 className={className} aria-hidden />
+    case "Home":
+      return <Home className={className} aria-hidden />
+    case "Route":
+      return <Route className={className} aria-hidden />
+    case "Ruler":
+      return <Ruler className={className} aria-hidden />
+    case "Hammer":
+      return <Hammer className={className} aria-hidden />
+    case "MapPin":
+      return <MapPin className={className} aria-hidden />
+    case "Layers":
+      return <Layers className={className} aria-hidden />
+    case "KeyRound":
+      return <KeyRound className={className} aria-hidden />
+    case "DoorOpen":
+      return <DoorOpen className={className} aria-hidden />
+    default:
+      return <Database className={className} aria-hidden />
+  }
+}
+
 export function categoryIcon(iconKey?: string | null): LucideIcon {
   if (!iconKey) return Database
   return ICONS[iconKey] ?? Database

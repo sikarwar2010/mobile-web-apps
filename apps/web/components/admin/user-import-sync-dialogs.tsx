@@ -14,7 +14,7 @@ import {
 } from "@workspace/ui/components/dialog"
 import { cn } from "@workspace/ui/lib/utils"
 import { CloudDownload, FileUp, Loader2 } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import { toast } from "sonner"
 
 function statusClass(status: UserImportRowPreview["status"]) {
@@ -30,13 +30,15 @@ export function UserImportDialog({ open, onOpenChange }: { open: boolean; onOpen
   const [preview, setPreview] = useState<UserImportResult | null>(null)
   const [dragOver, setDragOver] = useState(false)
 
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
     if (!open) {
       setFile(null)
       setPreview(null)
       setDragOver(false)
     }
-  }, [open])
+  }
 
   const runDryRun = useCallback(
     async (next: File) => {

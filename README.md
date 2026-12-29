@@ -51,6 +51,11 @@ docker compose -f docker-compose.dokploy.yml config   # needs the four required 
 - [Development](docs/development.md): environment variables, database migrations, tests, mobile
 - [Deployment](docs/deployment.md): Docker images, Dokploy, first production start, backups, rollback
 - [Troubleshooting](docs/troubleshooting.md)
+- [Security hardening](docs/security-hardening.md)
+- [Access-control policy](docs/access-control-policy.md)
+- [Credential rotation](docs/credential-rotation.md)
+- [Backup and recovery](docs/backup-and-recovery.md)
+- [Production readiness](docs/production-readiness.md)
 - [Mobile app](apps/mobile/README.md): Clerk keys, Google sign-in, EAS builds
 
 Agents and contributors: read [AGENTS.md](AGENTS.md) before changing Next.js, Turborepo or Expo configuration.

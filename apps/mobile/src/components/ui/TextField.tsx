@@ -1,58 +1,79 @@
-import { colors, radius, spacing, theme, typography } from "@/theme";
-import { StyleSheet, TextInput, View, type TextInputProps } from "react-native";
-import { Text } from "./Text";
+import { useI18n } from "@/lib/i18n"
+import { colors, radius, spacing, theme, typography } from "@/theme"
+import { useState } from "react"
+import { StyleSheet, TextInput, View, type TextInputProps } from "react-native"
+import { FieldLabel, FieldMessage } from "./FieldLabel"
 
 type Props = TextInputProps & {
-  label: string;
-  error?: string;
-  required?: boolean;
-};
+  label: string
+  error?: string
+  required?: boolean
+  helper?: string
+}
 
-export function TextField({ label, error, required, style, accessibilityLabel, ...rest }: Props) {
-  const showLabel = label.trim().length > 0;
+export function TextField({
+  label,
+  error,
+  required,
+  helper,
+  style,
+  accessibilityLabel,
+  placeholder,
+  editable = true,
+  onFocus,
+  onBlur,
+  ...rest
+}: Props) {
+  const { t } = useI18n()
+  const [focused, setFocused] = useState(false)
   return (
     <View style={styles.wrap}>
-      {showLabel ? (
-        <Text variant="label" style={styles.label}>
-          {label}
-          {required ? <Text tone="danger"> *</Text> : null}
-        </Text>
-      ) : null}
+      <FieldLabel label={label} required={required} />
       <TextInput
         placeholderTextColor={colors.textSecondary}
         autoCapitalize="none"
         autoCorrect={false}
-        accessibilityLabel={accessibilityLabel ?? (required ? `${label} required` : label)}
+        accessibilityLabel={accessibilityLabel ?? `${t(label)}${required ? `, ${t("required")}` : ""}`}
+        placeholder={placeholder ? t(placeholder) : undefined}
         {...rest}
-        style={[styles.input, error ? styles.inputError : null, style]}
+        editable={editable}
+        onFocus={(event) => {
+          setFocused(true)
+          onFocus?.(event)
+        }}
+        onBlur={(event) => {
+          setFocused(false)
+          onBlur?.(event)
+        }}
+        style={[
+          styles.input,
+          rest.multiline && styles.multiline,
+          !editable && styles.readOnly,
+          focused && styles.focused,
+          error ? styles.error : null,
+          style,
+        ]}
       />
-      {error ? (
-        <Text variant="caption" tone="danger">
-          {error}
-        </Text>
-      ) : null}
+      <FieldMessage error={error} helper={helper} />
     </View>
-  );
+  )
 }
 
 const styles = StyleSheet.create({
-  wrap: {
-    gap: spacing.sm,
-  },
-  label: {
-    color: colors.text,
-  },
+  wrap: { gap: spacing.xs + 2 },
   input: {
     minHeight: theme.controlHeight,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     borderRadius: radius.md,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
     backgroundColor: colors.surface,
     color: colors.text,
     fontSize: typography.body.fontSize,
   },
-  inputError: {
-    borderColor: colors.danger,
-  },
-});
+  multiline: { minHeight: 104, textAlignVertical: "top", paddingTop: spacing.md },
+  readOnly: { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+  focused: { borderColor: colors.action },
+  error: { borderColor: colors.danger },
+})
