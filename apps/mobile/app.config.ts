@@ -105,6 +105,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     plugins: [
       "expo-router",
+      // Native Metro launcher; keep Clerk's surveyapp:// SSO scheme separate.
+      ["expo-dev-client", { addGeneratedScheme: appEnv === "development" }],
       "@clerk/expo",
       [
         "expo-splash-screen",

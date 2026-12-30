@@ -144,9 +144,9 @@ When Google still creates a separate Clerk user (legacy duplicates), Nest rebind
 ```bash
 pnpm install
 pnpm --filter mobile dev       # Expo Metro (same as pnpm dev:mobile)
-pnpm mobile:android            # Boot emulator (wait until ready) + Expo --android
-pnpm mobile:android:boot       # Boot / wait for emulator only (use when Metro already runs)
-pnpm mobile:ios                # Expo start --ios (macOS)
+pnpm mobile:android            # Verify/install native dev client, then start Metro and open Android
+pnpm mobile:android:boot       # Boot + verify/install dev client without starting a second Metro
+pnpm mobile:ios                # Expo run:ios (macOS)
 pnpm --filter mobile web       # Expo web
 pnpm --filter mobile lint
 pnpm --filter mobile typecheck
@@ -162,20 +162,28 @@ pnpm --filter mobile typecheck
 pnpm mobile:android
 ```
 
-This waits until `adb` reports a fully booted device (`sys.boot_completed=1`) before Expo connects. That avoids the common Windows error:
+This is the supported Android development command. It waits for Android to finish booting,
+checks the **installed** development client's intent handler, and builds/installs the debug APK
+when it is missing, stale, or lacks the handler. The first native build may take several minutes;
+subsequent launches skip Gradle when the native fingerprint and installed intent match.
 
-`could not connect to TCP port 5554 … actively refused`
+It then verifies `exp+mobile://expo-development-client/` resolves to
+`com.sdvedutech.surveymobile`, reverses the Metro port over ADB and starts Expo in development-client
+mode on localhost. The OAuth callback `surveyapp://sso-callback` is unchanged.
 
-It also runs `adb reverse` for Metro ports and sets `REACT_NATIVE_PACKAGER_HOSTNAME=localhost` so Expo Go on the emulator does not try a Docker/WSL LAN IP (which shows as Expo Go’s “Something went wrong” screen).
-
-**B — Metro already running** (`pnpm dev` / `pnpm --filter mobile dev`)
+If you already have Metro running (for example, root `pnpm dev`), run:
 
 ```bash
-pnpm mobile:android:boot   # wait until emulator is ready
-# then press "a" in the Expo terminal
+pnpm mobile:android:boot
+# Only after successful native intent verification, press "a" in the existing Expo terminal.
 ```
 
-Do **not** press `a` while the emulator is still starting — Expo will race ADB and fail on port 5554.
+Plain `expo start` only starts Metro: it cannot install missing native libraries or APKs.
+For deliberate native rebuilds, use `pnpm mobile:android --rebuild`. The helper never uninstalls
+the app or wipes Android data. If Gradle, ADB installation, or intent resolution fails, it stops
+before starting Metro and prints the failing stage. Correct that stage rather than clearing Metro's
+cache. If Android reports a signing mismatch, use the matching debug signing key or a separate
+emulator; uninstalling the existing app would delete its local data.
 
 ### Emulator stuck / offline recovery
 

@@ -1,21 +1,25 @@
 /**
- * Ensure an Android emulator/device is online and fully booted, then start Expo.
+ * Ensure Android is booted and the current development client is installed, then start Expo.
  * Cross-platform (Windows / macOS / Linux). Does not hardcode AVD names.
  *
  * Fixes the common race where Expo opens Pixel_* before ADB accepts :5554
  * ("could not connect to TCP port 5554 … actively refused").
  */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { ensureDevClient, resolvesDevClient, DEV_CLIENT_URI, ANDROID_PACKAGE } from "./android-client.mjs";
 import path from "node:path";
 
+const APP_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const BOOT_TIMEOUT_MS = 180_000;
 const POLL_MS = 2_000;
 /** Expo Metro default; reverse so the emulator reaches the host packager. */
 const METRO_PORT = Number.parseInt(process.env.EXPO_METRO_PORT ?? "8081", 10) || 8081;
 
 function sdkRoot() {
-  const root = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || "";
+  const root = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || (process.platform === "win32" && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "Android", "Sdk") : "");
   return root.trim();
 }
 
@@ -204,7 +208,7 @@ async function waitForBootedDevice(adb) {
 }
 
 async function ensureAndroidDevice({ adb, emulator }) {
-  resetAdb(adb);
+  run(adb, ["start-server"]);
 
   if (hasOfflineEmulator(adb)) {
     console.log(
@@ -237,7 +241,7 @@ async function ensureAndroidDevice({ adb, emulator }) {
 }
 
 /**
- * Point Expo Go at localhost and reverse Metro into the emulator.
+ * Point the native development client at localhost and reverse Metro into the emulator.
  * Avoids Docker/WSL LAN IPs that the emulator cannot reach (ConnectException →
  * Expo Go "Something went wrong" screen).
  */
@@ -251,6 +255,9 @@ function prepareMetroForEmulator(adb, serial) {
       `tcp:${port}`,
       `tcp:${port}`,
     ]);
+    if (status !== 0 && port === METRO_PORT) {
+      throw new Error(`adb reverse tcp:${port} failed: ${stderr.trim() || status}`);
+    }
     if (status !== 0) {
       console.warn(
         `[android] adb reverse tcp:${port} failed: ${(stderr || "").trim() || `exit ${status}`}`,
@@ -262,21 +269,89 @@ function prepareMetroForEmulator(adb, serial) {
   );
 }
 
+function nativeFingerprint() {
+  const hash = createHash("sha256");
+  for (const relative of ["package.json", "app.config.ts", "../../pnpm-lock.yaml", ".env", ".env.local", ".env.development", ".env.development.local"]) {
+    const file = path.join(APP_ROOT, relative);
+    hash.update(relative);
+    if (existsSync(file)) hash.update(readFileSync(file));
+  }
+  for (const key of ["EXPO_PUBLIC_API_URL", "EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_API_KEY", "EXPO_PUBLIC_GOOGLE_MAPS_API_KEY"]) {
+    hash.update(key + "=" + (process.env[key] ?? ""));
+  }
+  return hash.digest("hex");
+}
+
+function runRequired(bin, args, cwd, serial) {
+  const result = spawnSync(bin, args, {
+    cwd,
+    stdio: "inherit",
+    shell: process.platform === "win32" && (bin === "pnpm" || bin.endsWith(".bat")),
+    env: { ...process.env, APP_ENV: "development", ANDROID_HOME: sdkRoot(), ANDROID_SDK_ROOT: sdkRoot(), ANDROID_SERIAL: serial },
+  });
+  if (result.error || result.status !== 0) {
+    throw new Error(`${bin} ${args.join(" ")} failed (${result.error?.message ?? result.status ?? result.signal}). Fix the native build error above; Metro has not been started.`);
+  }
+}
+
+function ensureNativeClient(adb, serial) {
+  if (!/^[A-Za-z0-9_.:-]+$/.test(serial)) throw new Error("Unexpected ADB device serial.");
+  if (!existsSync(path.join(APP_ROOT, "node_modules", "expo-dev-client", "package.json"))) {
+    throw new Error("expo-dev-client is not installed. Run pnpm install --frozen-lockfile from the repository root, then retry.");
+  }
+  const stamp = path.join(APP_ROOT, ".expo", `android-development-client-${serial.replace(/[^A-Za-z0-9_.-]/g, "_")}.json`);
+  const canResolve = () => {
+    const result = run(adb, ["-s", serial, "shell", "cmd", "package", "resolve-activity", "--brief", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", DEV_CLIENT_URI, "-p", ANDROID_PACKAGE]);
+    return resolvesDevClient(result);
+  };
+  const readStamp = () => {
+    try { return JSON.parse(readFileSync(stamp, "utf8")).fingerprint; }
+    catch { return null; }
+  };
+  ensureDevClient({
+    canResolve,
+    fingerprint: nativeFingerprint,
+    readStamp,
+    force: process.argv.includes("--rebuild"),
+    buildAndInstall() {
+      console.log("[android] Native development client missing or outdated; building and installing it (first build can take several minutes)...");
+      // Preserve generated native folders and local edits; prebuild syncs config plugins.
+      runRequired("pnpm", ["exec", "expo", "prebuild", "--platform", "android", "--no-install"], APP_ROOT, serial);
+      const androidRoot = path.join(APP_ROOT, "android");
+      runRequired(process.platform === "win32" ? "gradlew.bat" : "./gradlew", [":app:assembleDebug"], androidRoot, serial);
+      const apk = path.join(androidRoot, "app", "build", "outputs", "apk", "debug", "app-debug.apk");
+      if (!existsSync(apk)) throw new Error(`Debug APK not found: ${apk}`);
+      const install = run(adb, ["-s", serial, "install", "-r", apk]);
+      if (install.status !== 0 || !/\bSuccess\b/.test(install.stdout)) {
+        throw new Error(`APK installation failed: ${install.stdout} ${install.stderr}. No app data was removed. Check for a signing conflict or insufficient storage.`);
+      }
+    },
+    writeStamp(fingerprint) {
+      mkdirSync(path.dirname(stamp), { recursive: true });
+      writeFileSync(stamp, JSON.stringify({ fingerprint }) + "\n");
+    },
+  });
+  console.log("[android] Native development-client intent verified on " + serial);
+}
+
 function startExpoAndroid(serial) {
   console.log(`[android] Starting Expo with ANDROID_SERIAL=${serial}`);
-  const child = spawn("pnpm", ["exec", "expo", "start", "--android"], {
+  const child = spawn("pnpm", ["exec", "expo", "start", "--dev-client", "--android", "--localhost", "--port", String(METRO_PORT)], {
     stdio: "inherit",
-    shell: true,
+    shell: process.platform === "win32",
+    cwd: APP_ROOT,
     env: {
       ...process.env,
       ANDROID_HOME: sdkRoot(),
       ANDROID_SDK_ROOT: sdkRoot(),
       ANDROID_SERIAL: serial,
+      APP_ENV: "development",
       // Force packager URL to localhost so adb reverse can deliver the bundle.
       REACT_NATIVE_PACKAGER_HOSTNAME:
-        process.env.REACT_NATIVE_PACKAGER_HOSTNAME?.trim() || "localhost",
+        "localhost",
     },
   });
+  child.on("error", (error) => { console.error("[android] Metro launch failed:", error.message); process.exit(1); });
   child.on("exit", (code, signal) => {
     if (signal) {
       process.kill(process.pid, signal);
@@ -289,9 +364,15 @@ function startExpoAndroid(serial) {
 const ensureOnly = process.argv.includes("--ensure-only");
 const tools = requireSdk();
 const serial = await ensureAndroidDevice(tools);
-prepareMetroForEmulator(tools.adb, serial);
+try {
+  ensureNativeClient(tools.adb, serial);
+  prepareMetroForEmulator(tools.adb, serial);
+} catch (error) {
+  console.error("[android]", error.message);
+  process.exit(1);
+}
 if (ensureOnly) {
-  console.log(`[android] Device ready (${serial}). Press "a" in Expo, or open Expo Go.`);
+  console.log(`[android] Device ready (${serial}). Development client installed. Press "a" in your existing Expo terminal.`);
   process.exit(0);
 }
 startExpoAndroid(serial);
