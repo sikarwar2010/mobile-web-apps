@@ -11,6 +11,7 @@ import { optionLabel } from "../lib/labels"
 import { sortOwners } from "../lib/owner-mapping"
 import { displayPropertyId, propertyIdPreview } from "../lib/property-identity"
 import type { StepId, SurveySnapshot } from "../lib/requirements"
+import { occupancyShowsTenants, summarizeRecordedRents, type OccupancyStatus } from "@workspace/validation"
 import { PHOTO_TYPES, type SurveyRecord } from "../types"
 import { ServerPhoto } from "./photo-image"
 import { SurveyLocationMap } from "./SurveyLocationMap"
@@ -100,6 +101,38 @@ export function ReviewSection({
             }
           />
         ))}
+      </ReviewCard>
+      <ReviewCard title="Rental & Occupancy Details" onEdit={edit ? () => edit("rental") : undefined}>
+        <DetailRow
+          label="Occupancy status"
+          value={t(
+            record.occupancyStatus === "OWNER_OCCUPIED"
+              ? "Owner occupied / Not rented"
+              : record.occupancyStatus === "FULLY_RENTED"
+                ? "Fully rented"
+                : record.occupancyStatus === "PARTIALLY_RENTED"
+                  ? "Partially rented"
+                  : "Not recorded"
+          )}
+        />
+        {occupancyShowsTenants((record.occupancyStatus ?? "NOT_RECORDED") as OccupancyStatus) ? (
+          <>
+            {(record.rentals ?? []).map((rental) => (
+              <DetailRow
+                key={rental.id}
+                label={rental.tenantName}
+                value={rental.monthlyRent ? `₹${rental.monthlyRent}` : "Not disclosed"}
+              />
+            ))}
+            <DetailRow
+              label="Total recorded monthly rent"
+              value={
+                summarizeRecordedRents((record.rentals ?? []).map((row) => row.monthlyRent)).monthlyTotal ??
+                "Not disclosed"
+              }
+            />
+          </>
+        ) : null}
       </ReviewCard>
       <ReviewCard title="Address" onEdit={edit ? () => edit("address") : undefined}>
         <DetailRow label="District" value={display(record.district?.name)} />

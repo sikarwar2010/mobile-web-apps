@@ -4,7 +4,11 @@ import {
   formatExportParcel,
   formatExportText,
   formatExportUnitNumber,
+  formatPrimaryOwnerName,
+  OCCUPANCY_STATUS_LABELS,
   resolveExportSurveyId,
+  summarizeRecordedRents,
+  type OccupancyStatus,
   type ExportTaxSummary,
 } from "@workspace/validation"
 import { display, number } from "./convex-full.js"
@@ -127,6 +131,10 @@ export const COMMON_SURVEY_COLUMNS: PremiumColumn[] = [
   // 38–39: GPS / Location
   { header: "Latitude", kind: "number" },
   { header: "Longitude", kind: "number" },
+  { header: "Occupancy Status", kind: "text" },
+  { header: "Tenant Names", kind: "text" },
+  { header: "Recorded Monthly Rent", kind: "text" },
+  { header: "Annualized Recorded Rent", kind: "text" },
 ]
 
 /** @deprecated Use COMMON_SURVEY_COLUMNS */
@@ -173,7 +181,13 @@ export function toCommonSurveyRow(row: SurveyExportBundle, serialNumber: number)
     resolvePremiumSurveyId(row),
     row.submittedAt ?? row.capturedAt ?? "",
     // 7–18: Owner / Respondent
-    na(owner?.name ?? row.respondentName),
+    na(
+      formatPrimaryOwnerName({
+        coOwners: row.coOwners,
+        respondentName: row.respondentName,
+        relationshipWithOwner: row.relationshipWithOwner,
+      })
+    ),
     na(owner?.fatherOrHusbandName),
     formatExportMobile(owner?.mobile ?? row.mobileNumber),
     formatWardNumberAndName(wardNo, wardName),
@@ -212,6 +226,16 @@ export function toCommonSurveyRow(row: SurveyExportBundle, serialNumber: number)
     // 38–39: GPS / Location
     number(row.latitude),
     number(row.longitude),
+    OCCUPANCY_STATUS_LABELS[(row.occupancyStatus as OccupancyStatus) ?? "NOT_RECORDED"] ?? "Not recorded",
+    na(
+      (row.rentals ?? [])
+        .map((item) => item.tenantName)
+        .filter(Boolean)
+        .join("; ")
+    ),
+    summarizeRecordedRents((row.rentals ?? []).map((item) => item.monthlyRent ?? null)).monthlyTotal ?? "Not disclosed",
+    summarizeRecordedRents((row.rentals ?? []).map((item) => item.monthlyRent ?? null)).annualizedTotal ??
+      "Not disclosed",
   ]
 }
 
@@ -262,6 +286,10 @@ export function toQcPremiumRow(
 export function isMissingMandatoryValue(value: unknown): boolean {
   if (value == null) return true
   if (value === "") return true
-  if (typeof value === "string" && (value.trim() === "" || value === "N/A" || value === "—")) return true
+  if (
+    typeof value === "string" &&
+    (value.trim() === "" || value === "N/A" || value === "—" || value === "Not recorded")
+  )
+    return true
   return false
 }

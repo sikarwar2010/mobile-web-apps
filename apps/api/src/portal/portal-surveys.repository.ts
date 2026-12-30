@@ -1,5 +1,7 @@
 import { BadRequestException, Injectable } from "@nestjs/common"
 import type { Prisma } from "@workspace/database"
+import { ownerSearchClauses } from "../common/utils/owner-search.util.js"
+import { displayPrimaryOwnerName } from "../common/utils/primary-owner.util.js"
 import { buildOrderBy, getSkipTake, toPaginatedResult } from "../common/utils/pagination.util.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import type { PortalSurveyQueryDto } from "./dto/portal-survey-query.dto.js"
@@ -11,6 +13,7 @@ export type PortalSurveySummary = {
   surveyStatus: string
   qcStatus: string
   respondentName: string | null
+  ownerName: string
   assessmentYear: string
   ward: { id: string; wardNumber: string; wardName: string }
 }
@@ -41,6 +44,7 @@ export class PortalSurveysRepository {
               { propertyId: { contains: query.search, mode: "insensitive" } },
               { parcelNumber: { contains: query.search, mode: "insensitive" } },
               { respondentName: { contains: query.search, mode: "insensitive" } },
+              ...ownerSearchClauses(query.search),
             ],
           }
         : {}),
@@ -64,8 +68,10 @@ export class PortalSurveysRepository {
           surveyStatus: true,
           qcStatus: true,
           respondentName: true,
+          relationshipWithOwner: true,
           assessmentYear: true,
           ward: { select: { id: true, wardNumber: true, wardName: true } },
+          coOwners: { select: { name: true, ownerIndex: true }, orderBy: { ownerIndex: "asc" } },
         },
       }),
       this.prisma.db.survey.count({ where }),
@@ -78,6 +84,7 @@ export class PortalSurveysRepository {
       surveyStatus: row.surveyStatus,
       qcStatus: row.qcStatus,
       respondentName: row.respondentName,
+      ownerName: displayPrimaryOwnerName(row.coOwners, row.respondentName, row.relationshipWithOwner),
       assessmentYear: row.assessmentYear,
       ward: row.ward,
     }))

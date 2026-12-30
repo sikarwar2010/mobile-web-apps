@@ -1,4 +1,14 @@
-import { Controller, Get, Param, Post, Query, UploadedFile, UseInterceptors } from "@nestjs/common"
+import {
+  Controller,
+  Get,
+  Header,
+  Param,
+  Post,
+  Query,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
+} from "@nestjs/common"
 import { FileInterceptor } from "@nestjs/platform-express"
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from "@nestjs/swagger"
 import { Throttle } from "@nestjs/throttler"
@@ -8,7 +18,22 @@ import { CurrentUser } from "../common/decorators/current-user.decorator.js"
 import { RequireGlobalPermission, RequirePermission } from "../common/decorators/require-permission.decorator.js"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
 import { GeoCatalogImportService } from "./geo-catalog-import.service.js"
-import { ImportsService } from "./imports.service.js"
+import { ImportsService, type ImportSelectedGeo } from "./imports.service.js"
+
+function selectedGeoFromQuery(query: {
+  stateId?: string
+  districtId?: string
+  ulbId?: string
+  wardId?: string
+}): ImportSelectedGeo | undefined {
+  if (!query.stateId && !query.districtId && !query.ulbId && !query.wardId) return undefined
+  return {
+    stateId: query.stateId,
+    districtId: query.districtId,
+    ulbId: query.ulbId,
+    wardId: query.wardId,
+  }
+}
 
 const ASYNC_IMPORT_MAX_BYTES = 100 * 1024 * 1024
 
@@ -44,12 +69,27 @@ export class ImportsController {
   importSurveys(
     @UploadedFile() file: Express.Multer.File,
     @CurrentUser() user: AuthenticatedUser,
-    @Query("sync") sync?: string
+    @Query("sync") sync?: string,
+    @Query("stateId") stateId?: string,
+    @Query("districtId") districtId?: string,
+    @Query("ulbId") ulbId?: string,
+    @Query("wardId") wardId?: string
   ) {
+    const selectedGeo = selectedGeoFromQuery({ stateId, districtId, ulbId, wardId })
     if (sync === "true") {
-      return this.importsService.importSurveys(file, user, { enforceSyncCap: true })
+      return this.importsService.importSurveys(file, user, { enforceSyncCap: true, selectedGeo })
     }
-    return this.importsService.enqueueSurveyImport(file, user)
+    return this.importsService.enqueueSurveyImport(file, user, selectedGeo)
+  }
+
+  @Get("surveys/template")
+  @RequirePermission(PERMISSIONS.SURVEY_CREATE)
+  @Header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+  @Header("Content-Disposition", 'attachment; filename="survey-import-template.xlsx"')
+  @ApiOperation({ summary: "Download the standard survey import workbook template" })
+  async importTemplate(): Promise<StreamableFile> {
+    const buffer = await this.importsService.buildImportTemplate()
+    return new StreamableFile(buffer)
   }
 
   @Post("surveys/preview")
@@ -74,8 +114,19 @@ export class ImportsController {
       limits: { fileSize: ASYNC_IMPORT_MAX_BYTES },
     })
   )
-  previewSurveys(@UploadedFile() file: Express.Multer.File) {
-    return this.importsService.previewSurveyImport(file)
+  previewSurveys(
+    @UploadedFile() file: Express.Multer.File,
+    @CurrentUser() user: AuthenticatedUser,
+    @Query("stateId") stateId?: string,
+    @Query("districtId") districtId?: string,
+    @Query("ulbId") ulbId?: string,
+    @Query("wardId") wardId?: string
+  ) {
+    return this.importsService.previewSurveyImport(
+      file,
+      user,
+      selectedGeoFromQuery({ stateId, districtId, ulbId, wardId })
+    )
   }
 
   @Post("geo-catalog")

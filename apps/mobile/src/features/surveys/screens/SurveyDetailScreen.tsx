@@ -93,7 +93,9 @@ export function SurveyDetailScreen({ surveyId, profile }: { surveyId: string; pr
       propertyId: record.propertyId,
       houseDoorNo: record.houseDoorNo,
       respondentName: record.respondentName,
+      relationshipWithOwner: record.relationshipWithOwner,
       wardNumber: record.ward?.wardNumber ?? null,
+      coOwners: record.coOwners,
     },
     t
   )

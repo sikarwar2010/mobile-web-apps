@@ -11,6 +11,7 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
 // -----------------------------------------------------------------------------
@@ -142,6 +143,15 @@ enum UsageType {
   RENTED
 
   @@map("usageType")
+}
+
+enum OccupancyStatus {
+  NOT_RECORDED
+  OWNER_OCCUPIED
+  FULLY_RENTED
+  PARTIALLY_RENTED
+
+  @@map("occupancyStatus")
 }
 
 enum ConstructionType {
@@ -522,6 +532,8 @@ model User {
   qcRemarksAuthored   QcRemark[]       @relation("QcRemarkAuthor")
   savedViews          SavedView[]      @relation("SavedViewOwner")
   ulbApiKeysCreated   UlbApiKey[]
+  rentalsCreated      SurveyRental[]   @relation("SurveyRentalCreatedBy")
+  rentalsUpdated      SurveyRental[]   @relation("SurveyRentalUpdatedBy")
 
   @@index([isActive])
   @@index([fullName])
@@ -681,6 +693,8 @@ model Survey {
   mobileNumber          String?
   alternateMobile       String?
   familySize            Int?
+  /// Optional rental occupancy. Existing surveys default to NOT_RECORDED.
+  occupancyStatus       OccupancyStatus @default(NOT_RECORDED)
 
   // Address
   houseDoorNo String?
@@ -751,6 +765,7 @@ model Survey {
   coOwners       CoOwner[]
   floors         Floor[]
   photos         Photo[]
+  rentals        SurveyRental[]
   audits         SurveyAudit[]
   qcRemarkThread QcRemark[]
 
@@ -776,6 +791,7 @@ model Survey {
   @@index([propertyId])
   @@index([respondentName])
   @@index([localId])
+  @@index([occupancyStatus])
   @@map("surveys")
 }
 
@@ -816,12 +832,39 @@ model Floor {
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
 
-  survey Survey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  survey  Survey         @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  rentals SurveyRental[]
 
   @@unique([surveyId, floorPosition, usageFactor, constructionType], map: "floors_surveyId_floorPosition_usageFactor_constructionType_key")
   @@index([surveyId])
   @@index([surveyId, clientFloorId])
   @@map("floors")
+}
+
+/// Optional tenant / rental occupancy for a surveyed property. Does not change legal ownership.
+model SurveyRental {
+  id               String    @id @default(cuid())
+  surveyId         String
+  tenantName       String
+  monthlyRent      Decimal?  @db.Decimal(12, 2)
+  rentedPortion    String?
+  floorId          String?
+  tenantMobile     String?
+  tenancyStartDate DateTime?
+  remarks          String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  createdById      String?
+  updatedById      String?
+
+  survey    Survey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  floor     Floor? @relation(fields: [floorId], references: [id], onDelete: SetNull)
+  createdBy User?  @relation("SurveyRentalCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy User?  @relation("SurveyRentalUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([surveyId])
+  @@index([floorId])
+  @@map("survey_rentals")
 }
 
 /// Field photo attached to a survey (private object storage).

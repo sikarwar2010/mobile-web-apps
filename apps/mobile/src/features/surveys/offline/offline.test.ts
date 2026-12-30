@@ -96,6 +96,14 @@ function harness(entry: OutboxEntry, server: SurveyRecord, patch: SurveyPatch = 
     createFloor: (surveyId, body) => call("createFloor", () => ({ id: "srv-f1", surveyId, ...body })),
     updateFloor: () => call("updateFloor", () => null),
     deleteFloor: () => call("deleteFloor", () => null),
+    createRental: (surveyId, body) =>
+      call("createRental", () => {
+        const row = { id: "srv-r1", surveyId, createdAt: "", ...body }
+        record = { ...record, rentals: [...(record.rentals ?? []), row] }
+        return row
+      }),
+    updateRental: () => call("updateRental", () => null),
+    deleteRental: () => call("deleteRental", () => null),
     uploadPhoto: (_id, sent) => call("uploadPhoto", () => savedPhoto("srv-p1", sent)),
     replacePhoto: (_id, photoId, sent) => call("replacePhoto", () => savedPhoto(photoId, sent)),
     submit: () => call("submit", () => null),
@@ -346,6 +354,28 @@ describe("syncSurvey", () => {
     const h = harness({ ...emptyEntry("s1"), children: [{ kind: "floor", action: "delete", id: "f" }] }, survey())
     h.fail.set("deleteFloor", () => new Failure(404, false))
     assert.equal((await h.run()).status, "synced")
+  })
+
+  it("syncs a queued rental create without duplicating the tenant", async () => {
+    const rentalOp: ChildOp = {
+      kind: "rental",
+      action: "create",
+      id: "local-r1",
+      body: {
+        tenantName: "Ravi",
+        monthlyRent: "6000.00",
+        rentedPortion: "Ground floor",
+        floorId: null,
+        tenantMobile: null,
+        tenancyStartDate: null,
+        remarks: null,
+      },
+    }
+    const h = harness({ ...emptyEntry("s1"), children: [rentalOp] }, survey({ occupancyStatus: "FULLY_RENTED" }))
+    const result = await h.run()
+    assert.equal(result.status, "synced")
+    assert.ok(h.calls.includes("createRental"))
+    assert.equal(h.calls.filter((name) => name === "createRental").length, 1)
   })
 
   it("sends unsent fields before a queued submission even when the caller skips fields", async () => {

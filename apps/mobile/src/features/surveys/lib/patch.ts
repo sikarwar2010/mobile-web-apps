@@ -8,6 +8,7 @@ import {
   SITUATIONS,
   SOURCES_OF_WATER,
   TAX_RATE_ZONES,
+  OCCUPANCY_STATUSES,
   WATER_CONNECTIONS,
   type SurveyEditableFields,
   type SurveyPatch,
@@ -53,6 +54,7 @@ const ENUM_KEYS = {
   waterConnection: WATER_CONNECTIONS,
   sourceOfWater: SOURCES_OF_WATER,
   sanitationType: SANITATION_TYPES,
+  occupancyStatus: OCCUPANCY_STATUSES,
 } as const
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -117,6 +119,8 @@ export function sanitizePatch(raw: unknown): SurveyPatch {
   if (source !== undefined) out.sourceOfWater = source
   const sanitation = pickEnum(ENUM_KEYS.sanitationType, raw.sanitationType)
   if (sanitation !== undefined) out.sanitationType = sanitation
+  const occupancy = pickEnum(ENUM_KEYS.occupancyStatus, raw.occupancyStatus)
+  if (occupancy) out.occupancyStatus = occupancy
 
   if (raw.gpsSource === "DEVICE") out.gpsSource = "DEVICE"
   return out
@@ -148,6 +152,7 @@ const PATCH_KEYS: readonly (keyof SurveyPatch)[] = [
   "waterConnection",
   "sourceOfWater",
   "sanitationType",
+  "occupancyStatus",
   "gpsSource",
 ]
 
@@ -173,6 +178,7 @@ export function recordToFields(record: SurveyEditableFields): SurveyEditableFiel
     sectorNo: record.sectorNo ?? null,
     constructedYear: record.constructedYear ?? null,
     isSlum: record.isSlum ?? false,
+    occupancyStatus: record.occupancyStatus ?? "NOT_RECORDED",
     plotAreaSqFt: decimalToNumber(record.plotAreaSqFt),
     plinthAreaSqFt: decimalToNumber(record.plinthAreaSqFt),
     latitude: decimalToNumber(record.latitude),

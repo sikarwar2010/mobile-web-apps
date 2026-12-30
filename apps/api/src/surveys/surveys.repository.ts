@@ -3,6 +3,7 @@ import type { Prisma, SurveyStatus } from "@workspace/database"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
 import { buildOrderBy, getSkipTake, toPaginatedResult } from "../common/utils/pagination.util.js"
 import { allocateTempPropertyId, findActiveSurveyIdentityConflict } from "../common/utils/survey-identity.util.js"
+import { ownerSearchClauses } from "../common/utils/owner-search.util.js"
 import { buildTenantWhere, isGeoInScope, resolveTenantScope } from "../common/utils/tenant-scope.util.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import type { CreateSurveyDto, SurveyQueryDto, UpdateSurveyDto } from "./dto/survey.dto.js"
@@ -13,6 +14,7 @@ const surveyInclude = {
   floors: { orderBy: { position: "asc" as const } },
   photos: { orderBy: { createdAt: "asc" as const } },
   coOwners: { orderBy: { ownerIndex: "asc" as const } },
+  rentals: { orderBy: { createdAt: "asc" as const } },
   createdBy: { select: { id: true, fullName: true, email: true } },
   assignedTo: { select: { id: true, fullName: true, email: true } },
   ward: { select: { id: true, wardName: true, wardNumber: true, kind: true } },
@@ -114,7 +116,7 @@ export class SurveysRepository {
                 { mobileNumber: { contains: query.search, mode: "insensitive" } },
                 { houseDoorNo: { contains: query.search, mode: "insensitive" } },
                 { parcelNumber: { contains: query.search, mode: "insensitive" } },
-                { coOwners: { some: { name: { contains: query.search, mode: "insensitive" } } } },
+                ...ownerSearchClauses(query.search),
               ],
             }
           : {},

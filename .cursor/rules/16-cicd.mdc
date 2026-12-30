@@ -1,5 +1,5 @@
 ---
-description: GitHub Actions CI and ECR release pipeline
+description: GitHub Actions CI and Dokploy release pipeline
 globs:
   - ".github/workflows/**/*"
 alwaysApply: false
@@ -16,16 +16,18 @@ Permissions: `contents: read` only.
 Pipeline:
 
 1. Postgres 17 + Redis 8 services
-2. Assert Node **24.x** + pnpm **12.5.x** (from root `packageManager`)
+2. Assert Node **24.x** + pnpm **12.28.x** (from root `packageManager`)
 3. `pnpm install --frozen-lockfile`
 4. `pnpm db:generate` → `pnpm turbo build --filter=./packages/*`
 5. `pnpm lint` → `pnpm typecheck`
 6. Explicit `pnpm --filter mobile lint` + `typecheck` (no Expo start / emulator / EAS)
-7. `pnpm db:deploy` (ephemeral CI Postgres only)
-8. `pnpm --filter api test:ci` (package Jest suites are not in CI — run locally when needed)
-9. `pnpm build`
-10. Docker smoke build for api, web, worker (`PNPM_VERSION=12.5.1` build-arg)
-11. `docker compose -f docker-compose.dokploy.yml config` validation
+7. `pnpm db:deploy` (ephemeral CI Postgres only) → migration guards → `pnpm audit` production check
+8. `pnpm --filter api test:ci` → `pnpm --filter api test:e2e` → package, web, and mobile tests
+9. Expo doctor and Android/iOS JS bundles
+10. `pnpm build`
+11. Docker smoke build for api, web, worker (`PNPM_VERSION=12.28.0` build-arg)
+12. `docker compose` config for `docker-compose.yml` and `docker-compose.dokploy.yml`
+13. Container `/live` `/healthz` smoke checks and artifact upload
 
 Test env uses placeholder Clerk/storage credentials — never production secrets.
 
@@ -37,39 +39,35 @@ Hardening:
 
 - `concurrency: production-release` with `cancel-in-progress: false`
 - GitHub Environment: **`production`** (create in repo Settings → Environments; optional required reviewers)
-- OIDC → AWS ECR; build all three images locally, then push (reduces partial publish)
-- Immutable tag: version (`v*`) or short SHA; `:latest` only for `v*` tags
-- Web build fails if `NEXT_PUBLIC_API_URL` or `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` vars are empty
-- Optional Dokploy webhook POST with image tag (migrations run in Compose `migrate` service — **not** in GHA)
-- Optional health: API `/live` + `/ready`, web `/healthz`
+- Waits for successful CI on the same commit SHA
+- Production deploy is Dokploy on the Hostinger VPS: Compose auto-deploys from Git and rebuilds `docker-compose.dokploy.yml`
+- GitHub Actions does not build images, push a registry, or call a Dokploy webhook
+- Migrations run in the Compose `migrate` service — **not** in GHA
+- Optional health: API `/live` + `/ready`, web `/healthz`, worker `/live` + `/ready` when `HEALTHCHECK_API_URL` is set
 
 ### GitHub Secrets (names only)
 
-- `AWS_GITHUB_ACTIONS_ROLE_ARN`
-- `DOKPLOY_WEBHOOK_URL` (optional)
-- `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`
+- None required for release
 
 ### GitHub Variables
 
-- `AWS_REGION` (default `ap-south-1`)
-- `ECR_REPOSITORY_PREFIX` (default `api-survey-prod`)
-- `NEXT_PUBLIC_API_URL` (required for release web image)
-- `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` (required for release web image)
+- `RELEASE_GITHUB_ENVIRONMENT` (optional; default `production`)
 - `HEALTHCHECK_API_URL` (optional; origin only, e.g. `https://api.example.com`)
 - `HEALTHCHECK_WEB_URL` (optional; origin only, e.g. `https://app.example.com`)
+- `HEALTHCHECK_WORKER_URL` (optional; origin only)
 
 ### Rollback
 
-Redeploy previous immutable ECR tag (or prior git SHA Compose build) via Dokploy. Database rollback = backup restore — never blind `migrate down`.
+Redeploy the previous Git commit via Dokploy. Database rollback = backup restore — never blind `migrate down`.
 
 ### Not in deploy
 
-ETL (`pnpm etl:*`) is manual/scheduled, not part of release. Mobile store builds are not in this pipeline (no EAS).
+The live Convex ETL Sync pipeline is retired. Mobile store builds are not in this pipeline (no EAS).
 
 ## Rules
 
 - Keep CI green: typecheck + lint + mobile lint/typecheck + api tests + compose config.
 - Do not disable CI steps to pass locally broken code.
 - Do not run production `prisma migrate deploy` from GHA against live DB.
-- Image tags and ECR prefix from vars (`ECR_REPOSITORY_PREFIX`, `AWS_REGION`).
+- Production images are built by Dokploy from the app Dockerfiles, not published from GHA.
 - Ask before changing workflows unless explicitly requested.

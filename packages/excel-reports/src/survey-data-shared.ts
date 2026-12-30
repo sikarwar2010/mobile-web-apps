@@ -4,8 +4,12 @@ import {
   formatExportParcel,
   formatExportText,
   formatExportUnitNumber,
+  formatPrimaryOwnerName,
+  OCCUPANCY_STATUS_LABELS,
   resolveExportSurveyId,
+  summarizeRecordedRents,
   type ExportTaxSummary,
+  type OccupancyStatus,
 } from "@workspace/validation"
 import { display, number } from "./convex-full.js"
 import type { ColumnKind } from "./workbook-shell.js"
@@ -80,44 +84,52 @@ export const SURVEY_CAPTURE_HEADERS = [
   "Longitude",
   "GPS Accuracy",
   "Survey Status",
+  "Occupancy Status",
+  "Tenant Names",
+  "Recorded Monthly Rent",
+  "Annualized Recorded Rent",
 ] as const
 
 export const SURVEY_CAPTURE_COLUMN_KINDS: ColumnKind[] = [
   "number", // SN
-  "text",
-  "text",
-  "text",
-  "text",
-  "text",
-  "text",
-  "text",
-  "text",
-  "text",
-  "text",
-  "text",
-  "text",
-  "text",
-  "text",
-  "text",
-  "text",
-  "text",
-  "text",
-  "text",
-  "text",
-  "text",
-  "text",
+  "text", // Survey Id
+  "text", // Assessment Year
+  "text", // Local ID
+  "text", // Owner Name
+  "text", // Owner Father Name
+  "text", // Mobile No
+  "text", // Alternate Mobile
+  "text", // Ward Name
+  "text", // Parcel No
+  "text", // Unit Number
+  "text", // House No
+  "text", // Old Property Number
+  "text", // Colony
+  "text", // Locality
+  "text", // City
+  "text", // Pincode
+  "text", // Tax Rate Zone
+  "text", // Property Type
+  "text", // Property Use
+  "text", // Road Type
+  "text", // Ownership Type
+  "text", // Situation
   "text", // Floors
   ...FLOOR_AREA_HEADERS.map((): ColumnKind => "number"),
-  "number",
-  "number",
-  "number",
-  "text",
-  "date",
-  "date",
-  "number",
-  "number",
-  "number",
-  "text",
+  "number", // Plot Area SqFt
+  "number", // Plinth Area SqFt
+  "number", // Total Built Up Area SqFt
+  "text", // Surveyor Name
+  "date", // Survey Date
+  "date", // Last Updated
+  "number", // Latitude
+  "number", // Longitude
+  "number", // GPS Accuracy
+  "text", // Survey Status
+  "text", // Occupancy Status
+  "text", // Tenant Names
+  "text", // Recorded Monthly Rent
+  "text", // Annualized Recorded Rent
 ]
 
 export const QC_FINAL_EXTRA_HEADERS = [
@@ -198,7 +210,13 @@ export function toSurveyCaptureRow(row: SurveyExportBundle, serialNumber: number
     surveyId,
     display(row.assessmentYear) || formatExportText(row.assessmentYear),
     formatExportText(row.localId),
-    formatExportText(owner?.name ?? row.respondentName),
+    formatExportText(
+      formatPrimaryOwnerName({
+        coOwners: row.coOwners,
+        respondentName: row.respondentName,
+        relationshipWithOwner: row.relationshipWithOwner,
+      })
+    ),
     formatExportText(owner?.fatherOrHusbandName),
     formatExportMobile(owner?.mobile ?? row.mobileNumber),
     formatExportText(owner?.alternateMobile ?? row.alternateMobile),
@@ -229,6 +247,16 @@ export function toSurveyCaptureRow(row: SurveyExportBundle, serialNumber: number
     number(row.longitude),
     number(row.gpsAccuracyMeters),
     display(row.surveyStatus),
+    OCCUPANCY_STATUS_LABELS[(row.occupancyStatus as OccupancyStatus) ?? "NOT_RECORDED"] ?? "Not recorded",
+    formatExportText(
+      (row.rentals ?? [])
+        .map((item) => item.tenantName)
+        .filter(Boolean)
+        .join("; ")
+    ),
+    summarizeRecordedRents((row.rentals ?? []).map((item) => item.monthlyRent ?? null)).monthlyTotal ?? "Not disclosed",
+    summarizeRecordedRents((row.rentals ?? []).map((item) => item.monthlyRent ?? null)).annualizedTotal ??
+      "Not disclosed",
   ]
 }
 
@@ -313,9 +341,15 @@ export function assertUniqueSurveyId(seen: Set<string>, surveyId: string, contex
 }
 
 export function assertQcMandatoryFields(row: SurveyExportBundle, surveyId: string): void {
-  const owner = formatExportText(row.coOwners[0]?.name ?? row.respondentName)
+  const owner = formatExportText(
+    formatPrimaryOwnerName({
+      coOwners: row.coOwners,
+      respondentName: row.respondentName,
+      relationshipWithOwner: row.relationshipWithOwner,
+    })
+  )
   const parcel = formatExportParcel(row.parcelNumber)
-  if (!owner || owner === "N/A") {
+  if (!owner || owner === "N/A" || owner === "Not recorded") {
     throw new Error(`qc_final: blank Owner Name for Survey Id ${surveyId}`)
   }
   if (!parcel) {

@@ -89,8 +89,18 @@ describe("QcRepository listRegistry search", () => {
 
     const or = getSearchOr(findMany)
     expect(or).toEqual([
-      { respondentName: { contains: "Ram", mode: "insensitive" } },
       { coOwners: { some: { name: { contains: "Ram", mode: "insensitive" } } } },
+      {
+        AND: [
+          { respondentName: { contains: "Ram", mode: "insensitive" } },
+          {
+            OR: [
+              { relationshipWithOwner: { equals: "Self", mode: "insensitive" } },
+              { relationshipWithOwner: { equals: "Owner", mode: "insensitive" } },
+            ],
+          },
+        ],
+      },
     ])
   })
 
@@ -160,7 +170,7 @@ describe("QcRepository listRegistry search", () => {
     expect(findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         include: expect.objectContaining({
-          coOwners: { select: { name: true }, orderBy: { ownerIndex: "asc" }, take: 1 },
+          coOwners: { select: { name: true, ownerIndex: true }, orderBy: { ownerIndex: "asc" } },
           ulb: { select: { id: true, name: true, code: true } },
         }),
       })
@@ -241,7 +251,7 @@ describe("QcRepository listRegistry search", () => {
     count.mockResolvedValue(1 as never)
 
     const result = await repo.listRegistry(user, { page: 1, limit: 50, status: "all" })
-    expect(result.items[0]?.ownerName).toBe("Kishan")
+    expect(result.items[0]?.ownerName).toBe("Not recorded")
   })
 
   it("empty search does not add OR text filter", async () => {
@@ -262,8 +272,18 @@ describe("QcRepository listRegistry search", () => {
     await repo.listRegistry(user, { search: "RaM", searchField: "owner", page: 1, limit: 50 })
 
     expect(getSearchOr(findMany)).toEqual([
-      { respondentName: { contains: "RaM", mode: "insensitive" } },
       { coOwners: { some: { name: { contains: "RaM", mode: "insensitive" } } } },
+      {
+        AND: [
+          { respondentName: { contains: "RaM", mode: "insensitive" } },
+          {
+            OR: [
+              { relationshipWithOwner: { equals: "Self", mode: "insensitive" } },
+              { relationshipWithOwner: { equals: "Owner", mode: "insensitive" } },
+            ],
+          },
+        ],
+      },
     ])
   })
 

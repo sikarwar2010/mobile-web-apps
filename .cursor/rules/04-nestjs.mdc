@@ -23,7 +23,7 @@ feature/
 
 Controllers stay thin. No Prisma in controllers.
 
-Many data-heavy features use `*.repository.ts` (~20 modules). Smaller modules (e.g. `tax-configs`, parts of `etl`) call `PrismaService` from the service — **do not add a repository layer** unless the feature already has one or complexity warrants it.
+Many data-heavy features use `*.repository.ts` (~20 modules). Smaller modules (e.g. `tax-configs`) call `PrismaService` from the service — **do not add a repository layer** unless the feature already has one or complexity warrants it.
 
 ## Global stack (`app.module.ts`)
 
@@ -62,7 +62,7 @@ Use `getSkipTake`, `toPaginatedResult`, `buildOrderBy`, `buildTenantWhere`.
 
 - Enqueue via `apps/api/src/jobs/jobs.service.ts` only — do not `@InjectQueue` in API feature modules.
 - Queue/job names and payloads from `@workspace/jobs`.
-- Worker processors may `@InjectQueue` for job chaining (e.g. import → image migration, ETL pipelines).
+- Worker processors may `@InjectQueue` for job chaining (e.g. import → image migration).
 
 ## Errors
 

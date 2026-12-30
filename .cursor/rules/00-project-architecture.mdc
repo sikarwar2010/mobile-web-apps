@@ -13,7 +13,7 @@ Municipal Property Tax Survey Management System — **pnpm + Turborepo** monorep
 | ------------- | ---------------------------------------------------- | ---- | -------------------------------------------------------- |
 | `apps/web`    | Next.js 16, React 19, Clerk, TanStack Query          | 3000 | Admin dashboard UI                                       |
 | `apps/api`    | NestJS 11, Clerk JWT, BullMQ producers               | 4000 | HTTP API, business logic, auth, data access              |
-| `apps/worker` | NestJS 11, BullMQ consumers, Playwright PDF          | 4001 | Background jobs (ETL, imports, exports, storage cleanup) |
+| `apps/worker` | NestJS 11, BullMQ consumers, Playwright PDF          | 4001 | Background jobs (imports, exports, image copies, storage cleanup) |
 | `apps/mobile` | Expo SDK 57, RN 0.86, Expo Router, `@expo/ui`, Clerk | —    | Field/surveyor mobile client                             |
 
 ## Packages
@@ -24,9 +24,7 @@ Municipal Property Tax Survey Management System — **pnpm + Turborepo** monorep
 | `@workspace/validation`        | Shared Zod schemas, domain validators                      |
 | `@workspace/ui`                | shadcn/Radix components, Tailwind globals (web)            |
 | `@workspace/jobs`              | BullMQ queue/job name constants, payload type contracts    |
-| `@workspace/etl-core`          | Convex→Nest survey ETL pure transform logic                |
 | `@workspace/excel-reports`     | ExcelJS workbook builders/parsers                          |
-| `@workspace/audit-etl`         | Convex auditLogs→Postgres ETL                              |
 | `@workspace/typescript-config` | Shared TSConfigs                                           |
 | `@workspace/eslint-config`     | Shared ESLint configs                                      |
 
@@ -43,8 +41,8 @@ Municipal Property Tax Survey Management System — **pnpm + Turborepo** monorep
 
 ```
 apps/web    ──→ @workspace/ui, @workspace/validation
-apps/api    ──→ @workspace/database, @workspace/validation, @workspace/jobs, @workspace/etl-core, @workspace/excel-reports
-apps/worker ──→ @workspace/database, @workspace/jobs, @workspace/etl-core, @workspace/excel-reports, @workspace/audit-etl
+apps/api    ──→ @workspace/database, @workspace/validation, @workspace/jobs, @workspace/excel-reports
+apps/worker ──→ @workspace/database, @workspace/jobs, @workspace/validation, @workspace/excel-reports
 apps/mobile ──→ @workspace/validation (and other RN-safe shared packages as justified)
 ```
 

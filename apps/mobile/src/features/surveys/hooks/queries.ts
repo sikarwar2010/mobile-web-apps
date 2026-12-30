@@ -195,6 +195,7 @@ export function writeRecordCache(queryClient: QueryClient, owner: string, next: 
     ...next,
     qcRemarkThread: next.qcRemarkThread ?? prev?.qcRemarkThread,
     coOwners: mergeCoOwners(prev?.coOwners, next.coOwners),
+    rentals: mergeCoOwners(prev?.rentals, next.rentals),
   }))
   keepRecordOffline(queryClient, owner, next.id)
 }

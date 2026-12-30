@@ -27,6 +27,7 @@ function fields(overrides: Partial<SurveyEditableFields> = {}): SurveyEditableFi
     mobileNumber: null,
     alternateMobile: null,
     familySize: null,
+    occupancyStatus: "NOT_RECORDED",
     houseDoorNo: null,
     locality: null,
     colony: null,
@@ -161,9 +162,11 @@ describe("survey navigation", () => {
   })
 
   it("computes ordinals and neighbors", () => {
-    assert.deepEqual(stepOrdinal("start"), { index: 1, total: 10, label: "Step 1 of 10" })
+    assert.deepEqual(stepOrdinal("start"), { index: 1, total: 11, label: "Step 1 of 11" })
     assert.equal(nextStepId("start"), "property")
     assert.equal(previousStepId("property"), "start")
+    assert.equal(nextStepId("owner"), "rental")
+    assert.equal(nextStepId("rental"), "address")
     assert.equal(nextStepId("photos"), "review")
     assert.equal(nextStepId("review"), null)
     assert.equal(previousStepId("start"), null)
@@ -193,6 +196,7 @@ describe("survey navigation", () => {
       "start",
       "property",
       "owner",
+      "rental",
       "address",
       "taxation",
       "area",
@@ -201,6 +205,6 @@ describe("survey navigation", () => {
       "photos",
       "review",
     ]
-    assert.equal(steps.length, 10)
+    assert.equal(steps.length, 11)
   })
 })

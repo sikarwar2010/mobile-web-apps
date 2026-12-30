@@ -166,7 +166,13 @@ export function buildQcRegistryColumns(
       accessorKey: "ownerName",
       header: "Owner Name",
       cell: ({ row }) => (
-        <span className={cn(row.original.ownerName === "—" && "text-muted-foreground")}>{row.original.ownerName}</span>
+        <span
+          className={cn(
+            (row.original.ownerName === "Not recorded" || row.original.ownerName === "—") && "text-muted-foreground"
+          )}
+        >
+          {row.original.ownerName}
+        </span>
       ),
     },
     {

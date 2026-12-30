@@ -20,7 +20,7 @@ jobs:
   check:
     name: Lint, test, migrate, and build
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 70
 
     services:
       postgres:
@@ -143,7 +143,7 @@ jobs:
       - name: CI / API end-to-end tests
         run: pnpm --filter api test:e2e
 
-      # Shared domain packages (validation, excel-reports, etl-core, audit-etl) ship their own Jest suites.
+      # Shared domain packages (validation, excel-reports, database helpers) ship their own suites.
       - name: CI / Package tests
         run: pnpm turbo test --filter=./packages/*
 
@@ -153,9 +153,21 @@ jobs:
       - name: CI / Mobile tests
         run: pnpm --filter mobile test
 
+      - name: CI / Expo doctor
+        run: pnpm --filter mobile expo:doctor
+
+      - name: CI / Mobile JS bundles
+        env:
+          EXPO_PUBLIC_API_URL: http://localhost:4000
+          EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_ci
+        run: |
+          set -euo pipefail
+          pnpm --filter mobile exec expo export --platform android --output-dir dist-android
+          pnpm --filter mobile exec expo export --platform ios --output-dir dist-ios
+
       - name: CI / Fonts offline
         run: |
-          if grep -R --include='*.ts' --include='*.tsx' -n "next/font/google" apps/web; then
+          if grep -R --include='*.ts' --include='*.tsx' --exclude-dir=node_modules --exclude-dir=.next -n "next/font/google" apps/web; then
             echo "Web still imports next/font/google" >&2
             exit 1
           fi
@@ -192,6 +204,9 @@ jobs:
             --build-arg PNPM_VERSION=${{ env.PNPM_VERSION }} \
             -t api-survey-worker:ci .
 
+      - name: CI / Validate local compose
+        run: docker compose -f docker-compose.yml config
+
       - name: CI / Validate Dokploy compose
         env:
           POSTGRES_PASSWORD: ci-postgres-password
@@ -202,3 +217,73 @@ jobs:
           DIRECT_URL: postgresql://postgres:ci-postgres-password@postgres:5432/survey?schema=public
           NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_ci
         run: docker compose -f docker-compose.dokploy.yml config
+
+      - name: CI / Container health smoke
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@host.docker.internal:5432/survey?schema=public
+          DIRECT_URL: postgresql://postgres:postgres@host.docker.internal:5432/survey?schema=public
+          REDIS_URL: redis://host.docker.internal:6379
+        run: |
+          set -euo pipefail
+          docker run -d --name ci-api --add-host=host.docker.internal:host-gateway \
+            -e NODE_ENV=production \
+            -e DATABASE_URL -e DIRECT_URL -e REDIS_URL \
+            -e CORS_ORIGIN=http://localhost:3000 \
+            -e CLERK_SECRET_KEY=sk_test_ci \
+            -e CLERK_PUBLISHABLE_KEY=pk_test_ci \
+            -e STORAGE_PROVIDER=s3 \
+            -e AWS_REGION=ap-south-1 \
+            -e AWS_S3_BUCKET=ci-bucket \
+            -e AWS_ACCESS_KEY_ID=ci \
+            -e AWS_SECRET_ACCESS_KEY=ci \
+            -e PHOTO_ACCESS_TOKEN_SECRET=ci-photo-access-secret \
+            -e METRICS_BEARER_TOKEN=ci-metrics-token \
+            -e DEMAND_NOTICE_PRINT_SECRET=ci-print-secret \
+            -p 4000:4000 \
+            api-survey-api:ci
+          docker run -d --name ci-web --add-host=host.docker.internal:host-gateway \
+            -e NEXT_PUBLIC_API_URL=http://localhost:4000 \
+            -e NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_ci \
+            -p 3000:3000 \
+            api-survey-web:ci
+          docker run -d --name ci-worker --add-host=host.docker.internal:host-gateway \
+            -e NODE_ENV=production \
+            -e DATABASE_URL -e DIRECT_URL -e REDIS_URL \
+            -e STORAGE_PROVIDER=s3 \
+            -e AWS_REGION=ap-south-1 \
+            -e AWS_S3_BUCKET=ci-bucket \
+            -e AWS_ACCESS_KEY_ID=ci \
+            -e AWS_SECRET_ACCESS_KEY=ci \
+            -e PHOTO_ACCESS_TOKEN_SECRET=ci-photo-access-secret \
+            -e METRICS_BEARER_TOKEN=ci-metrics-token \
+            -e DEMAND_NOTICE_PRINT_SECRET=ci-print-secret \
+            -e WEB_INTERNAL_URL=http://host.docker.internal:3000 \
+            -p 4001:4001 \
+            api-survey-worker:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4000/live >/dev/null \
+              && curl -fsS http://127.0.0.1:3000/healthz >/dev/null \
+              && curl -fsS http://127.0.0.1:4001/live >/dev/null; then
+              echo "Container health checks passed"
+              docker rm -f ci-api ci-web ci-worker
+              exit 0
+            fi
+            echo "Waiting for containers ($i/30)..."
+            sleep 5
+          done
+          docker logs ci-api || true
+          docker logs ci-web || true
+          docker logs ci-worker || true
+          docker rm -f ci-api ci-web ci-worker || true
+          exit 1
+
+      - name: CI / Upload test and build artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-artifacts
+          if-no-files-found: ignore
+          path: |
+            apps/mobile/dist-android
+            apps/mobile/dist-ios
+            apps/web/.next

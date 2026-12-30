@@ -4,6 +4,7 @@ import type { AssessmentYear, PhotoType, Prisma } from "@workspace/database"
 import { QcStatus } from "@workspace/database"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
 import { getSkipTake, toPaginatedResult } from "../common/utils/pagination.util.js"
+import { ownerSearchClauses } from "../common/utils/owner-search.util.js"
 import { resolvePrimaryOwnerName } from "../common/utils/primary-owner.util.js"
 import { buildTenantWhere, resolveTenantScope } from "../common/utils/tenant-scope.util.js"
 import { assertWardInUserScope } from "../common/utils/ward-scope.util.js"
@@ -268,10 +269,7 @@ export class DemandNoticesService {
       ...(assessmentYear ? { assessmentYear } : {}),
       ...(query.search
         ? {
-            OR: [
-              { propertyId: { contains: query.search, mode: "insensitive" } },
-              { respondentName: { contains: query.search, mode: "insensitive" } },
-            ],
+            OR: [{ propertyId: { contains: query.search, mode: "insensitive" } }, ...ownerSearchClauses(query.search)],
           }
         : {}),
     }
@@ -283,7 +281,8 @@ export class DemandNoticesService {
     opts?: { skipPhotos?: boolean }
   ): Promise<DemandNoticeDocumentDto> {
     const primaryOwner = survey.coOwners[0]
-    const ownerName = resolvePrimaryOwnerName(survey.coOwners, survey.respondentName) ?? "—"
+    const ownerName =
+      resolvePrimaryOwnerName(survey.coOwners, survey.respondentName, survey.relationshipWithOwner) ?? "Not recorded"
     const fatherName = primaryOwner?.fatherOrHusbandName?.trim() || "—"
     const mobileNo = primaryOwner?.mobile?.trim() || survey.mobileNumber?.trim() || "—"
     const address = [survey.houseDoorNo, survey.locality, survey.colony, survey.city, survey.pinCode]

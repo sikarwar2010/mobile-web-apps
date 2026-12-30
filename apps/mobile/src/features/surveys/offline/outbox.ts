@@ -1,4 +1,4 @@
-import type { SurveyCoOwner, SurveyFloor, SurveyPhoto, SurveyRecord } from "../types.ts"
+import type { SurveyCoOwner, SurveyFloor, SurveyPhoto, SurveyRecord, SurveyRental } from "../types.ts"
 
 /**
  * Work that has not reached the server yet, per survey. Pure functions only: storage, network and React
@@ -19,10 +19,21 @@ export type FloorBody = {
   areaSqFt: number
 }
 
+export type RentalBody = {
+  tenantName: string
+  monthlyRent: string | null
+  rentedPortion: string | null
+  floorId: string | null
+  tenantMobile: string | null
+  tenancyStartDate: string | null
+  remarks: string | null
+}
+
 export type ChildOp =
   | { kind: "owner"; action: "create" | "update"; id: string; body: OwnerBody }
   | { kind: "floor"; action: "create" | "update"; id: string; body: FloorBody }
-  | { kind: "owner" | "floor"; action: "delete"; id: string }
+  | { kind: "rental"; action: "create" | "update"; id: string; body: RentalBody }
+  | { kind: "owner" | "floor" | "rental"; action: "delete"; id: string }
 
 export type QueuedPhoto = {
   id: string
@@ -125,10 +136,12 @@ export function overlayEntry(
   if (!entry || entry.children.length === 0) return record
   let coOwners = record.coOwners
   let floors = record.floors
+  let rentals = record.rentals ?? []
   for (const queued of entry.children) {
     const op = { ...queued, id: serverIds?.get(queued.id) ?? queued.id }
     if (op.action === "delete") {
       if (op.kind === "owner") coOwners = coOwners.filter((row) => row.id !== op.id)
+      else if (op.kind === "rental") rentals = rentals.filter((row) => row.id !== op.id)
       else floors = floors.filter((row) => row.id !== op.id)
       continue
     }
@@ -142,6 +155,15 @@ export function overlayEntry(
         ...op.body,
       }
       coOwners = previous ? coOwners.map((item) => (item.id === op.id ? row : item)) : [...coOwners, row]
+    } else if (op.kind === "rental") {
+      const previous = rentals.find((row) => row.id === op.id)
+      const row: SurveyRental = {
+        id: op.id,
+        surveyId: record.id,
+        createdAt: previous?.createdAt ?? queuedRowTime(rentals.length),
+        ...op.body,
+      }
+      rentals = previous ? rentals.map((item) => (item.id === op.id ? row : item)) : [...rentals, row]
     } else {
       const row: SurveyFloor = { id: op.id, surveyId: record.id, ...op.body }
       floors = floors.some((item) => item.id === op.id)
@@ -149,7 +171,7 @@ export function overlayEntry(
         : [...floors, row]
     }
   }
-  return { ...record, coOwners, floors }
+  return { ...record, coOwners, floors, rentals }
 }
 
 function same(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -169,6 +191,17 @@ export function findExistingChild(record: SurveyRecord, op: ChildOp): string | n
         same(item.fatherOrHusbandName, op.body.fatherOrHusbandName) &&
         same(item.mobile, op.body.mobile) &&
         same(item.alternateMobile, op.body.alternateMobile)
+    )
+    return row?.id ?? null
+  }
+  if (op.kind === "rental") {
+    const row = (record.rentals ?? []).find(
+      (item) =>
+        same(item.tenantName, op.body.tenantName) &&
+        same(item.monthlyRent, op.body.monthlyRent) &&
+        same(item.rentedPortion, op.body.rentedPortion) &&
+        same(item.floorId, op.body.floorId) &&
+        same(item.tenantMobile, op.body.tenantMobile)
     )
     return row?.id ?? null
   }

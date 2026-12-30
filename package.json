@@ -32,11 +32,6 @@
     "verify:migrations": "node ./scripts/ops/check-migration-guards.mjs",
     "verify:audit": "node ./scripts/ops/check-prod-audit.mjs",
     "verify:google-maps-key": "node ./scripts/verify-google-maps-key.mjs",
-    "etl:run": "node ./scripts/etl-run.mjs",
-    "etl:secret": "node ./scripts/ops/etl-secret.mjs",
-    "etl:full": "node ./scripts/etl-run.mjs full",
-    "etl:incremental": "node ./scripts/etl-run.mjs incremental",
-    "etl:status": "node ./scripts/etl-run.mjs status",
     "prepare": "node -e \"try{require('fs').accessSync('.git');require('child_process').execSync('husky',{stdio:'inherit'})}catch{}\""
   },
   "devDependencies": {

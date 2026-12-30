@@ -14,7 +14,7 @@ NestJS 11 consumer. Listens on port **4001** (`WORKER_PORT`). Enqueue happens in
 
 All names in `packages/jobs/src/index.ts` — **never hardcode** queue or job strings.
 
-Queues: `imports`, `exports`, `storage-cleanup`, `image-migration`, `etl-survey-import`, `etl-image-download`, `etl-image-upload`, `etl-validation`, `etl-retry`, `etl-report`, `audit-etl`.
+Queues: `imports`, `exports`, `storage-cleanup`, `image-migration`.
 
 ## Processor pattern
 
@@ -27,7 +27,7 @@ export class ImportsProcessor extends WorkerHost {
 
 `WorkerModule` is flat — all processors registered in one module.
 
-Processors may `@InjectQueue` to enqueue follow-up jobs (imports → image migration, ETL survey import → report). That is **worker-only** — API feature modules must use `JobsService`.
+Processors may `@InjectQueue` to enqueue follow-up jobs (imports → image migration). That is **worker-only** — API feature modules must use `JobsService`.
 
 ## Defaults
 
@@ -37,7 +37,7 @@ Processors may `@InjectQueue` to enqueue follow-up jobs (imports → image migra
 ## Idempotency
 
 - Jobs should tolerate retries without corrupting data.
-- ETL/import: upserts keyed by `legacySurveyId` / partial unique indexes.
+- Import upserts: keyed by property identity / partial unique indexes. Do not overwrite QC-approved surveys.
 - Use `jobId` when enqueuing for dedup (see `JobsService`).
 
 ## Boundaries

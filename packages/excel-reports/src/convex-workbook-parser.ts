@@ -2,7 +2,12 @@
  * Shared Convex workbook parser for API + worker import paths.
  * Supports multi-sheet exports and Surveys-only workbooks with inline child columns.
  */
-import { CONVEX_SHEETS, mergeChildSheetsWithInline, type WorkbookRow } from "@workspace/validation"
+import {
+  CONVEX_SHEETS,
+  importedRentalsFromSurveyRow,
+  mergeChildSheetsWithInline,
+  type WorkbookRow,
+} from "@workspace/validation"
 import ExcelJS from "exceljs"
 import { Readable } from "node:stream"
 
@@ -13,6 +18,7 @@ export interface ParsedConvexWorkbook {
   coOwners: WorkbookRow[]
   floors: WorkbookRow[]
   photos: WorkbookRow[]
+  rentals: WorkbookRow[]
   guide: WorkbookRow[]
   /** True when inline Surveys columns supplied children (dedicated sheets empty). */
   usedInlineColumns?: boolean
@@ -49,6 +55,26 @@ function cellValueToString(value: ExcelJS.CellValue): string {
     }
   }
   return ""
+}
+
+function inlineRentalRows(surveys: WorkbookRow[]): WorkbookRow[] {
+  const rows: WorkbookRow[] = []
+  for (const survey of surveys) {
+    const propertyId = String(survey["Property ID"] ?? "").trim()
+    if (!propertyId) continue
+    for (const rental of importedRentalsFromSurveyRow(survey)) {
+      rows.push({
+        "Property ID": propertyId,
+        "Tenant Name": rental.tenantName,
+        "Monthly Rent": rental.monthlyRent ?? "",
+        "Rented Portion": rental.rentedPortion ?? "",
+        "Tenant Mobile": rental.tenantMobile ?? "",
+        "Tenancy Start Date": rental.tenancyStartDate ?? "",
+        Remarks: rental.remarks ?? "",
+      })
+    }
+  }
+  return rows
 }
 
 function sheetToRows(sheet: ExcelJS.Worksheet | undefined): WorkbookRow[] {
@@ -118,6 +144,7 @@ export async function parseConvexWorkbook(
       coOwners: merged.coOwners,
       floors: merged.floors,
       photos: merged.photos,
+      rentals: inlineRentalRows(surveys),
       guide: [],
       usedInlineColumns: merged.usedInlineColumns,
       sheetPreferredWarning: merged.sheetPreferredWarning,
@@ -140,12 +167,14 @@ export async function parseConvexWorkbook(
     photos: sheetToRows(findSheet(workbook, CONVEX_SHEETS.photos)),
   }
   const merged = mergeChildSheetsWithInline(surveys, sheetChildren)
+  const sheetRentals = sheetToRows(findSheet(workbook, CONVEX_SHEETS.rentals))
 
   return {
     surveys,
     coOwners: merged.coOwners,
     floors: merged.floors,
     photos: merged.photos,
+    rentals: sheetRentals.length ? sheetRentals : inlineRentalRows(surveys),
     guide: sheetToRows(findSheet(workbook, CONVEX_SHEETS.guide)),
     usedInlineColumns: merged.usedInlineColumns,
     sheetPreferredWarning: merged.sheetPreferredWarning,

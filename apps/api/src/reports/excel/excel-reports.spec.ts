@@ -170,7 +170,7 @@ describe("Excel report templates", () => {
     expect(sheet?.getRow(1).values).toEqual(
       expect.arrayContaining(["SN", "Actions", "Status", "Surveyor Name", "Assessment Year", "Survey Id", "Floors"])
     )
-    expect(sheet?.columnCount).toBe(45)
+    expect(sheet?.columnCount).toBe(49)
   })
 
   it("matches golden Nagar Panchayat headers when available", async () => {
@@ -183,8 +183,16 @@ describe("Excel report templates", () => {
     expect(goldenSheet).toBeDefined()
     expect(generatedSheet).toBeDefined()
     if (!goldenSheet || !generatedSheet) return
-    expect(rowValues(generatedSheet, 1)).toEqual(rowValues(goldenSheet, 1))
-    expect(rowValues(generatedSheet, 1)).toHaveLength(45)
+    const generatedHeaders = rowValues(generatedSheet, 1)
+    const goldenHeaders = rowValues(goldenSheet, 1)
+    expect(generatedHeaders.slice(0, goldenHeaders.length)).toEqual(goldenHeaders)
+    expect(generatedHeaders).toHaveLength(49)
+    expect(generatedHeaders.slice(-4)).toEqual([
+      "Occupancy Status",
+      "Tenant Names",
+      "Recorded Monthly Rent",
+      "Annualized Recorded Rent",
+    ])
   })
 
   it("renders Survey Data with floor narrative in Floors column", async () => {
@@ -201,7 +209,13 @@ describe("Excel report templates", () => {
     expect(headerRow[38]).toBe("Latitude")
     expect(headerRow[39]).toBe("Longitude")
     expect(headerRow).toEqual(COMMON_SURVEY_COLUMNS.map(c => c.header))
-    expect(COMMON_SURVEY_COLUMNS).toHaveLength(40)
+    expect(COMMON_SURVEY_COLUMNS).toHaveLength(44)
+    expect(COMMON_SURVEY_COLUMNS.slice(-4).map(c => c.header)).toEqual([
+      "Occupancy Status",
+      "Tenant Names",
+      "Recorded Monthly Rent",
+      "Annualized Recorded Rent",
+    ])
     expect(sheet.getRow(2).getCell(1).value).toBe(1)
     expect(sheet.getRow(2).getCell(2).value).not.toBe("Status")
     expect(sheet.getRow(2).getCell(5).value).toBe(bundle.propertyId)
@@ -471,7 +485,16 @@ describe("Excel report templates", () => {
     if (wardIndex >= 0 && expected[wardIndex + 1] !== "Sector Number") {
       expected.splice(wardIndex + 1, 0, "Sector Number")
     }
-    expect(COMMON_SURVEY_COLUMNS.map(c => c.header)).toEqual(expected)
+    const headers = COMMON_SURVEY_COLUMNS.map(c => c.header)
+    expect(headers.slice(0, expected.length)).toEqual(expected)
+    if (!expected.includes("Occupancy Status")) {
+      expect(headers.slice(expected.length)).toEqual([
+        "Occupancy Status",
+        "Tenant Names",
+        "Recorded Monthly Rent",
+        "Annualized Recorded Rent",
+      ])
+    }
   })
 
   it("sets AutoFilter when enableAutoFilter is true", async () => {
@@ -524,6 +547,7 @@ describe("Excel report templates", () => {
     expect(Number(sheet.getRow(2).getCell(drainageCol).value)).toBe(20)
     expect(Number(sheet.getRow(2).getCell(currentCol).value)).toBe(160)
     expect(Number(sheet.getRow(2).getCell(totalDemandCol).value)).toBe(160)
+    expect(sheet.getRow(2).getCell(ownerCol).value).toBe("Not recorded")
     expect(sheet.getRow(2).getCell(ownerCol).fill).toMatchObject({
       type: "pattern",
       fgColor: { argb: "FFFFC7CE" },

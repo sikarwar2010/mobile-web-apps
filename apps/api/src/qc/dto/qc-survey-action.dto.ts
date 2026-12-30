@@ -108,6 +108,52 @@ export class QcCoOwnerInputDto {
   alternateMobile?: string
 }
 
+export class QcRentalInputDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  id?: string
+
+  @ApiProperty()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  tenantName!: string
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  monthlyRent?: string | null
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  rentedPortion?: string | null
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  floorId?: string | null
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  tenantMobile?: string | null
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  tenancyStartDate?: string | null
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  remarks?: string | null
+}
+
 export class QcSurveyCorrectionDto {
   @ApiPropertyOptional()
   @IsOptional()
@@ -347,6 +393,18 @@ export class QcSurveyCorrectionDto {
   @ValidateNested({ each: true })
   @Type(() => QcCoOwnerInputDto)
   coOwners?: QcCoOwnerInputDto[]
+
+  @ApiPropertyOptional({ enum: ["NOT_RECORDED", "OWNER_OCCUPIED", "FULLY_RENTED", "PARTIALLY_RENTED"] })
+  @IsOptional()
+  @IsIn(["NOT_RECORDED", "OWNER_OCCUPIED", "FULLY_RENTED", "PARTIALLY_RENTED"])
+  occupancyStatus?: "NOT_RECORDED" | "OWNER_OCCUPIED" | "FULLY_RENTED" | "PARTIALLY_RENTED"
+
+  @ApiPropertyOptional({ type: [QcRentalInputDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => QcRentalInputDto)
+  rentals?: QcRentalInputDto[]
 }
 
 export class QcSurveyActionDto {

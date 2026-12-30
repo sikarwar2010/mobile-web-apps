@@ -2,11 +2,6 @@ name: Release
 
 on:
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Image tag to publish (defaults to short commit SHA; do not use bare "latest")
-        required: false
-        default: ""
   push:
     tags:
       - "v*"
@@ -18,18 +13,12 @@ concurrency:
 permissions:
   contents: read
   actions: read
-  id-token: write
-
-env:
-  AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
-  ECR_REPOSITORY_PREFIX: ${{ vars.ECR_REPOSITORY_PREFIX || 'api-survey-prod' }}
-  PNPM_VERSION: "12.28.0"
 
 jobs:
   require-ci:
     name: Require successful CI for this SHA
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 80
     permissions:
       contents: read
       actions: read
@@ -39,181 +28,47 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          CONCLUSION="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&per_page=20" \
-            --jq --arg sha "${GITHUB_SHA}" '[.workflow_runs[] | select(.head_sha == $sha)] | sort_by(.run_started_at) | last | .conclusion')"
-          if [ "${CONCLUSION}" != "success" ]; then
-            echo "CI has not succeeded for ${GITHUB_SHA} (conclusion=${CONCLUSION:-none})." >&2
-            exit 1
-          fi
+          for i in $(seq 1 70); do
+            PAYLOAD="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&per_page=20")"
+            STATUS="$(printf '%s' "${PAYLOAD}" | jq --arg sha "${GITHUB_SHA}" -r '[.workflow_runs[] | select(.head_sha == $sha)] | sort_by(.run_started_at) | last | .status // empty')"
+            CONCLUSION="$(printf '%s' "${PAYLOAD}" | jq --arg sha "${GITHUB_SHA}" -r '[.workflow_runs[] | select(.head_sha == $sha)] | sort_by(.run_started_at) | last | .conclusion // empty')"
+            if [ "${CONCLUSION}" = "success" ]; then
+              echo "CI succeeded for ${GITHUB_SHA}"
+              exit 0
+            fi
+            if [ "${STATUS}" = "completed" ] && [ "${CONCLUSION}" != "success" ]; then
+              echo "CI has not succeeded for ${GITHUB_SHA} (conclusion=${CONCLUSION:-none})." >&2
+              exit 1
+            fi
+            echo "Waiting for CI on ${GITHUB_SHA} (${i}/70, status=${STATUS:-none})..."
+            sleep 60
+          done
+          echo "Timed out waiting for CI success on ${GITHUB_SHA}." >&2
+          exit 1
 
-  publish:
-    name: Build and push ECR images
+  verify:
+    name: Confirm CI and optional production health
     needs: require-ci
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 20
     # Expression form: static "production" fails IDE validation until the Environment exists
     # in repo Settings. Runtime still targets `production` (create it once with admin rights).
     environment:
       name: ${{ vars.RELEASE_GITHUB_ENVIRONMENT || 'production' }}
-    # Secrets cannot be referenced in `if:` — map to env first, then gate on env.
-    env:
-      DOKPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
-      NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
-      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
-
     steps:
-      - name: Deploy / Checkout
-        uses: actions/checkout@v7
-
-      - name: Deploy / Set image tag
-        id: meta
-        env:
-          # Passed through env so a tag typed into the form is never parsed as shell code.
-          INPUT_TAG: ${{ inputs.tag }}
+      - name: Deploy / Dokploy owns rollout
         run: |
           set -euo pipefail
-          SHORT_SHA="$(echo "${GITHUB_SHA}" | cut -c1-12)"
-          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
-            if [ -z "${INPUT_TAG}" ] || [ "${INPUT_TAG}" = "latest" ]; then
-              TAG="${SHORT_SHA}"
-            else
-              TAG="${INPUT_TAG}"
-            fi
-          else
-            TAG="${GITHUB_REF_NAME}"
-          fi
-          if ! [[ "${TAG}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
-            echo "Not a valid image tag" >&2
-            exit 1
-          fi
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          case "${TAG}" in
-            v*)
-              echo "push_latest=true" >> "$GITHUB_OUTPUT"
-              echo "Resolved image tag: ${TAG} (also pushing :latest)"
-              ;;
-            *)
-              echo "push_latest=false" >> "$GITHUB_OUTPUT"
-              echo "Resolved image tag: ${TAG} (immutable only; not updating :latest)"
-              ;;
-          esac
-
-      - name: Deploy / Require web build vars
-        run: |
-          set -euo pipefail
-          if [ -z "${NEXT_PUBLIC_API_URL}" ]; then
-            echo "Missing GitHub variable NEXT_PUBLIC_API_URL (required for web image build)." >&2
-            exit 1
-          fi
-          if [ -z "${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}" ]; then
-            echo "Missing GitHub variable NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY (required for web image build)." >&2
-            exit 1
-          fi
-
-      - name: Deploy / Configure AWS credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v6
-        with:
-          role-to-assume: ${{ secrets.AWS_GITHUB_ACTIONS_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Deploy / Login to Amazon ECR
-        id: ecr
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - name: Deploy / Setup Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Deploy / Build API image (local)
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: apps/api/Dockerfile
-          push: false
-          load: true
-          build-args: |
-            PNPM_VERSION=${{ env.PNPM_VERSION }}
-          tags: |
-            ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY_PREFIX }}-api:${{ steps.meta.outputs.tag }}
-            api-survey-api:release
-
-      - name: Deploy / Build web image (local)
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: apps/web/Dockerfile
-          push: false
-          load: true
-          build-args: |
-            PNPM_VERSION=${{ env.PNPM_VERSION }}
-            NEXT_PUBLIC_API_URL=${{ env.NEXT_PUBLIC_API_URL }}
-            NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${{ env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
-            NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in
-            NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up
-            NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL=/dashboard
-            NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL=/dashboard
-            NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=${{ secrets.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY }}
-          tags: |
-            ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY_PREFIX }}-web:${{ steps.meta.outputs.tag }}
-            api-survey-web:release
-
-      - name: Deploy / Build worker image (local)
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: apps/worker/Dockerfile
-          push: false
-          load: true
-          build-args: |
-            PNPM_VERSION=${{ env.PNPM_VERSION }}
-          tags: |
-            ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY_PREFIX }}-worker:${{ steps.meta.outputs.tag }}
-            api-survey-worker:release
-
-      - name: Deploy / Tag latest (v* releases only)
-        if: steps.meta.outputs.push_latest == 'true'
-        env:
-          REGISTRY: ${{ steps.ecr.outputs.registry }}
-          TAG: ${{ steps.meta.outputs.tag }}
-        run: |
-          set -euo pipefail
-          docker tag "${REGISTRY}/${ECR_REPOSITORY_PREFIX}-api:${TAG}" \
-            "${REGISTRY}/${ECR_REPOSITORY_PREFIX}-api:latest"
-          docker tag "${REGISTRY}/${ECR_REPOSITORY_PREFIX}-web:${TAG}" \
-            "${REGISTRY}/${ECR_REPOSITORY_PREFIX}-web:latest"
-          docker tag "${REGISTRY}/${ECR_REPOSITORY_PREFIX}-worker:${TAG}" \
-            "${REGISTRY}/${ECR_REPOSITORY_PREFIX}-worker:latest"
-
-      - name: Deploy / Push images to ECR
-        env:
-          REGISTRY: ${{ steps.ecr.outputs.registry }}
-          TAG: ${{ steps.meta.outputs.tag }}
-          PUSH_LATEST: ${{ steps.meta.outputs.push_latest }}
-        run: |
-          set -euo pipefail
-          docker push "${REGISTRY}/${ECR_REPOSITORY_PREFIX}-api:${TAG}"
-          docker push "${REGISTRY}/${ECR_REPOSITORY_PREFIX}-web:${TAG}"
-          docker push "${REGISTRY}/${ECR_REPOSITORY_PREFIX}-worker:${TAG}"
-          if [ "${PUSH_LATEST}" = "true" ]; then
-            docker push "${REGISTRY}/${ECR_REPOSITORY_PREFIX}-api:latest"
-            docker push "${REGISTRY}/${ECR_REPOSITORY_PREFIX}-web:latest"
-            docker push "${REGISTRY}/${ECR_REPOSITORY_PREFIX}-worker:latest"
-          fi
-
-      - name: Deploy / Trigger Dokploy webhook
-        if: env.DOKPLOY_WEBHOOK_URL != ''
-        env:
-          TAG: ${{ steps.meta.outputs.tag }}
-        run: |
-          set -euo pipefail
-          curl -fsSL -X POST "$DOKPLOY_WEBHOOK_URL" \
-            -H "Content-Type: application/json" \
-            -d "{\"tag\":\"${TAG}\"}"
+          echo "CI succeeded for ${GITHUB_SHA}."
+          echo "Dokploy on the Hostinger VPS rebuilds docker-compose.dokploy.yml from Git."
+          echo "This workflow does not build images, push a registry, or run migrations."
 
       - name: Deploy / Health check
         if: ${{ vars.HEALTHCHECK_API_URL != '' }}
         env:
           HEALTHCHECK_API_URL: ${{ vars.HEALTHCHECK_API_URL }}
           HEALTHCHECK_WEB_URL: ${{ vars.HEALTHCHECK_WEB_URL }}
+          HEALTHCHECK_WORKER_URL: ${{ vars.HEALTHCHECK_WORKER_URL }}
         run: |
           set -euo pipefail
           API_OK=0
@@ -235,5 +90,10 @@ jobs:
           if [ -n "${HEALTHCHECK_WEB_URL}" ]; then
             curl -fsS "${HEALTHCHECK_WEB_URL%/}/healthz" >/dev/null
             echo "Web /healthz healthy"
+          fi
+          if [ -n "${HEALTHCHECK_WORKER_URL}" ]; then
+            curl -fsS "${HEALTHCHECK_WORKER_URL%/}/live" >/dev/null
+            curl -fsS "${HEALTHCHECK_WORKER_URL%/}/ready" >/dev/null
+            echo "Worker /live and /ready healthy"
           fi
           echo "Post-deploy health checks passed"

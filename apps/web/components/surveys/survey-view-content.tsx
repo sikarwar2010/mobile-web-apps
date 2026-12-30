@@ -1,6 +1,7 @@
 "use client"
 
 import { GisMap } from "@/components/shared/gis-map"
+import { SurveyDraftRentalEditor } from "@/components/surveys/survey-draft-rental-editor"
 import {
   glassInsetClass,
   glassPanelClass,
@@ -8,6 +9,7 @@ import {
   SurveyViewField,
 } from "@/components/surveys/survey-view-field"
 import { useAuthenticatedPhotoSrc } from "@/hooks/use-authenticated-photo-src"
+import { useAuthStore } from "@/stores/app-store"
 import type {
   SurveyAuditHistoryItem,
   SurveyDetails,
@@ -22,7 +24,12 @@ import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table"
 import { cn } from "@workspace/ui/lib/utils"
-import { isQcCorrectionSection, QC_CORRECTION_SECTION_LABELS } from "@workspace/validation"
+import {
+  isQcCorrectionSection,
+  occupancyShowsTenants,
+  QC_CORRECTION_SECTION_LABELS,
+  type OccupancyStatus,
+} from "@workspace/validation"
 import { ArrowLeft, ImageIcon } from "lucide-react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
@@ -163,6 +170,7 @@ export function SurveyViewContent({
   auditErrorMessage?: string | null
 }) {
   const searchParams = useSearchParams()
+  const canUpdateSurvey = useAuthStore((s) => s.hasPermission("survey:update"))
   const backHref = useMemo(() => {
     const fromUrl = readScopeFromSearchParams(searchParams)
     return buildSurveyRegistryHref({ ulbId: fromUrl.ulbId, wardId: fromUrl.wardId })
@@ -175,6 +183,25 @@ export function SurveyViewContent({
       { accessorKey: "fatherHusband", header: "Father/Husband" },
       { accessorKey: "mobile", header: "Mobile" },
       { accessorKey: "altMobile", header: "Alt Mobile" },
+    ],
+    []
+  )
+  type SurveyRentalRow = NonNullable<SurveyDetails["rentals"]>[number]
+  const rentalColumns = useMemo<ColumnDef<SurveyRentalRow>[]>(
+    () => [
+      { accessorKey: "tenantName", header: "Tenant" },
+      {
+        accessorKey: "monthlyRent",
+        header: "Monthly rent",
+        cell: ({ row }) => (row.original.monthlyRent ? `₹${row.original.monthlyRent}` : "Not disclosed"),
+      },
+      { accessorKey: "rentedPortion", header: "Portion", cell: ({ row }) => row.original.rentedPortion ?? "—" },
+      {
+        accessorKey: "tenancyStartDate",
+        header: "Start date",
+        cell: ({ row }) => row.original.tenancyStartDate?.slice(0, 10) ?? "—",
+      },
+      { accessorKey: "remarks", header: "Remarks", cell: ({ row }) => row.original.remarks ?? "—" },
     ],
     []
   )
@@ -320,6 +347,37 @@ export function SurveyViewContent({
           <SurveyViewField label="Father / Husband Name" value={survey.fatherHusbandName} />
         </div>
         <GlassTable columns={ownerColumns} data={survey.owners} empty="No co-owner records." />
+      </GlassSection>
+
+      <GlassSection
+        title="Rental & Occupancy Details"
+        subtitle="Optional tenant information. This does not change the legal owner."
+      >
+        <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <SurveyViewField label="Occupancy status" value={survey.occupancyStatusLabel ?? "Not recorded"} />
+          {occupancyShowsTenants((survey.occupancyStatus ?? "NOT_RECORDED") as OccupancyStatus) ? (
+            <>
+              <SurveyViewField
+                label={survey.rentalTotals?.partial ? "Known recorded monthly rent" : "Total recorded monthly rent"}
+                value={survey.rentalTotals?.monthlyTotal ? `₹${survey.rentalTotals.monthlyTotal}` : "Not disclosed"}
+              />
+              <SurveyViewField
+                label="Annualized recorded rent"
+                value={
+                  survey.rentalTotals?.annualizedTotal ? `₹${survey.rentalTotals.annualizedTotal}` : "Not disclosed"
+                }
+              />
+            </>
+          ) : null}
+        </div>
+        {occupancyShowsTenants((survey.occupancyStatus ?? "NOT_RECORDED") as OccupancyStatus) ? (
+          <GlassTable columns={rentalColumns} data={survey.rentals ?? []} empty="No tenant records." />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Tenant details stay hidden until the property is fully or partially rented.
+          </p>
+        )}
+        {canUpdateSurvey ? <SurveyDraftRentalEditor survey={survey} /> : null}
       </GlassSection>
 
       <div className="grid gap-4 lg:grid-cols-2">

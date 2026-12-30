@@ -4,8 +4,6 @@ import { DistrictDrawer, StateDrawer, ULBDrawer, WardDrawer } from "@/features/c
 import { GeographyAccordion } from "@/features/configuration/components/GeographyAccordion"
 import { useGeographyTree, useGeographyUlbWards } from "@/features/configuration/hooks/use-configuration"
 import type { GeographyTreeNode } from "@/features/configuration/lib/types"
-import { useAlignWardsWithConvex, useEtlStatus, useStartEtlIncremental } from "@/features/etl/hooks/use-etl-status"
-import { isEtlJobActive } from "@/features/etl/lib/types"
 import { UlbPortalApiKeyCard } from "@/features/master-data/components/ulb-portal-api-key-card"
 import { computeGeoStats } from "@/features/master-data/lib/geo-stats"
 import { useStates } from "@/hooks/use-api"
@@ -23,8 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog"
-import { GitMerge, MapPin, Plus, RefreshCw } from "lucide-react"
-import Link from "next/link"
+import { MapPin, Plus, RefreshCw } from "lucide-react"
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
 
@@ -70,12 +67,8 @@ export function TenantsWardsPanel() {
   const canDeleteWard = hasAdminRole(tenantRoles)
   // State delete API requires a global admin assignment
   const canDeleteState = canManage && hasAdminRole(tenantRoles)
-  const canEtl = hasPermission("etl:manage")
   const { data: treeData, isLoading: treeLoading, isError: treeError, error: treeErr, refetch } = useGeographyTree()
   const { data: statesPage, isLoading: statesLoading, isError: statesError } = useStates({ limit: 100 })
-  const { data: etlStatus } = useEtlStatus(canEtl)
-  const startIncremental = useStartEtlIncremental()
-  const alignWards = useAlignWardsWithConvex()
   const [selected, setSelected] = useState<GeographyTreeNode | null>(null)
   const [parent, setParent] = useState<GeographyTreeNode | null>(null)
   const [drawer, setDrawer] = useState<DrawerKind>(null)
@@ -84,7 +77,6 @@ export function TenantsWardsPanel() {
   const [deleting, setDeleting] = useState(false)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<"ward" | "state" | "ulb" | "district" | null>(null)
-  const [fixDupesOpen, setFixDupesOpen] = useState(false)
   const [wardNameError, setWardNameError] = useState<string | null>(null)
   const [ulbNameError, setUlbNameError] = useState<string | null>(null)
   const [ulbCodeError, setUlbCodeError] = useState<string | null>(null)
@@ -102,41 +94,6 @@ export function TenantsWardsPanel() {
   const loadError = treeError && statesError
 
   const stats = useMemo(() => computeGeoStats(tree), [tree])
-  const fixDistrictId = useMemo(() => {
-    if (!selected) return null
-    if (selected.type === "district") return selected.id
-    if (selected.type === "ulb") return selected.parentId ?? null
-    if (selected.type === "ward") {
-      const ulb = selected.parentId ? findNodeById(tree, selected.parentId) : null
-      return ulb?.parentId ?? null
-    }
-    return null
-  }, [selected, tree])
-  const etlBusy = isEtlJobActive(etlStatus?.activeJob?.status) || startIncremental.isPending || alignWards.isPending
-
-  const runFixDuplicateWards = async () => {
-    if (!fixDistrictId) {
-      toast.error("Select a district, ULB, or ward first")
-      return
-    }
-    try {
-      const result = await alignWards.mutateAsync({ apply: true, districtId: fixDistrictId })
-      setFixDupesOpen(false)
-      await invalidate()
-      if (result.ok) {
-        toast.success("Duplicate wards removed — Nest matches Convex")
-      } else {
-        const n = result.steps.dedupe.wardsSoftDeleted
-        toast.message(
-          n > 0
-            ? `Merged ${n} duplicate ward(s). Check ETL console if some ULBs still mismatch.`
-            : "Align finished — open ETL console if duplicates remain."
-        )
-      }
-    } catch (error) {
-      toast.error(getApiErrorMessage(error))
-    }
-  }
 
   const wardUlbId =
     drawer === "ward"
@@ -359,48 +316,6 @@ export function TenantsWardsPanel() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {canEtl ? (
-            <>
-              <Button
-                type="button"
-                className="cursor-pointer"
-                disabled={etlBusy || !fixDistrictId}
-                onClick={() => setFixDupesOpen(true)}
-              >
-                <GitMerge className="size-4" aria-hidden />
-                Remove duplicate wards
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                className="cursor-pointer"
-                disabled={etlBusy}
-                onClick={async () => {
-                  try {
-                    const result = await startIncremental.mutateAsync(undefined)
-                    toast.success(`Survey sync queued (${result.jobId.slice(0, 8)}…)`)
-                  } catch (error) {
-                    toast.error(getApiErrorMessage(error))
-                  }
-                }}
-              >
-                <RefreshCw className={`size-4 ${etlBusy ? "animate-spin" : ""}`} aria-hidden />
-                Sync surveys
-              </Button>
-              <Button type="button" variant="ghost" size="sm" className="cursor-pointer" asChild>
-                <Link href="/admin/etl">ETL console</Link>
-              </Button>
-              {etlStatus?.activeJob ? (
-                <Badge variant="outline" className="font-normal">
-                  {etlStatus.activeJob.type} · {etlStatus.activeJob.status}
-                </Badge>
-              ) : etlStatus ? (
-                <Badge variant="secondary" className="font-normal">
-                  Surveys synced {etlStatus.migrationState.completed} · failed {etlStatus.migrationState.failed}
-                </Badge>
-              ) : null}
-            </>
-          ) : null}
           <Button
             type="button"
             variant="outline"
@@ -728,42 +643,6 @@ export function TenantsWardsPanel() {
               onClick={() => void confirmDelete()}
             >
               {deleting ? "Deleting…" : "Delete"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={fixDupesOpen} onOpenChange={setFixDupesOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Remove duplicate wards?</DialogTitle>
-            <DialogDescription>
-              Merges wards that are the same number (for example <strong>2</strong> and <strong>W02</strong>), moves
-              surveys onto the keeper ward, then syncs names/codes from Convex. Empty UP shells (01 / UP) may be cleaned
-              up. This does <strong>not</strong> import surveys — use Sync surveys for that.
-              <br />
-              <br />
-              Ask the QC team to finish the open review (or pause Start QC) before running, then hard-refresh Command
-              Center / QC after it completes so ward filters pick up remapped surveys.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              className="cursor-pointer"
-              disabled={alignWards.isPending}
-              onClick={() => setFixDupesOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              className="cursor-pointer"
-              disabled={alignWards.isPending}
-              onClick={() => void runFixDuplicateWards()}
-            >
-              {alignWards.isPending ? "Fixing…" : "Remove duplicates"}
             </Button>
           </DialogFooter>
         </DialogContent>

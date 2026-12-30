@@ -567,6 +567,8 @@ export interface SurveyOwnerRow {
 
 export interface SurveyFloorRow {
   sNo: number
+  id?: string
+  floorPosition?: string
   floor: string
   usageType: string
   usageFactor: string
@@ -667,6 +669,23 @@ export interface SurveyDetails {
   frontPhotoUrl: string | null
   sidePhotoUrl: string | null
   owners: SurveyOwnerRow[]
+  occupancyStatus?: string
+  occupancyStatusLabel?: string
+  rentals?: Array<{
+    id: string
+    tenantName: string
+    monthlyRent: string | null
+    rentedPortion: string | null
+    floorId: string | null
+    tenantMobile: string | null
+    tenancyStartDate: string | null
+    remarks: string | null
+  }>
+  rentalTotals?: {
+    monthlyTotal: string | null
+    annualizedTotal: string | null
+    partial: boolean
+  }
   floors: SurveyFloorRow[]
   photos: SurveyPhotoItem[]
   qcRemarks: string | null
@@ -698,6 +717,17 @@ export interface QcSurveyCoOwnerEditable {
   fatherOrHusbandName: string | null
   mobile: string | null
   alternateMobile: string | null
+}
+
+export interface QcSurveyRentalEditable {
+  id?: string
+  tenantName: string
+  monthlyRent: string | null
+  rentedPortion: string | null
+  floorId: string | null
+  tenantMobile: string | null
+  tenancyStartDate: string | null
+  remarks: string | null
 }
 
 export interface QcSurveyEditable {
@@ -741,6 +771,8 @@ export interface QcSurveyEditable {
   longitude: number | null
   floors: QcSurveyFloorEditable[]
   coOwners: QcSurveyCoOwnerEditable[]
+  occupancyStatus: string
+  rentals: QcSurveyRentalEditable[]
 }
 
 export interface FloorUsageWarning {
@@ -770,7 +802,8 @@ export interface QcSurveyActionPayload {
   action: QcSurveyAction
   qcRemarks?: string
   corrections?: QcCorrectionItemInput[]
-  patch?: Partial<Omit<QcSurveyEditable, "floors" | "coOwners">> & {
+  patch?: Partial<Omit<QcSurveyEditable, "floors" | "coOwners" | "rentals">> & {
+    rentals?: QcSurveyRentalEditable[]
     floors?: Array<{
       id?: string
       floorPosition: string
@@ -844,6 +877,9 @@ export interface ImportPreviewResult {
   missingUlbOrWardRows: number
   duplicatePropertyIdCount: number
   duplicateLocalIdCount: number
+  validRowCount?: number
+  invalidRowCount?: number
+  warningCount?: number
   usedInlineColumns: boolean
   sheetPreferredWarning: boolean
   canImport: boolean

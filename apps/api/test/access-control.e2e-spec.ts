@@ -562,4 +562,121 @@ describe("Access control (e2e)", () => {
       expect((await db.survey.findUniqueOrThrow({ where: { id: draft.id } })).assignedToId).toBe(next.id)
     })
   })
+
+  describe("retired ETL and survey business rules", () => {
+    it("returns 404 for retired ETL routes", async () => {
+      await http().get("/etl/status").set("authorization", as("admin")).expect(404)
+      await http().post("/etl/reconcile-with-convex").set("authorization", as("admin")).expect(404)
+    })
+
+    it("resolves the legal owner instead of a non-owner respondent", async () => {
+      const owner = await db.user.findUniqueOrThrow({ where: { clerkUserId: id("surveyor-a") } })
+      const survey = await db.survey.create({
+        data: {
+          ...GEO.A,
+          propertyId: id("OWNER-RULE"),
+          assessmentYear: "AY_2025_2026",
+          respondentName: "Tarun Sikarwar",
+          relationshipWithOwner: "Son",
+          createdById: owner.id,
+          assignedToId: owner.id,
+          coOwners: { create: [{ name: "Dhyan Pal Singh", ownerIndex: 1 }] },
+        },
+      })
+      const details = await http().get(`/surveys/${survey.id}`).set("authorization", as("surveyor-a")).expect(200)
+      expect((details.body as Body<{ ownerName: string; respondentName: string }>).data.ownerName).toBe(
+        "Dhyan Pal Singh"
+      )
+      expect((details.body as Body<{ respondentName: string }>).data.respondentName).toBe("Tarun Sikarwar")
+
+      const unknown = await db.survey.create({
+        data: {
+          ...GEO.A,
+          propertyId: id("OWNER-UNKNOWN"),
+          assessmentYear: "AY_2025_2026",
+          respondentName: "Tarun Sikarwar",
+          relationshipWithOwner: "Son",
+          createdById: owner.id,
+          assignedToId: owner.id,
+        },
+      })
+      const unknownDetails = await http()
+        .get(`/surveys/${unknown.id}`)
+        .set("authorization", as("surveyor-a"))
+        .expect(200)
+      expect((unknownDetails.body as Body<{ ownerName: string }>).data.ownerName).toBe("Not recorded")
+    })
+
+    it("lets an assigned surveyor add optional tenants and hides mobile numbers from read-only viewers", async () => {
+      const owner = await db.user.findUniqueOrThrow({ where: { clerkUserId: id("surveyor-a") } })
+      const survey = await db.survey.create({
+        data: {
+          ...GEO.A,
+          propertyId: id("RENTAL-1"),
+          assessmentYear: "AY_2025_2026",
+          occupancyStatus: "FULLY_RENTED",
+          createdById: owner.id,
+          assignedToId: owner.id,
+        },
+      })
+      const created = await http()
+        .post("/survey-rentals")
+        .set("authorization", as("surveyor-a"))
+        .send({ surveyId: survey.id, tenantName: "Ravi", monthlyRent: "6000.00", tenantMobile: "9876543210" })
+        .expect(201)
+      const rentalId = (created.body as Body<{ id: string }>).data.id
+      await http()
+        .post("/survey-rentals")
+        .set("authorization", as("surveyor-a"))
+        .send({ surveyId: survey.id, tenantName: "Sita", monthlyRent: null })
+        .expect(201)
+
+      const editorView = await http()
+        .get(`/survey-rentals?surveyId=${survey.id}`)
+        .set("authorization", as("surveyor-a"))
+        .expect(200)
+      expect(
+        (editorView.body as Body<Array<{ tenantMobile: string | null }>>).data.some(
+          row => row.tenantMobile === "9876543210"
+        )
+      ).toBe(true)
+
+      const clerkView = await http()
+        .get(`/survey-rentals?surveyId=${survey.id}`)
+        .set("authorization", as("dept-admin-a"))
+        .expect(200)
+      expect(
+        (clerkView.body as Body<Array<{ tenantMobile: string | null }>>).data.every(row => row.tenantMobile == null)
+      ).toBe(true)
+
+      await http()
+        .patch(`/survey-rentals/${rentalId}`)
+        .set("authorization", as("surveyor-b"))
+        .send({ tenantName: "Other" })
+        .expect(403)
+
+      await db.survey.update({ where: { id: survey.id }, data: { surveyStatus: "APPROVED", qcStatus: "APPROVED" } })
+      await http()
+        .post("/survey-rentals")
+        .set("authorization", as("surveyor-a"))
+        .send({ surveyId: survey.id, tenantName: "Late" })
+        .expect(400)
+    })
+
+    it("rejects Excel import outside the selected ward", async () => {
+      const ExcelJS = (await import("exceljs")).default
+      const workbook = new ExcelJS.Workbook()
+      const sheet = workbook.addWorksheet("Surveys")
+      sheet.addRow(["Property ID", "ULB Code", "Ward Number", "Parcel Number", "Unit / Sub-No", "Property Use"])
+      sheet.addRow([id("IMP-1"), GEO.A.ulbId, "1", "00001", "001", "RESIDENTIAL"])
+      const buffer = Buffer.from(await workbook.xlsx.writeBuffer())
+      await http()
+        .post(
+          `/imports/surveys/preview?stateId=${GEO.A.stateId}&districtId=${GEO.A.districtId}&ulbId=${GEO.A.ulbId}&wardId=${id("ward-a2")}`
+        )
+        .set("authorization", as("surveyor-b"))
+        .attach("file", buffer, "surveys.xlsx")
+        .expect(403)
+    })
+  })
 })

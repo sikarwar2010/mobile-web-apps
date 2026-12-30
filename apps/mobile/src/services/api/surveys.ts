@@ -11,6 +11,7 @@ import type {
   SurveyPatch,
   SurveyPhoto,
   SurveyRecord,
+  SurveyRental,
   SurveyStatus,
   UsageFactor,
   UsageType,
@@ -155,6 +156,32 @@ export function updateCoOwner(id: string, input: CoOwnerWrite): Promise<SurveyCo
 
 export function deleteCoOwner(id: string): Promise<unknown> {
   return apiDelete(`/coowners/${encodeURIComponent(id)}`)
+}
+
+export type RentalWrite = {
+  tenantName: string
+  monthlyRent?: string | null
+  rentedPortion?: string | null
+  floorId?: string | null
+  tenantMobile?: string | null
+  tenancyStartDate?: string | null
+  remarks?: string | null
+}
+
+export type CreateSurveyRentalInput = RentalWrite & {
+  surveyId: string
+}
+
+export function createSurveyRental(input: CreateSurveyRentalInput): Promise<SurveyRental> {
+  return apiPost("/survey-rentals", input)
+}
+
+export function updateSurveyRental(id: string, input: RentalWrite): Promise<SurveyRental> {
+  return apiPatch(`/survey-rentals/${encodeURIComponent(id)}`, input)
+}
+
+export function deleteSurveyRental(id: string): Promise<unknown> {
+  return apiDelete(`/survey-rentals/${encodeURIComponent(id)}`)
 }
 
 export type UploadPhotoInput = {

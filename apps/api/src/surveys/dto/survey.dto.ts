@@ -177,6 +177,11 @@ export class CreateSurveyDto {
   @Min(0)
   familySize?: number
 
+  @ApiPropertyOptional({ enum: ["NOT_RECORDED", "OWNER_OCCUPIED", "FULLY_RENTED", "PARTIALLY_RENTED"] })
+  @IsOptional()
+  @IsIn(["NOT_RECORDED", "OWNER_OCCUPIED", "FULLY_RENTED", "PARTIALLY_RENTED"])
+  occupancyStatus?: "NOT_RECORDED" | "OWNER_OCCUPIED" | "FULLY_RENTED" | "PARTIALLY_RENTED"
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()

@@ -1,5 +1,7 @@
 export class FloorDetailDto {
   sNo!: number
+  id?: string
+  floorPosition?: string
   floor!: string
   usageType!: string
   usageFactor!: string
@@ -97,6 +99,23 @@ export class SurveyDetailsDto {
   frontPhotoUrl!: string | null
   sidePhotoUrl!: string | null
   owners!: OwnerDto[]
+  occupancyStatus!: string
+  occupancyStatusLabel!: string
+  rentals!: Array<{
+    id: string
+    tenantName: string
+    monthlyRent: string | null
+    rentedPortion: string | null
+    floorId: string | null
+    tenantMobile: string | null
+    tenancyStartDate: string | null
+    remarks: string | null
+  }>
+  rentalTotals!: {
+    monthlyTotal: string | null
+    annualizedTotal: string | null
+    partial: boolean
+  }
   floors!: FloorDetailDto[]
   photos!: SurveyPhotoDto[]
   qcRemarks!: string | null
