@@ -1,0 +1,14 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "dev": {
+      "passThroughEnv": [
+        "CI", "ANDROID_HOME", "ANDROID_SDK_ROOT", "ANDROID_AVD", "ANDROID_BUILD_ROOT",
+        "ANDROID_USER_HOME", "ANDROID_AVD_HOME", "ANDROID_EMULATOR_HOME",
+        "JAVA_HOME", "GRADLE_USER_HOME", "EXPO_METRO_PORT",
+        "LOCALAPPDATA", "APPDATA", "USERPROFILE", "HOMEDRIVE", "HOMEPATH",
+        "TEMP", "TMP", "SystemRoot", "ComSpec", "PATHEXT"
+      ]
+    }
+  }
+}

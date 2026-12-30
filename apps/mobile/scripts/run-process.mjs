@@ -177,7 +177,7 @@ export function resolvePackageBin(packageName, binName = packageName, fromDir = 
   return path.resolve(path.dirname(packageJsonPath), relative);
 }
 
-function killProcessTree(child, signal) {
+export function killProcessTree(child, signal) {
   if (!child?.pid || child.exitCode != null || child.signalCode != null) return;
   if (process.platform === "win32") {
     spawnSync("taskkill", ["/pid", String(child.pid), "/t"], {

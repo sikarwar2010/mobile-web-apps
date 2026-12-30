@@ -41,6 +41,7 @@ import { classifyMetroOwner, metroPackagerUrl, pickLanHost, reversePorts } from 
 import { MOBILE_ROOT, REPO_ROOT, SHORT_BUILD_ROOT } from "./android-paths.mjs";
 import { javaMajorVersion, resolveSdkRoot, sdkExecutable } from "./android-sdk.mjs";
 import { spawnPackageBin, spawnPackageBinSync, spawnProcessSync } from "./run-process.mjs";
+import { guardedMetroEnv } from "./metro-policy.mjs";
 
 const { MAX_BUILD_ROOT_LENGTH, MIRROR_MARKER } = windowsBuildMirror;
 
@@ -414,6 +415,7 @@ async function metroOwner() {
   for (const url of urls) {
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+      if (!response.ok || (await response.text()).trim() !== "packager-status:running") return "foreign";
       const projectRoot = decodeURI(response.headers.get("X-React-Native-Project-Root") ?? "");
       return classifyMetroOwner({ reachable: true, projectRoot, mobileRoot: MOBILE_ROOT });
     } catch (error) {
@@ -628,16 +630,18 @@ function startMetro(serial, root) {
   return spawnPackageBin("expo", args, {
     cwd: MOBILE_ROOT,
     from: MOBILE_ROOT,
-    stdio: "inherit",
-    env: androidEnv(serial, root),
+    stdio: ["ignore", "inherit", "inherit"],
+    env: guardedMetroEnv(androidEnv(serial, root)),
   });
 }
 
 const ensureOnly = process.argv.includes("--ensure-only");
+const existingMetroOnly = process.argv.includes("--existing-metro");
 const forceRebuild = wantsForcedRebuild(process.argv);
 const tools = requireSdk();
 
-if (!ensureOnly) await assertMetroPortAvailable();
+if (existingMetroOnly) await waitForOurMetro();
+else if (!ensureOnly) await assertMetroPortAvailable();
 const serial = await ensureAndroidDevice(tools);
 await waitForUnlock(tools.adb, serial);
 
@@ -686,6 +690,8 @@ if (owner === "ours") {
   console.log(`[android] Metro already runs on port ${METRO_PORT}. Its logs appear in the terminal where Expo runs.`);
   process.exit(0);
 }
+
+if (existingMetroOnly) fail("The existing Metro server stopped. Start pnpm dev again, then retry Android.");
 
 const metro = startMetro(serial, tools.root);
 metro.on("exit", (code, signal) => {

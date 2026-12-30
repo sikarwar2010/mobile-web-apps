@@ -146,8 +146,8 @@ pnpm mobile:android            # Boot, unlock, verify/install the development cl
 pnpm mobile:android:build      # Same, but always rebuild (`pnpm mobile:android --rebuild` also works)
 pnpm mobile:android:boot       # Boot, unlock, verify/install the client; do not start a second Metro
 pnpm mobile:android:clean      # Delete generated native build output
-pnpm dev:mobile                # Metro only
-pnpm mobile:clear              # Metro only, with an empty cache
+pnpm dev:mobile                # Metro + guarded Android launch on Windows
+pnpm mobile:clear              # Metro with an empty cache, guarded Android launch on Windows
 pnpm mobile:ios                # iOS development build (macOS only; other systems print the EAS command)
 pnpm mobile:doctor             # Expo Doctor: dependency and config problems
 pnpm mobile:lint
@@ -155,7 +155,7 @@ pnpm mobile:typecheck
 pnpm mobile:test
 ```
 
-`pnpm dev` at the root also starts Metro together with api, web, and worker. It does **not** launch an emulator.
+`pnpm dev` at the root also starts Metro together with api, web, and worker. On Windows with an Android SDK installed, it automatically prepares and launches Android. Elsewhere Metro starts without automatic Android launch. Use `pnpm --filter mobile dev --metro-only` to opt out.
 
 The app targets Android and iOS only. `react-native-maps` has no web build, and the web product is `apps/web`.
 
@@ -165,7 +165,7 @@ The app contains native modules that Expo Go does not have (Clerk, maps), so it 
 
 `pnpm mobile:android` is the supported Android command after a Windows restart. It finds the SDK, starts ADB if needed, boots an emulator when none is connected, waits until Android finishes Direct Boot unlock, then checks that the installed APK still handles `exp+mobile://expo-development-client/` and `surveyapp://sso-callback`. It rebuilds only when the package is missing, those intents do not resolve, native inputs changed, or you pass `--rebuild`. Later runs skip Gradle.
 
-Do not press `a` in a Metro-only terminal while the emulator is still locked. After a reboot Android hides credential-encrypted apps until the first unlock, and Expo CLI reports that as `Activity not started, unable to resolve Intent` even when the APK is installed. `pnpm mobile:android` waits for that unlock and then opens the app itself.
+Expo’s native launch shortcut is disabled; the supervisor owns the Android request. When the terminal exposes keyboard input, press `a` to invoke the same verified launcher. Otherwise use `pnpm mobile:android` in a second terminal. The launcher waits for the first device unlock after reboot.
 
 If the script says that `android/` was generated for another package, regenerate the folder (it is not in Git):
 
@@ -202,7 +202,7 @@ Windows build tools fail on paths of 260 characters and more, even with long pat
 
 Run `pnpm mobile:android` in a second terminal. It finds the running Metro, waits for the boot and the unlock, verifies the development client, and opens the app on the emulator without starting a second Metro.
 
-Do not press `a` in the Expo terminal while the device is starting. Expo waits only for the boot animation, not for the unlock, so it fails with `Activity not started, unable to resolve Intent`. After `pnpm mobile:android` reports that the device is ready, `a` works.
+On Windows the automatic Android launch runs in the background. Wait for the native-client verification message (a first native build can take several minutes). If it fails, Metro and the other development services stay running; fix the reported problem and retry with `pnpm mobile:android`.
 
 **Physical phone:** enable USB debugging, connect it, and run `pnpm mobile:android`. Metro uses the computer's LAN address, not localhost. The phone and computer must be on the same network, and Windows Firewall must allow ports 4000 and 8081. The emulator uses `adb reverse` and `http://localhost:8081` for Metro, and Nest stays at `http://10.0.2.2:4000`.
 
