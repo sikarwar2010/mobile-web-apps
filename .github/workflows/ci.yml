@@ -167,7 +167,7 @@ jobs:
 
       - name: CI / Fonts offline
         run: |
-          if grep -R --include='*.ts' --include='*.tsx' -n "next/font/google" apps/web; then
+          if grep -R --include='*.ts' --include='*.tsx' --exclude-dir=node_modules --exclude-dir=.next -n "next/font/google" apps/web; then
             echo "Web still imports next/font/google" >&2
             exit 1
           fi
