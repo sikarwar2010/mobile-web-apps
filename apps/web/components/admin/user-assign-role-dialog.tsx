@@ -228,7 +228,8 @@ export function UserAssignRoleDialog({
           </FormField>
           {actorIsDeptOnly ? (
             <p className="rounded-xl border border-amber-300/50 bg-amber-500/10 px-3 py-2.5 text-sm text-amber-900 dark:text-amber-100">
-              Platform role assignment is managed by SDV administrators. Department role grants are no longer available.
+              Platform role assignment is managed by Ringerlabs administrators. Department role grants are no longer
+              available.
             </p>
           ) : null}
 

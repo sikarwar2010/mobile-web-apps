@@ -7,7 +7,9 @@
     "NODE_ENV",
     "EXPO_PUBLIC_API_URL",
     "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY",
-    "EXPO_PUBLIC_GOOGLE_MAPS_API_KEY"
+    "EXPO_PUBLIC_GOOGLE_MAPS_API_KEY",
+    "EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_API_KEY",
+    "EXPO_PUBLIC_GOOGLE_MAPS_IOS_API_KEY"
   ],
   "tasks": {
     "db:generate": {
@@ -57,7 +59,7 @@
       "dependsOn": ["^typecheck", "^db:generate", "db:generate", "^build"]
     },
     "test": {
-      "dependsOn": ["^build", "db:generate"],
+      "dependsOn": ["^build", "^db:generate", "db:generate"],
       "cache": false,
       "env": ["DATABASE_URL", "DIRECT_URL", "REDIS_URL", "CI"]
     },

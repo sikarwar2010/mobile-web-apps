@@ -1,5 +1,24 @@
 # Development
 
+## Commands
+
+Run these from the repository root. They work in PowerShell, macOS and Linux shells.
+
+| Task                                    | Command                                                 |
+| --------------------------------------- | ------------------------------------------------------- |
+| Local services (Postgres, Redis, MinIO) | `docker compose up -d`                                  |
+| Everything: web, API, worker, Metro     | `pnpm dev`                                              |
+| Web only                                | `pnpm exec turbo run dev --filter=web`                  |
+| API only                                | `pnpm exec turbo run dev --filter=api`                  |
+| Worker only                             | `pnpm exec turbo run dev --filter=worker`               |
+| Metro only                              | `pnpm dev:mobile`                                       |
+| Android development build               | `pnpm mobile:android` (unlock the emulator if it asks)  |
+| Apply migrations                        | `pnpm db:deploy`                                        |
+| Production builds                       | `pnpm build`                                            |
+| Run the production builds               | `pnpm start:api`, `pnpm start:web`, `pnpm start:worker` |
+
+Going through `turbo` generates the Prisma client and builds the shared packages before the app starts.
+
 ## Environment files
 
 The API, worker, web app and database scripts read env files from the repository root. For local work use `.env.development`; `.env.local` overrides it. No env file with real values belongs in Git.
@@ -13,7 +32,15 @@ The API, worker, web app and database scripts read env files from the repository
 
 Variables starting with `NEXT_PUBLIC_` and `EXPO_PUBLIC_` are compiled into the browser bundle or the phone app. Never put a secret in one.
 
-Optional settings:
+The API and worker need `DATABASE_URL`, `REDIS_URL`, the storage settings and `CORS_ORIGIN` (API). Sign-in needs the Clerk keys. These integrations are optional, and the services start without them:
+
+| Integration   | Variables                                                      | When unset                                                    |
+| ------------- | -------------------------------------------------------------- | ------------------------------------------------------------- |
+| Etah portal   | `PORTAL_CLERK_SECRET_KEY`, `PORTAL_CLERK_AUTHORIZED_PARTIES`   | Portal sessions get 401. The API logs a warning in production |
+| Convex import | `ETL_ENABLED`, `CONVEX_SITE_URL`, `ETL_CONVEX_SECRET`          | No scheduled import. Manual import requests return 503        |
+| Google Maps   | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, `EXPO_PUBLIC_GOOGLE_MAPS_*` | No map preview                                                |
+
+Other optional settings:
 
 | Variable              | Default   | Purpose                                                                                                        |
 | --------------------- | --------- | -------------------------------------------------------------------------------------------------------------- |
@@ -61,8 +88,8 @@ Run the e2e suite against a migrated scratch database. It writes test rows and d
 
 ```bash
 pnpm dev:mobile        # Metro only
-pnpm mobile:android    # start an emulator, wait for it, then open the app
-pnpm mobile:ios        # macOS
+pnpm mobile:android    # boot/unlock the emulator, verify or install the development client, open the app
+pnpm mobile:ios        # macOS only
 ```
 
 An Android emulator reaches the API at `http://10.0.2.2:4000`, a phone at your computer's LAN address. Add Expo packages with `pnpm --filter mobile exec expo install <name>` so the version matches the SDK. Everything else is in the [mobile README](../apps/mobile/README.md).

@@ -41,7 +41,7 @@ describe("Hindi copy", () => {
       /\b(?:title|label|message|placeholder|actionLabel|confirmLabel|accessibilityLabel)="([^"]+)"/g,
     ].flatMap((pattern) => [...source.matchAll(pattern)].map((match) => match[1]!))
     // Names and abbreviations are the same in both languages.
-    const same = new Set(["SDV EduTech", "GPS"])
+    const same = new Set(["Ringerlabs", "GPS"])
     const missing = shown.filter((text) => /[a-z]{2}/i.test(text) && !same.has(text) && !(text in hi))
     assert.deepEqual([...new Set(missing)], [])
   })

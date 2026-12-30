@@ -17,7 +17,7 @@ pnpm --filter mobile exec expo install <package>  # ALWAYS use instead of pnpm a
 pnpm --filter mobile start                        # start the dev server (same as pnpm dev:mobile)
 pnpm --filter mobile lint                         # lint
 pnpm --filter mobile typecheck                    # typecheck
-pnpm --filter mobile exec expo-doctor             # diagnose dependency and config issues
+cd apps/mobile && pnpm dlx expo-doctor            # diagnose dependency and config issues
 pnpm --filter mobile exec expo install --fix      # fix incompatible package versions
 ```
 
@@ -37,5 +37,5 @@ Docs: https://docs.expo.dev/eas/index.md
 ## Rules
 
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `pnpm --filter mobile exec expo run:ios|android` locally, or `eas build --profile development`.
+- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `pnpm mobile:android:build` or `pnpm mobile:ios` locally, or `eas build --profile development`. On Windows never run `expo run:android` or `gradlew` in this repository (see "Windows path limit" in `README.md`).
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md

@@ -33,7 +33,7 @@ console.log("\n🔍 SDV monorepo verify-dev\n")
 try {
   const node = run("node -v").trim()
   const major = Number(node.replace(/^v/, "").split(".")[0])
-  if (major < 22) fail(`Node ${node}`, "Need Node >= 22.12")
+  if (major < 24) fail(`Node ${node}`, "Need Node >= 24 (see engines in package.json)")
   else pass(`Node ${node}`)
 } catch (e) {
   fail("Node available", String(e))
@@ -50,7 +50,7 @@ try {
 const envCandidates = [".env", ".env.local", ".env.development", "apps/web/.env.local", "packages/database/.env"]
 const foundEnv = envCandidates.filter((p) => existsSync(resolve(root, p)))
 if (foundEnv.length) pass(`Env files found (${foundEnv.join(", ")})`)
-else fail("Env files", "No .env* found — copy .env.development.example")
+else fail("Env files", "No .env* found — copy .env.example to .env.development")
 
 // 3. Build library packages (includes validation)
 try {
@@ -100,10 +100,11 @@ const ports = [
 console.log("\n🌐 Port probes (ok if stack not started yet)…")
 for (const { name, port } of ports) {
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(1500) })
+    const res = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(5000) })
     pass(`${name} :${port} responded (${res.status})`)
   } catch {
-    console.log(`  · ${name} :${port} not listening (start with pnpm dev)`)
+    // The library build above restarts a running API and worker, so this is not proof that they are stopped.
+    console.log(`  · ${name} :${port} did not respond (not started, or restarting after the library build)`)
   }
 }
 

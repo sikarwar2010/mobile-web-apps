@@ -30,12 +30,12 @@ function allowCleartextTraffic(appEnv: AppBuildEnv): boolean {
 function displayName(appEnv: AppBuildEnv): string {
   switch (appEnv) {
     case "development":
-      return "SDV Survey (Dev)"
+      return "Ringerlabs Survey (Dev)"
     case "preview":
-      return "SDV Survey (Preview)"
+      return "Ringerlabs Survey (Preview)"
     case "production":
       // Keep the established store-facing name unless product asks to rebrand.
-      return "mobile"
+      return "Ringerlabs Survey"
     default: {
       const _exhaustive: never = appEnv
       return _exhaustive
@@ -63,6 +63,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ...config,
     name: displayName(appEnv),
     slug: "mobile",
+    // Native only: react-native-maps has no web build. The web product is apps/web (Next.js).
+    platforms: ["ios", "android"],
     version: "1.0.0",
     orientation: "portrait",
     icon: "./assets/images/icon.png",
@@ -70,7 +72,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     userInterfaceStyle: "automatic",
     ios: {
       bundleIdentifier: "com.sdvedutech.surveymobile",
-      icon: "./assets/expo.icon",
       config: {
         googleMapsApiKey: googleMapsIosApiKey || undefined,
       },
@@ -92,16 +93,12 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         },
       },
       adaptiveIcon: {
-        backgroundColor: "#E6F4FE",
+        backgroundColor: "#FFFFFF",
         foregroundImage: "./assets/images/android-icon-foreground.png",
         backgroundImage: "./assets/images/android-icon-background.png",
         monochromeImage: "./assets/images/android-icon-monochrome.png",
       },
       predictiveBackGestureEnabled: false,
-    },
-    web: {
-      output: "static",
-      favicon: "./assets/images/favicon.png",
     },
     plugins: [
       "expo-router",
@@ -111,7 +108,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         {
           backgroundColor: "#FFFFFF",
           image: "./assets/logo.png",
-          imageWidth: 240,
+          imageWidth: 260,
+          android: {
+            // Android 12+ clips the splash icon; keep the wide wordmark inside the safe circle.
+            imageWidth: 176,
+          },
         },
       ],
       "expo-secure-store",
@@ -138,6 +139,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
           },
         },
       ],
+      "./plugins/with-windows-path-guard",
     ],
     experiments: {
       typedRoutes: true,

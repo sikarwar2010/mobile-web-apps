@@ -9,16 +9,16 @@ type Props = {
 }
 
 /**
- * Bundled SDV EduTech logo — never use a remote URL for brand on auth screens.
+ * Bundled Ringerlabs logo — never use a remote URL for brand on auth screens.
  */
-export function BrandLogo({ width = 180, height = 64, style }: Props) {
+export function BrandLogo({ width = 220, height = 40, style }: Props) {
   return (
-    <View style={styles.wrap} accessibilityRole="image" accessibilityLabel="SDV EduTech">
+    <View style={styles.wrap} accessibilityRole="image" accessibilityLabel="Ringerlabs">
       <Image
         source={require("../../../../assets/logo.png")}
         style={[{ width, height }, style]}
         contentFit="contain"
-        accessibilityLabel="SDV EduTech"
+        accessibilityLabel="Ringerlabs"
       />
     </View>
   )

@@ -21,7 +21,7 @@
     "test:watch": "node ./scripts/run-jest.mjs --watch",
     "test:cov": "node ./scripts/run-jest.mjs --coverage",
     "test:debug": "node --inspect-brk ./scripts/run-jest.mjs --runInBand",
-    "test:e2e": "node ./scripts/run-jest.mjs --config ./test/jest-e2e.json --passWithNoTests",
+    "test:e2e": "node ./scripts/run-jest.mjs --config ./test/jest-e2e.json --runInBand --passWithNoTests",
     "promote-admin": "node ./scripts/promote-admin.mjs"
   },
   "dependencies": {

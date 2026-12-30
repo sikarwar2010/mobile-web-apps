@@ -8,11 +8,9 @@ import { geistMono, geistSans } from "@/lib/fonts"
 import type { Metadata } from "next"
 
 export const metadata: Metadata = {
-  title: "GIS Survey Portal",
-  description: "Survey Management System for GIS Survey",
-  icons: {
-    icon: "/logo.svg",
-  },
+  title: "Ringerlabs Survey GIS Application",
+  description:
+    "Municipal property survey and GIS operations portal. Powered by Ringerlabs Technologies. www.ringerlabs.com",
 }
 
 export default function RootLayout({

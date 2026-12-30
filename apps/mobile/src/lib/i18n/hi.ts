@@ -185,6 +185,7 @@ export const hi: Record<string, string> = {
   Version: "संस्करण",
   Product: "उत्पाद",
   "Developed by": "निर्माता",
+  Website: "वेबसाइट",
   "Municipal property survey app for surveyors, supervisors and administrators.":
     "सर्वेयर, सुपरवाइज़र और प्रशासकों के लिए नगर निकाय संपत्ति सर्वे ऐप।",
 

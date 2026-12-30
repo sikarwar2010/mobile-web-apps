@@ -7,7 +7,7 @@ Package name: `mobile` (`pnpm --filter mobile …`).
 ## Prerequisites
 
 - From the **repository root**: Node 24+, pnpm (`corepack enable`)
-- For Android: Android Studio, Android SDK, an emulator (AVD), and `ANDROID_HOME` / `ANDROID_SDK_ROOT`
+- For Android: Android Studio, Android SDK, an emulator (AVD). The launch script uses `ANDROID_HOME` / `ANDROID_SDK_ROOT`, then the standard SDK folder for this OS.
 - Do not hardcode emulator names; the launch script discovers AVDs (override with `ANDROID_AVD=<name>`)
 
 ## Environment
@@ -15,14 +15,13 @@ Package name: `mobile` (`pnpm --filter mobile …`).
 Copy [`deploy/env/mobile.env.example`](../../deploy/env/mobile.env.example) to `apps/mobile/.env` (or `.env.local`):
 
 ```bash
-EXPO_PUBLIC_API_URL=http://10.0.2.2:4000
 EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_…
 ```
 
-| Variable                            | Purpose                                                               |
-| ----------------------------------- | --------------------------------------------------------------------- |
-| `EXPO_PUBLIC_API_URL`               | Nest API base URL (no trailing slash). Required for production HTTPS. |
-| `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk **publishable** key only. Never put `CLERK_SECRET_KEY` here.    |
+| Variable                            | Purpose                                                                                                         |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `EXPO_PUBLIC_API_URL`               | Nest API base URL (no trailing slash). Leave empty for local work. Required (HTTPS) for preview and production. |
+| `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk **publishable** key only. Never put `CLERK_SECRET_KEY` here.                                              |
 
 ### Clerk keys: development vs production
 
@@ -56,11 +55,11 @@ EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_…
 
 ### Local API URL by device
 
-| Client                   | URL when env unset / typical local value                                                                                           |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Android emulator         | `http://10.0.2.2:4000`                                                                                                             |
-| iOS simulator / Expo web | `http://localhost:4000`                                                                                                            |
-| Physical device          | LAN IP of your machine on port 4000 (e.g. `http://192.168.1.20:4000`). If unset, the app uses the Expo Metro host IP on port 4000. |
+| Client           | URL when env unset / typical local value                                                                                           |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Android emulator | `http://10.0.2.2:4000`                                                                                                             |
+| iOS simulator    | `http://localhost:4000`                                                                                                            |
+| Physical device  | LAN IP of your machine on port 4000 (e.g. `http://192.168.1.20:4000`). If unset, the app uses the Expo Metro host IP on port 4000. |
 
 Start Nest (`pnpm --filter api dev`) before signing in. The app calls `GET /users/me` with the Clerk session JWT after login.
 
@@ -137,45 +136,77 @@ When Google still creates a separate Clerk user (legacy duplicates), Nest rebind
 
 - Nest validates the Clerk session JWT with `CLERK_SECRET_KEY` from the **same** Clerk instance as the mobile publishable key (test with test, live with live).
 - If `CLERK_AUTHORIZED_PARTIES` is set, browser tokens with a present `azp` must match that list. Expo/native tokens that omit `azp` are accepted after signature verification (do not invent a mobile party URL).
-- CORS (`CORS_ORIGIN`) applies to browsers (Expo web / Next). Native Android/iOS clients do not use CORS.
+- CORS (`CORS_ORIGIN`) applies to browsers (the Next.js app). Native Android/iOS clients do not use CORS.
 
 ## Commands (run from repo root)
 
 ```bash
 pnpm install
-pnpm --filter mobile dev       # Expo Metro (same as pnpm dev:mobile)
-pnpm mobile:android            # Boot emulator (wait until ready) + Expo --android
-pnpm mobile:android:boot       # Boot / wait for emulator only (use when Metro already runs)
-pnpm mobile:ios                # Expo start --ios (macOS)
-pnpm --filter mobile web       # Expo web
-pnpm --filter mobile lint
-pnpm --filter mobile typecheck
+pnpm mobile:android            # Boot, unlock, verify/install the development client, start Metro, open the app
+pnpm mobile:android:build      # Same, but always rebuild (`pnpm mobile:android --rebuild` also works)
+pnpm mobile:android:boot       # Boot, unlock, verify/install the client; do not start a second Metro
+pnpm mobile:android:clean      # Delete generated native build output
+pnpm dev:mobile                # Metro only
+pnpm mobile:clear              # Metro only, with an empty cache
+pnpm mobile:ios                # iOS development build (macOS only; other systems print the EAS command)
+pnpm mobile:doctor             # Expo Doctor: dependency and config problems
+pnpm mobile:lint
+pnpm mobile:typecheck
+pnpm mobile:test
 ```
 
-`pnpm dev` at the root also starts the mobile Expo server together with api, web, and worker. It does **not** auto-launch an emulator.
+`pnpm dev` at the root also starts Metro together with api, web, and worker. It does **not** launch an emulator.
 
-### Recommended Android workflow
+The app targets Android and iOS only. `react-native-maps` has no web build, and the web product is `apps/web`.
 
-**A — single command**
+### Development build
+
+The app contains native modules that Expo Go does not have (Clerk, maps), so it always runs in its own development build, `com.sdvedutech.surveymobile`. Expo Go is not used.
+
+`pnpm mobile:android` is the supported Android command after a Windows restart. It finds the SDK, starts ADB if needed, boots an emulator when none is connected, waits until Android finishes Direct Boot unlock, then checks that the installed APK still handles `exp+mobile://expo-development-client/` and `surveyapp://sso-callback`. It rebuilds only when the package is missing, those intents do not resolve, native inputs changed, or you pass `--rebuild`. Later runs skip Gradle.
+
+Do not press `a` in a Metro-only terminal while the emulator is still locked. After a reboot Android hides credential-encrypted apps until the first unlock, and Expo CLI reports that as `Activity not started, unable to resolve Intent` even when the APK is installed. `pnpm mobile:android` waits for that unlock and then opens the app itself.
+
+If the script says that `android/` was generated for another package, regenerate the folder (it is not in Git):
 
 ```bash
-pnpm mobile:android
+pnpm --filter mobile exec expo prebuild --platform android --clean
 ```
 
-This waits until `adb` reports a fully booted device (`sys.boot_completed=1`) before Expo connects. That avoids the common Windows error:
+If the device has a PIN, the script waits for you to unlock it. Android does not open apps before the first unlock after a boot.
 
-`could not connect to TCP port 5554 … actively refused`
+#### Windows path limit
 
-It also runs `adb reverse` for Metro ports and sets `REACT_NATIVE_PACKAGER_HOSTNAME=localhost` so Expo Go on the emulator does not try a Docker/WSL LAN IP (which shows as Expo Go’s “Something went wrong” screen).
+Windows build tools fail on paths of 260 characters and more, even with long paths enabled. With pnpm's nested `node_modules`, the C++ build of Reanimated alone needs about 310 characters below the repository root, so moving the repository to a shorter folder does not help. On Windows the script therefore always does the native build in a short folder:
 
-**B — Metro already running** (`pnpm dev` / `pnpm --filter mobile dev`)
+- It copies the sources to `C:\mwa`, installs the versions from `pnpm-lock.yaml` with pnpm's flat `hoisted` layout, then builds and installs the APK. Metro still runs from this repository, so you edit code here as usual.
+- The root env files with server secrets are not copied.
+- Set `ANDROID_BUILD_ROOT` to use another folder of at most 12 characters. The script refuses a folder it did not create. The copy is safe to delete; the next build recreates it.
 
-```bash
-pnpm mobile:android:boot   # wait until emulator is ready
-# then press "a" in the Expo terminal
-```
+`expo run:android`, `gradlew` and Android Studio in this repository do not use the short folder. `plugins/with-windows-path-guard.js` stops them on Windows with a message that names the right command. To use Android Studio, open `C:\mwa\apps\mobile\android` after a build. The next build overwrites changes made there.
 
-Do **not** press `a` while the emulator is still starting — Expo will race ADB and fail on port 5554.
+`pnpm mobile:android:clean` deletes generated build output, including `C:\mwa`. Use it after an interrupted build or when Gradle reports stale files. The next build then takes as long as the first one, about 25 minutes on the development PC.
+
+#### Windows setup
+
+| Tool        | Version and setting                                                                                                                               |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Repository  | Any local folder, for example `C:\dev\mobile-web-apps`. Avoid OneDrive and other synced folders                                                   |
+| Node, pnpm  | Node 24 or newer. `corepack enable` provides the pnpm version from `package.json`                                                                 |
+| JDK         | 17, on `PATH` or in `JAVA_HOME`                                                                                                                   |
+| Android SDK | `ANDROID_HOME` or `ANDROID_SDK_ROOT`, otherwise `%LOCALAPPDATA%\Android\Sdk`. Platform 36, build tools 36.0.0, NDK 27.1.12297006 and CMake 3.22.1 |
+| Emulator    | One AVD. With several, choose one with `ANDROID_AVD=<name>`                                                                                       |
+| Long paths  | `git config --global core.longpaths true`, and `LongPathsEnabled` = 1 in the registry. Git and Node need this; it does not lift the native limit  |
+
+#### With `pnpm dev` already running
+
+Run `pnpm mobile:android` in a second terminal. It finds the running Metro, waits for the boot and the unlock, verifies the development client, and opens the app on the emulator without starting a second Metro.
+
+Do not press `a` in the Expo terminal while the device is starting. Expo waits only for the boot animation, not for the unlock, so it fails with `Activity not started, unable to resolve Intent`. After `pnpm mobile:android` reports that the device is ready, `a` works.
+
+**Physical phone:** enable USB debugging, connect it, and run `pnpm mobile:android`. Metro uses the computer's LAN address, not localhost. The phone and computer must be on the same network, and Windows Firewall must allow ports 4000 and 8081. The emulator uses `adb reverse` and `http://localhost:8081` for Metro, and Nest stays at `http://10.0.2.2:4000`.
+
+**iPhone from Windows:** `cd apps/mobile`, then `pnpm dlx eas-cli build --profile development --platform ios`. This needs Expo and Apple developer accounts.
 
 ### Emulator stuck / offline recovery
 

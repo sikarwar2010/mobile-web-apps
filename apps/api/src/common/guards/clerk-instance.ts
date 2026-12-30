@@ -124,6 +124,7 @@ export function unauthorizedMessageForVerifyKind(kind: SessionTokenVerifyFailure
 export function clerkInstances(config: ConfigService): ClerkInstance[] {
   const adminSecret = config.get<string>("CLERK_SECRET_KEY")?.trim()
   const portalSecret = config.get<string>("PORTAL_CLERK_SECRET_KEY")?.trim()
+  const isProduction = config.get<string>("NODE_ENV") === "production"
   const instances: ClerkInstance[] = []
 
   if (adminSecret) {
@@ -145,10 +146,18 @@ export function clerkInstances(config: ConfigService): ClerkInstance[] {
       "PORTAL_CLERK_SECRET_KEY equals CLERK_SECRET_KEY. The Etah portal Clerk instance is skipped. Portal JWTs will return 401 Invalid or expired token. Use the portal sk_live_ (clerk.nppetah.in), not the admin secret."
     )
   } else if (adminSecret && !portalSecret) {
-    logger.warn("PORTAL_CLERK_SECRET_KEY is not set. Etah portal (portal.nppetah.in) JWTs cannot be verified.")
+    if (isProduction) {
+      logger.warn("PORTAL_CLERK_SECRET_KEY is not set. Etah portal (portal.nppetah.in) JWTs cannot be verified.")
+    } else {
+      logger.log("Etah portal sign-in is disabled (PORTAL_CLERK_SECRET_KEY is not set).")
+    }
   }
 
-  const publishableKind = clerkKeyKind(config.get<string>("CLERK_PUBLISHABLE_KEY"))
+  // Local env files usually hold only the web name of the same key. Production must set CLERK_PUBLISHABLE_KEY itself.
+  const publishableKey =
+    config.get<string>("CLERK_PUBLISHABLE_KEY")?.trim() ||
+    (isProduction ? undefined : config.get<string>("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY"))
+  const publishableKind = clerkKeyKind(publishableKey)
   const secretKind = clerkKeyKind(adminSecret)
   logger.log(`Clerk admin keys: publishable=${publishableKind} secret=${secretKind}`)
   if (clerkKeysEnvironmentMismatch(publishableKind, secretKind)) {

@@ -19,8 +19,9 @@ export function AboutScreen({ onBack }: { onBack: () => void }) {
         </View>
         <ListGroup>
           <DetailRow label="Version" value={Constants.expoConfig?.version} />
-          <DetailRow label="Product" value="SDV Edutech" />
+          <DetailRow label="Product" value="Ringerlabs Survey GIS Application" />
           <DetailRow label="Developed by" value="RingerLabs Technologies" />
+          <DetailRow label="Website" value="www.ringerlabs.com" />
         </ListGroup>
         <Text variant="caption" tone="secondary" style={styles.center}>
           Powered by RingerLabs Technologies

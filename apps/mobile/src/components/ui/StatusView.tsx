@@ -46,7 +46,7 @@ export function StatusView({
             source={require("../../../assets/logo.png")}
             style={styles.logo}
             contentFit="contain"
-            accessibilityLabel="SDV EduTech"
+            accessibilityLabel="Ringerlabs"
           />
           <ActivityIndicator color={colors.primary} size="large" />
         </View>
@@ -82,7 +82,7 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
   },
   brand: { alignItems: "center", gap: spacing.lg, marginBottom: spacing.sm },
-  logo: { width: 200, height: 72 },
+  logo: { width: 220, height: 40 },
   title: { textAlign: "center" },
   description: { textAlign: "center", maxWidth: 340 },
   actions: { width: "100%", maxWidth: 360, gap: spacing.md, marginTop: spacing.sm },

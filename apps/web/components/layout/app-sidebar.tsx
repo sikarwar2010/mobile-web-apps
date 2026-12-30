@@ -190,16 +190,47 @@ export function AppSidebar({ collapsed, variant = "desktop" }: { collapsed: bool
             "relative flex items-center justify-center outline-none",
             collapsed ? "size-10" : "h-12 w-full"
           )}
-          aria-label="SDV EDUTECH — Survey Operations"
+          aria-label="Ringerlabs Survey GIS Application"
         >
-          <Image
-            src="/logo.png"
-            alt="SDV EDUTECH"
-            width={collapsed ? 40 : 220}
-            height={collapsed ? 40 : 64}
-            priority
-            className={cn("object-contain object-center", collapsed ? "size-10" : "h-12 w-auto max-w-full")}
-          />
+          {collapsed ? (
+            <>
+              <Image
+                src="/logo-mark.png"
+                alt="Ringerlabs"
+                width={40}
+                height={40}
+                priority
+                className="size-10 object-contain object-center dark:hidden"
+              />
+              <Image
+                src="/logo-mark-dark.png"
+                alt="Ringerlabs"
+                width={40}
+                height={40}
+                priority
+                className="hidden size-10 object-contain object-center dark:block"
+              />
+            </>
+          ) : (
+            <>
+              <Image
+                src="/logo.png"
+                alt="Ringerlabs"
+                width={220}
+                height={40}
+                priority
+                className="h-10 w-auto max-w-full object-contain object-center dark:hidden"
+              />
+              <Image
+                src="/logo-dark.png"
+                alt="Ringerlabs"
+                width={220}
+                height={40}
+                priority
+                className="hidden h-10 w-auto max-w-full object-contain object-center dark:block"
+              />
+            </>
+          )}
         </Link>
       </div>
 

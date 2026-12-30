@@ -15,6 +15,7 @@
     "expo-build-properties": "~57.0.24",
     "expo-constants": "~57.0.25",
     "expo-crypto": "~57.0.4",
+    "expo-dev-client": "~57.0.22",
     "expo-device": "~57.0.2",
     "expo-file-system": "~57.0.7",
     "expo-font": "~57.0.4",
@@ -40,7 +41,6 @@
     "react-native-reanimated": "4.5.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
-    "react-native-web": "~0.21.0",
     "react-native-worklets": "0.10.1"
   },
   "devDependencies": {
@@ -51,16 +51,19 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
-    "dev": "expo start",
-    "start": "expo start",
+    "dev": "node ./scripts/metro.mjs",
+    "start": "node ./scripts/metro.mjs",
+    "start:clear": "node ./scripts/metro.mjs --clear",
+    "expo:doctor": "pnpm dlx expo-doctor",
     "reset-project": "node ./scripts/reset-project.js",
     "android": "node ./scripts/android.mjs",
+    "android:build": "node ./scripts/android.mjs --build",
     "android:boot": "node ./scripts/android.mjs --ensure-only",
-    "ios": "expo run:ios",
-    "web": "expo start --web",
+    "android:clean": "node ./scripts/android-clean.mjs",
+    "ios": "node ./scripts/ios.mjs",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --experimental-strip-types src/lib/env.test.ts src/types/user.test.ts src/features/auth/lib/sign-in-factors.test.ts src/features/auth/lib/clerk-errors.test.ts src/features/auth/lib/requested-role-sync.test.ts src/features/auth/lib/native-sso-redirect.test.ts src/features/auth/lib/otp.test.ts src/features/auth/session/profile-identity.test.ts src/services/api/error-messages.test.ts src/features/surveys/lib/survey-lib.test.ts src/features/surveys/lib/survey-list-label.test.ts src/features/surveys/lib/navigation.test.ts src/features/surveys/lib/field-format.test.ts src/features/surveys/lib/property-identity.test.ts src/features/surveys/lib/floor-draft.test.ts src/features/surveys/lib/area-summary.test.ts src/features/surveys/lib/owner-mapping.test.ts src/features/surveys/lib/ward-order.test.ts src/features/surveys/lib/pin-code-options.test.ts src/features/surveys/lib/field-reliability.test.ts src/features/surveys/offline/offline.test.ts src/features/surveys/lib/list-filters.test.ts src/lib/i18n/i18n.test.ts",
+    "test": "node --test --experimental-strip-types src/lib/env.test.ts src/types/user.test.ts src/features/auth/lib/sign-in-factors.test.ts src/features/auth/lib/clerk-errors.test.ts src/features/auth/lib/requested-role-sync.test.ts src/features/auth/lib/native-sso-redirect.test.ts src/features/auth/lib/otp.test.ts src/features/auth/session/profile-identity.test.ts src/services/api/error-messages.test.ts src/features/surveys/lib/survey-lib.test.ts src/features/surveys/lib/survey-list-label.test.ts src/features/surveys/lib/navigation.test.ts src/features/surveys/lib/field-format.test.ts src/features/surveys/lib/property-identity.test.ts src/features/surveys/lib/floor-draft.test.ts src/features/surveys/lib/area-summary.test.ts src/features/surveys/lib/owner-mapping.test.ts src/features/surveys/lib/ward-order.test.ts src/features/surveys/lib/pin-code-options.test.ts src/features/surveys/lib/field-reliability.test.ts src/features/surveys/offline/offline.test.ts src/features/surveys/lib/list-filters.test.ts src/lib/i18n/i18n.test.ts scripts/android-launch.test.mjs",
     "eas-build-post-install": "pnpm --filter @workspace/validation run build"
   },
   "private": true

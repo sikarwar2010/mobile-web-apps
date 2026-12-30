@@ -388,7 +388,7 @@ function AdminRolesPage() {
 
       {actorIsDeptOnly ? (
         <p className="shrink-0 text-sm text-muted-foreground">
-          Platform role permissions are managed by SDV Edutech. Contact an administrator to change access.
+          Platform role permissions are managed by Ringerlabs. Contact an administrator to change access.
         </p>
       ) : null}
 
