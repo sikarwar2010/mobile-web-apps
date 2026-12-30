@@ -6,7 +6,7 @@
     "build": "turbo build",
     "dev": "turbo dev --filter=api --filter=web --filter=worker --filter=mobile",
     "dev:mobile": "pnpm --filter mobile dev",
-    "mobile:android": "pnpm --filter mobile android",
+    "mobile:android": "pnpm --filter mobile android --",
     "mobile:android:build": "pnpm --filter mobile android:build",
     "mobile:android:boot": "pnpm --filter mobile android:boot",
     "mobile:android:clean": "pnpm --filter mobile android:clean",

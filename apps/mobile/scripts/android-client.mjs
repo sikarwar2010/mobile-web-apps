@@ -39,11 +39,45 @@ export function wantsForcedRebuild(argv) {
   return argv.includes("--build") || argv.includes("--rebuild");
 }
 
-export function shouldRebuildClient({ force, installed, intentOk, stamp, fingerprint }) {
-  if (force || !installed || !intentOk) return true;
+export function shouldRebuildClient({ force, installed, intentOk, stamp, fingerprint, versionsMatch = true }) {
+  if (force || !installed || !intentOk || !versionsMatch) return true;
   // A missing stamp is recorded after the installed client is verified. Do not rebuild solely for that.
   if (!stamp) return false;
   return stamp !== fingerprint;
+}
+
+export function parseDevelopmentClientStamp(raw) {
+  try {
+    const parsed = JSON.parse(raw);
+    return {
+      fingerprint: typeof parsed?.fingerprint === "string" ? parsed.fingerprint : null,
+      versionName: typeof parsed?.versionName === "string" ? parsed.versionName : null,
+      versionCode: Number.isInteger(parsed?.versionCode) ? parsed.versionCode : null,
+    };
+  } catch {
+    return { fingerprint: null, versionName: null, versionCode: null };
+  }
+}
+
+/**
+ * Compare the installed APK versions with app config and the last verified stamp.
+ * Unreadable installed versions do not force a rebuild by themselves.
+ */
+export function clientVersionsMatch({ installed, expected, stamp }) {
+  if (!installed?.versionName && installed?.versionCode == null) return true;
+  if (expected?.versionName && installed.versionName && installed.versionName !== expected.versionName) {
+    return false;
+  }
+  if (expected?.versionCode != null && installed.versionCode != null && installed.versionCode !== expected.versionCode) {
+    return false;
+  }
+  if (stamp?.versionName && installed.versionName && installed.versionName !== stamp.versionName) {
+    return false;
+  }
+  if (stamp?.versionCode != null && installed.versionCode != null && installed.versionCode !== stamp.versionCode) {
+    return false;
+  }
+  return true;
 }
 
 function hashPath(hash, label, file) {

@@ -18,12 +18,22 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import windowsBuildMirror from "../plugins/windows-build-mirror.js";
-import { isEmulatorSerial, isUserUnlocked, parseAdbDevices, parseResolveActivity } from "./android-adb.mjs";
+import {
+  hasLockCredential,
+  isEmulatorSerial,
+  isUserUnlocked,
+  lockscreenDisabled,
+  parseAdbDevices,
+  parsePackageVersions,
+  parseResolveActivity,
+} from "./android-adb.mjs";
 import {
   clerkCallbackUri,
+  clientVersionsMatch,
   developmentClientStampPath,
   developmentClientUrl,
   nativeFingerprint,
+  parseDevelopmentClientStamp,
   shouldRebuildClient,
   wantsForcedRebuild,
 } from "./android-client.mjs";
@@ -75,7 +85,7 @@ function javaVersionOutput() {
   return `${result.stderr}\n${result.stdout}`;
 }
 
-function requireSdk({ needJava }) {
+function requireSdk() {
   const root = sdkRoot();
   if (!root) {
     fail(
@@ -85,17 +95,18 @@ function requireSdk({ needJava }) {
   }
   const adb = toolPath(root, "platform-tools", sdkExecutable("adb"));
   if (!existsSync(adb)) fail(`adb not found at ${adb}`);
-  if (needJava) {
-    const versionOutput = javaVersionOutput();
-    const major = javaMajorVersion(versionOutput);
-    if (major !== 17) {
-      fail(
-        `JDK 17 is required for the Android development build (found ${major ?? "no java on PATH or JAVA_HOME"}).\n` +
-          versionOutput.trim(),
-      );
-    }
-  }
   return { root, adb, emulator: toolPath(root, "emulator", sdkExecutable("emulator")) };
+}
+
+function requireJdk17() {
+  const versionOutput = javaVersionOutput();
+  const major = javaMajorVersion(versionOutput);
+  if (major !== 17) {
+    fail(
+      `JDK 17 is required for the Android development build (found ${major ?? "no java on PATH or JAVA_HOME"}).\n` +
+        versionOutput.trim(),
+    );
+  }
 }
 
 function listDevices(adb) {
@@ -211,6 +222,20 @@ function readUnlockState(adb, serial) {
   };
 }
 
+function wakeAndDismissKeyguard(adb, serial) {
+  run(adb, ["-s", serial, "shell", "input", "keyevent", "KEYCODE_WAKEUP"]);
+  run(adb, ["-s", serial, "shell", "wm", "dismiss-keyguard"]);
+}
+
+function deviceHasLockCredential(adb, serial) {
+  const fromDump = hasLockCredential(run(adb, ["-s", serial, "shell", "dumpsys", "lock_settings"]).stdout);
+  if (fromDump !== null) return fromDump;
+  const disabled = lockscreenDisabled(run(adb, ["-s", serial, "shell", "locksettings", "get-disabled"]).stdout);
+  if (disabled === true) return false;
+  if (disabled === false) return true;
+  return true;
+}
+
 /** Until the first unlock after a boot, Android reports installed apps as "Activity not started, unable to resolve Intent". */
 async function waitForUnlock(adb, serial) {
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -218,20 +243,25 @@ async function waitForUnlock(adb, serial) {
     await sleep(POLL_MS);
   }
 
-  const showPinPad = () => {
-    run(adb, ["-s", serial, "shell", "input", "keyevent", "KEYCODE_WAKEUP"]);
-    run(adb, ["-s", serial, "shell", "wm", "dismiss-keyguard"]);
-  };
+  wakeAndDismissKeyguard(adb, serial);
+  await sleep(POLL_MS);
+  if (isUserUnlocked(readUnlockState(adb, serial))) return;
+
+  const hasCredential = deviceHasLockCredential(adb, serial);
+  if (hasCredential) {
+    console.log(`[android] ${serial} is locked. Unlock it with its PIN or pattern to continue…`);
+  } else {
+    console.log(`[android] ${serial} has no PIN. Dismissing the keyguard…`);
+  }
+
   const isAsleep = () =>
     /mWakefulness=(Asleep|Dozing)/.test(run(adb, ["-s", serial, "shell", "dumpsys", "power"]).stdout);
 
-  showPinPad();
-  console.log(`[android] ${serial} is locked. Unlock it with its PIN or pattern to continue…`);
   const deadline = Date.now() + UNLOCK_TIMEOUT_MS;
   while (Date.now() < deadline) {
     await sleep(POLL_MS);
     if (isUserUnlocked(readUnlockState(adb, serial))) return;
-    if (isEmulatorSerial(serial) && isAsleep()) showPinPad();
+    if (!hasCredential || (isEmulatorSerial(serial) && isAsleep())) wakeAndDismissKeyguard(adb, serial);
   }
   fail("Timed out waiting for the device to be unlocked. Unlock it, then run the command again.");
 }
@@ -281,7 +311,9 @@ function readAppIdentity() {
     const packageName = config.android.package;
     if (status === 0 && typeof packageName === "string" && packageName) {
       const getDefaultScheme = createRequire(path.join(MOBILE_ROOT, "package.json"))("expo-dev-client/getDefaultScheme");
-      return { packageName, scheme: getDefaultScheme(config) };
+      const versionName = typeof config.version === "string" && config.version ? config.version : null;
+      const versionCode = Number.isInteger(config.android?.versionCode) ? config.android.versionCode : null;
+      return { packageName, scheme: getDefaultScheme(config), versionName, versionCode };
     }
   } catch {
     // Reported below with the CLI output.
@@ -324,15 +356,44 @@ function clientIntentsOk(adb, serial, { packageName, scheme }) {
 
 function readStamp(stampPath) {
   try {
-    return JSON.parse(readFileSync(stampPath, "utf8")).fingerprint ?? null;
+    return parseDevelopmentClientStamp(readFileSync(stampPath, "utf8"));
   } catch {
-    return null;
+    return parseDevelopmentClientStamp("");
   }
 }
 
-function writeStamp(stampPath, fingerprint) {
+function writeStamp(stampPath, { fingerprint, versionName, versionCode }) {
   mkdirSync(path.dirname(stampPath), { recursive: true });
-  writeFileSync(stampPath, `${JSON.stringify({ fingerprint })}\n`);
+  writeFileSync(stampPath, `${JSON.stringify({ fingerprint, versionName, versionCode })}\n`);
+}
+
+function readInstalledVersions(adb, serial, packageName) {
+  return parsePackageVersions(run(adb, ["-s", serial, "shell", "dumpsys", "package", packageName]).stdout);
+}
+
+function inspectInstalledClient(adb, serial, app, stampPath, fingerprint, { force }) {
+  const stamp = readStamp(stampPath);
+  const installed = isInstalled(adb, serial, app.packageName);
+  const intentOk = installed && clientIntentsOk(adb, serial, app);
+  const versions = installed
+    ? readInstalledVersions(adb, serial, app.packageName)
+    : { versionName: null, versionCode: null };
+  const versionsMatch = !installed || clientVersionsMatch({ installed: versions, expected: app, stamp });
+  return {
+    stamp,
+    installed,
+    intentOk,
+    versions,
+    versionsMatch,
+    rebuild: shouldRebuildClient({
+      force,
+      installed,
+      intentOk,
+      stamp: stamp.fingerprint,
+      fingerprint,
+      versionsMatch,
+    }),
+  };
 }
 
 function assertNativeProjectMatches(packageName) {
@@ -487,7 +548,7 @@ function mirrorRepository() {
 
 function installApk(adb, serial, apk) {
   if (!existsSync(apk)) fail(`Debug APK not found: ${apk}`);
-  console.log(`[android] Installing on ${serial}…`);
+  console.log(`[android] Installing on ${serial} with adb install -r…`);
   const { status, stdout, stderr } = run(adb, ["-s", serial, "install", "-r", apk]);
   const output = `${stdout}\n${stderr}`;
   if (status !== 0 || !/\bSuccess\b/.test(stdout)) {
@@ -574,60 +635,40 @@ function startMetro(serial, root) {
 
 const ensureOnly = process.argv.includes("--ensure-only");
 const forceRebuild = wantsForcedRebuild(process.argv);
-const tools = requireSdk({ needJava: true });
+const tools = requireSdk();
 
 if (!ensureOnly) await assertMetroPortAvailable();
 const serial = await ensureAndroidDevice(tools);
+await waitForUnlock(tools.adb, serial);
+
 const app = readAppIdentity();
 const fingerprint = nativeFingerprint({ mobileRoot: MOBILE_ROOT, repoRoot: REPO_ROOT });
 const stampPath = developmentClientStampPath(MOBILE_ROOT, serial);
-const installedBeforeUnlock = isInstalled(tools.adb, serial, app.packageName);
-const previewRebuild = shouldRebuildClient({
-  force: forceRebuild,
-  installed: installedBeforeUnlock,
-  intentOk: installedBeforeUnlock,
-  stamp: readStamp(stampPath),
-  fingerprint,
-});
+let client = inspectInstalledClient(tools.adb, serial, app, stampPath, fingerprint, { force: forceRebuild });
 
-if (previewRebuild) {
-  requireSdk({ needJava: true });
+if (client.rebuild) {
+  requireJdk17();
   console.log(
-    installedBeforeUnlock
+    client.installed
       ? `[android] Rebuilding ${app.packageName}…`
       : `[android] ${app.packageName} is not installed on ${serial}. Building and installing it…`,
   );
   buildNative(tools.adb, serial, tools.root, app.packageName);
+  client = inspectInstalledClient(tools.adb, serial, app, stampPath, fingerprint, { force: false });
 }
 
-await waitForUnlock(tools.adb, serial);
-
-let installed = isInstalled(tools.adb, serial, app.packageName);
-let intentOk = installed && clientIntentsOk(tools.adb, serial, app);
-if (
-  shouldRebuildClient({
-    force: false,
-    installed,
-    intentOk,
-    stamp: readStamp(stampPath),
-    fingerprint,
-  })
-) {
-  requireSdk({ needJava: true });
-  console.log(`[android] Installed client cannot open ${app.scheme}:// or ${clerkCallbackUri()}. Rebuilding…`);
-  buildNative(tools.adb, serial, tools.root, app.packageName);
-  installed = isInstalled(tools.adb, serial, app.packageName);
-  intentOk = installed && clientIntentsOk(tools.adb, serial, app);
-}
-
-if (!installed || !intentOk) {
+if (!client.installed || !client.intentOk || !client.versionsMatch) {
   fail(
-    `Installed APK cannot handle ${app.scheme}://expo-development-client/ or ${clerkCallbackUri()}. ` +
-      "Rebuild with pnpm mobile:android --rebuild. Metro has not been started.",
+    `Installed APK cannot handle ${app.scheme}://expo-development-client/ or ${clerkCallbackUri()}, ` +
+      "or its version does not match this project. Rebuild with pnpm mobile:android --rebuild. Metro has not been started.",
   );
 }
 
-writeStamp(stampPath, fingerprint);
+writeStamp(stampPath, {
+  fingerprint,
+  versionName: client.versions.versionName ?? app.versionName,
+  versionCode: client.versions.versionCode ?? app.versionCode,
+});
 console.log(`[android] Native development-client intents verified on ${serial}`);
 
 prepareMetro(tools.adb, serial);
