@@ -1,6 +1,6 @@
 # Survey business logic and production stabilization
 
-This report covers the `feat/survey-business-stabilization` work. It does not claim the application is production-ready. GitHub Actions, live Clerk sign-in, native device testing, and production deploy were not executed from this machine.
+This report covers the `feat/survey-business-stabilization` work. It does not claim the application is production-ready. Live Clerk sign-in, native device testing, and production deploy were not completed from this machine.
 
 ## Root cause
 
@@ -82,9 +82,10 @@ Rollback of application code: redeploy the previous image tag. Database rollback
 | `docker build` API / web / worker             | Pass                                                                                                           |
 | Disposable container smoke                    | Pass for API `/live`, web `/healthz`, worker `/live` and `/ready`. API `/ready` returned 503 with storage down |
 
+GitHub Actions CI run [52812420294](https://github.com/sikarwar2010/mobile-web-apps/actions/runs/52812420294) passed on commit `ca798f2`.
+
 Not verified here:
 
-- GitHub Actions run for this branch
 - Live Clerk sign-in and browser walkthrough. Local Next.js returned `Publishable key not valid`
 - Native Android/iOS device testing
 - Production deploy, ECR push, or Dokploy rollout

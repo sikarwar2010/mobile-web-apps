@@ -4,7 +4,7 @@ This file records verification from two efforts. It does not contain live secret
 
 Classifications: **FIXED AND VERIFIED**, **FIXED BUT VERIFICATION PENDING**, **BLOCKED**, **REQUIRES ADMINISTRATOR ACTION**, **ACCEPTED RISK**.
 
-The application is **not** declared production-ready. GitHub Actions for `feat/survey-business-stabilization`, live Clerk UI walkthrough, native device testing, and production deploy still need to run.
+The application is **not** declared production-ready. Live Clerk UI walkthrough, native device testing, and production deploy still need to run. GitHub Actions CI for PR #8 passed on 30 December 2026.
 
 ## Survey business stabilization — 30 December 2026
 
@@ -80,7 +80,7 @@ API `/ready` latency on the smoke stack, 20 samples: min 25 ms, p50 31 ms, p95 3
 | Make GitHub repository private; purge leaked history    | REQUIRES ADMINISTRATOR ACTION  | History was not rewritten and visibility was not changed                                                                                                                  |
 | Husky pre-commit and lint-staged                        | FIXED AND VERIFIED             | `.husky/pre-commit` runs `pnpm exec lint-staged`                                                                                                                          |
 | `main` branch protection requiring CI                   | REQUIRES ADMINISTRATOR ACTION  | Documented only. Not applied                                                                                                                                              |
-| Release workflow waits for CI on the exact SHA          | FIXED BUT VERIFICATION PENDING | `.github/workflows/release.yml` `require-ci` job is present. GitHub Actions was not run from this machine                                                                 |
+| Release workflow waits for CI on the exact SHA          | FIXED BUT VERIFICATION PENDING | `.github/workflows/release.yml` `require-ci` job is present. A production release was not executed                                                                        |
 | Strict draft ownership and transactional PATCH          | FIXED AND VERIFIED             | Owner / QC / admin rules, `serverVersion` 409, e2e concurrent PATCH                                                                                                       |
 | Self-hosted fonts                                       | FIXED AND VERIFIED             | Geist, Geist Mono, Noto Sans Devanagari under `apps/web/fonts`. Production web build succeeded                                                                            |
 | Replace web `xlsx`                                      | FIXED AND VERIFIED             | Web uses ExcelJS. Docker web build failed until the browser bundle was used for Client Component SSR                                                                      |
@@ -96,7 +96,7 @@ API `/ready` latency on the smoke stack, 20 samples: min 25 ms, p50 31 ms, p95 3
 | Production field-staff SQL audit                        | REQUIRES ADMINISTRATOR ACTION  | Run the read-only script against production. Do not auto-assign                                                                                                           |
 | Historical application logs                             | REQUIRES ADMINISTRATOR ACTION  | Do not delete without administrator approval                                                                                                                              |
 | Rotate ULB API keys if they appeared in old logs        | REQUIRES ADMINISTRATOR ACTION  | Use the existing rotate / revoke flow                                                                                                                                     |
-| GitHub Actions for this branch                          | FIXED BUT VERIFICATION PENDING | Workflows were updated locally. The remote run was not observed from this session                                                                                         |
+| GitHub Actions for this branch                          | FIXED AND VERIFIED             | CI run 52812420294 passed: lint, types, migrate, audit, tests, e2e, Expo, build, Docker, compose, container smoke                                                         |
 
 ## Local smoke notes
 
