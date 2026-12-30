@@ -1,5 +1,5 @@
 ---
-description: GitHub Actions CI and ECR release pipeline
+description: GitHub Actions CI and Dokploy release pipeline
 globs:
   - ".github/workflows/**/*"
 alwaysApply: false
@@ -39,30 +39,26 @@ Hardening:
 
 - `concurrency: production-release` with `cancel-in-progress: false`
 - GitHub Environment: **`production`** (create in repo Settings → Environments; optional required reviewers)
-- OIDC → AWS ECR; build all three images locally, then push (reduces partial publish)
-- Immutable tag: version (`v*`) or short SHA; `:latest` only for `v*` tags
-- Web build fails if `NEXT_PUBLIC_API_URL` or `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` vars are empty
-- Optional Dokploy webhook POST with image tag (migrations run in Compose `migrate` service — **not** in GHA)
-- Optional health: API `/live` + `/ready`, web `/healthz`, worker `/live` + `/ready` when `HEALTHCHECK_WORKER_URL` is set
+- Waits for successful CI on the same commit SHA
+- Production deploy is Dokploy on the Hostinger VPS: Compose auto-deploys from Git and rebuilds `docker-compose.dokploy.yml`
+- GitHub Actions does not build images, push a registry, or call a Dokploy webhook
+- Migrations run in the Compose `migrate` service — **not** in GHA
+- Optional health: API `/live` + `/ready`, web `/healthz`, worker `/live` + `/ready` when `HEALTHCHECK_API_URL` is set
 
 ### GitHub Secrets (names only)
 
-- `AWS_GITHUB_ACTIONS_ROLE_ARN`
-- `DOKPLOY_WEBHOOK_URL` (optional)
-- `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`
+- None required for release
 
 ### GitHub Variables
 
-- `AWS_REGION` (default `ap-south-1`)
-- `ECR_REPOSITORY_PREFIX` (default `api-survey-prod`)
-- `NEXT_PUBLIC_API_URL` (required for release web image)
-- `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` (required for release web image)
+- `RELEASE_GITHUB_ENVIRONMENT` (optional; default `production`)
 - `HEALTHCHECK_API_URL` (optional; origin only, e.g. `https://api.example.com`)
 - `HEALTHCHECK_WEB_URL` (optional; origin only, e.g. `https://app.example.com`)
+- `HEALTHCHECK_WORKER_URL` (optional; origin only)
 
 ### Rollback
 
-Redeploy previous immutable ECR tag (or prior git SHA Compose build) via Dokploy. Database rollback = backup restore — never blind `migrate down`.
+Redeploy the previous Git commit via Dokploy. Database rollback = backup restore — never blind `migrate down`.
 
 ### Not in deploy
 
@@ -73,5 +69,5 @@ The live Convex ETL Sync pipeline is retired. Mobile store builds are not in thi
 - Keep CI green: typecheck + lint + mobile lint/typecheck + api tests + compose config.
 - Do not disable CI steps to pass locally broken code.
 - Do not run production `prisma migrate deploy` from GHA against live DB.
-- Image tags and ECR prefix from vars (`ECR_REPOSITORY_PREFIX`, `AWS_REGION`).
+- Production images are built by Dokploy from the app Dockerfiles, not published from GHA.
 - Ask before changing workflows unless explicitly requested.
