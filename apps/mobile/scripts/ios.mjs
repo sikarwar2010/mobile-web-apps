@@ -1,6 +1,6 @@
 /** Build and open the iOS development build. Xcode exists only on macOS, so other systems get the EAS command. */
-import { spawnSync } from "node:child_process";
 import path from "node:path";
+import { spawnPackageBinSync } from "./run-process.mjs";
 
 if (process.platform !== "darwin") {
   console.error(
@@ -12,8 +12,10 @@ if (process.platform !== "darwin") {
   process.exit(1);
 }
 
-const result = spawnSync("pnpm", ["exec", "expo", "run:ios", ...process.argv.slice(2)], {
-  cwd: path.resolve(import.meta.dirname, ".."),
+const mobileRoot = path.resolve(import.meta.dirname, "..");
+const result = spawnPackageBinSync("expo", ["run:ios", ...process.argv.slice(2)], {
+  cwd: mobileRoot,
+  from: mobileRoot,
   stdio: "inherit",
 });
 process.exit(result.status ?? 1);
