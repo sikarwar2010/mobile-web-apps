@@ -61,6 +61,13 @@ export interface SurveyExportBundle {
   coOwners: CoOwnerExportRow[]
   floors: FloorExportRow[]
   photos: PhotoExportRow[]
+  occupancyStatus?: string | null
+  rentals?: Array<{
+    tenantName: string
+    monthlyRent?: Numeric | null
+    rentedPortion?: string | null
+    remarks?: string | null
+  }>
   /** Optional precomputed tax for QC Final rows. */
   taxSummary?: {
     propertyTax: number

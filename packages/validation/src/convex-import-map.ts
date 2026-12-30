@@ -337,6 +337,7 @@ export const CONVEX_SHEETS = {
   coOwners: "CoOwners",
   floors: "Floors",
   photos: "Photos",
+  rentals: "Rentals",
   guide: "Guide",
 } as const
 

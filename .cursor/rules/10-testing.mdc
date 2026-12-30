@@ -26,7 +26,7 @@ alwaysApply: false
 
 - Service business logic (survey workflow, QC, tax preview rules).
 - Repository filters, tenant scoping, pagination helpers.
-- Pure transforms: `@workspace/etl-core`, `@workspace/validation`.
+- Pure transforms: `@workspace/validation`.
 - Critical guards/filters behavior (permissions, envelope, P2002 → 409).
 
 ## What not to test
@@ -37,13 +37,13 @@ alwaysApply: false
 ## CI (`.github/workflows/ci.yml`)
 
 - Postgres 17 + Redis 8 service containers.
-- `pnpm db:generate` → build packages → lint → typecheck → `pnpm db:deploy` → **`pnpm --filter api test:ci` only** → build apps → Docker smoke builds.
-- Package Jest suites (`validation`, `etl-core`, `audit-etl`) are **not** run in CI today — run locally with `pnpm --filter @workspace/<pkg> test` when changing those packages.
+- `pnpm db:generate` → build packages → lint → typecheck → `pnpm db:deploy` → API unit + e2e → package/web/mobile tests → Expo doctor → JS bundles → build apps → Docker smoke builds.
+- Package Jest suites (`validation`, `excel-reports`) run in CI via `pnpm turbo test --filter=./packages/*`.
 - Root `pnpm test` runs `turbo test` (API + packages with a `test` script; worker has none).
 
 ## Mocks in tests
 
-- Mock Clerk, S3/MinIO, external Convex ETL HTTP — do not require live credentials in unit tests.
+- Mock Clerk and S3/MinIO — do not require live credentials in unit tests.
 - Use real Postgres only in CI integration/e2e when already configured.
 
 ## After changes

@@ -1,5 +1,12 @@
-import { isZeroWardName, resolvePropertyWardNumber, ZERO_WARD_OPTION_LABEL } from "@workspace/validation"
-import { resolvePrimaryOwnerName } from "../common/utils/primary-owner.util.js"
+import {
+  isZeroWardName,
+  OCCUPANCY_STATUS_LABELS,
+  resolvePropertyWardNumber,
+  summarizeRecordedRents,
+  ZERO_WARD_OPTION_LABEL,
+  type OccupancyStatus,
+} from "@workspace/validation"
+import { displayPrimaryOwnerName } from "../common/utils/primary-owner.util.js"
 import type { OwnerDto, SurveyDetailsDto, SurveyPhotoDto } from "./dto/survey-view.dto.js"
 
 type DecimalLike = { toString(): string } | number | string | null | undefined
@@ -125,13 +132,26 @@ type SurveyForView = {
   district?: { name: string } | null
   assignedTo?: { fullName: string } | null
   createdBy?: { fullName: string } | null
+  occupancyStatus?: string | null
+  rentals?: Array<{
+    id: string
+    tenantName: string
+    monthlyRent: DecimalLike
+    rentedPortion: string | null
+    floorId: string | null
+    tenantMobile: string | null
+    tenancyStartDate: Date | string | null
+    remarks: string | null
+  }>
   coOwners?: Array<{
     name: string
     fatherOrHusbandName: string | null
     mobile: string | null
     alternateMobile: string | null
+    ownerIndex?: number | null
   }>
   floors?: Array<{
+    id: string
     floorPosition: string
     usageType: string | null
     usageFactor: string | null
@@ -174,6 +194,8 @@ export function mapSurveyToDetailsDto(survey: SurveyForView): SurveyDetailsDto {
     .sort((a, b) => a.position - b.position)
     .map((floor, index) => ({
       sNo: index + 1,
+      id: floor.id,
+      floorPosition: floor.floorPosition,
       floor: enumLabel(floor.floorPosition),
       usageType: enumLabel(floor.usageType),
       usageFactor: enumLabel(floor.usageFactor),
@@ -231,7 +253,7 @@ export function mapSurveyToDetailsDto(survey: SurveyForView): SurveyDetailsDto {
         }
       : undefined,
     parcelNo: dash(survey.parcelNumber),
-    ownerName: dash(resolvePrimaryOwnerName(survey.coOwners, survey.respondentName)),
+    ownerName: displayPrimaryOwnerName(survey.coOwners, survey.respondentName, survey.relationshipWithOwner),
     status: displayStatus(survey.surveyStatus, survey.qcStatus),
     surveyStatus: survey.surveyStatus,
     qcStatus: survey.qcStatus,
@@ -275,6 +297,34 @@ export function mapSurveyToDetailsDto(survey: SurveyForView): SurveyDetailsDto {
     frontPhotoUrl: front?.url ?? null,
     sidePhotoUrl: side?.url ?? null,
     owners,
+    occupancyStatus: survey.occupancyStatus ?? "NOT_RECORDED",
+    occupancyStatusLabel:
+      OCCUPANCY_STATUS_LABELS[(survey.occupancyStatus as OccupancyStatus) ?? "NOT_RECORDED"] ?? "Not recorded",
+    rentals: (survey.rentals ?? []).map(rental => ({
+      id: rental.id,
+      tenantName: rental.tenantName,
+      monthlyRent: rental.monthlyRent == null ? null : rental.monthlyRent.toString(),
+      rentedPortion: rental.rentedPortion,
+      floorId: rental.floorId,
+      tenantMobile: rental.tenantMobile,
+      tenancyStartDate:
+        rental.tenancyStartDate == null
+          ? null
+          : rental.tenancyStartDate instanceof Date
+            ? rental.tenancyStartDate.toISOString()
+            : rental.tenancyStartDate,
+      remarks: rental.remarks,
+    })),
+    rentalTotals: (() => {
+      const totals = summarizeRecordedRents(
+        (survey.rentals ?? []).map(rental => rental.monthlyRent?.toString() ?? null)
+      )
+      return {
+        monthlyTotal: totals.monthlyTotal,
+        annualizedTotal: totals.annualizedTotal,
+        partial: totals.partial,
+      }
+    })(),
     floors,
     photos,
     qcRemarks: survey.qcRemarks,

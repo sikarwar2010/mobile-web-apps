@@ -34,11 +34,10 @@ Variables starting with `NEXT_PUBLIC_` and `EXPO_PUBLIC_` are compiled into the 
 
 The API and worker need `DATABASE_URL`, `REDIS_URL`, the storage settings and `CORS_ORIGIN` (API). Sign-in needs the Clerk keys. These integrations are optional, and the services start without them:
 
-| Integration   | Variables                                                      | When unset                                                    |
-| ------------- | -------------------------------------------------------------- | ------------------------------------------------------------- |
-| Etah portal   | `PORTAL_CLERK_SECRET_KEY`, `PORTAL_CLERK_AUTHORIZED_PARTIES`   | Portal sessions get 401. The API logs a warning in production |
-| Convex import | `ETL_ENABLED`, `CONVEX_SITE_URL`, `ETL_CONVEX_SECRET`          | No scheduled import. Manual import requests return 503        |
-| Google Maps   | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, `EXPO_PUBLIC_GOOGLE_MAPS_*` | No map preview                                                |
+| Integration | Variables                                                      | When unset                                                    |
+| ----------- | -------------------------------------------------------------- | ------------------------------------------------------------- |
+| Etah portal | `PORTAL_CLERK_SECRET_KEY`, `PORTAL_CLERK_AUTHORIZED_PARTIES`   | Portal sessions get 401. The API logs a warning in production |
+| Google Maps | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, `EXPO_PUBLIC_GOOGLE_MAPS_*` | No map preview                                                |
 
 Other optional settings:
 
@@ -51,7 +50,9 @@ Other optional settings:
 
 ## Database
 
-The schema is `packages/database/prisma/schema.prisma`.
+The schema is `packages/database/prisma/schema.prisma`. Apply `20261230170000_survey_rental_occupancy` before using rental occupancy. Existing surveys default to `NOT_RECORDED`. Apply `20261230180000_restore_sql_only_search_and_audit` so trigram search indexes and `survey_audits."createdAt"` remain after the earlier accidental drop migration. Historical ETL tables (`MigrationState`, `MigrationJob`, `MigrationLog`, `FailedImport`, `AuditEtlCursor`, `AuditEtlDlq`) stay in place; the live Convex ETL Sync pipeline is retired.
+
+Excel Import lives at `/surveys/import`. The previous `/import` path redirects there after sign-in.
 
 ```bash
 pnpm db:generate     # generate the client after a schema change or a fresh clone

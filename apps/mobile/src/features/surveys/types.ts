@@ -109,6 +109,9 @@ export const CONSTRUCTION_TYPES = [
 ] as const
 export type ConstructionType = (typeof CONSTRUCTION_TYPES)[number]
 
+export const OCCUPANCY_STATUSES = ["NOT_RECORDED", "OWNER_OCCUPIED", "FULLY_RENTED", "PARTIALLY_RENTED"] as const
+export type OccupancyStatus = (typeof OCCUPANCY_STATUSES)[number]
+
 export const PHOTO_TYPES = ["FRONT", "SIDE", "INSIDE", "DOCUMENT"] as const
 export type PhotoType = (typeof PHOTO_TYPES)[number]
 
@@ -132,6 +135,19 @@ export type SurveyCoOwner = {
   fatherOrHusbandName: string | null
   mobile: string | null
   alternateMobile: string | null
+  createdAt: string
+}
+
+export type SurveyRental = {
+  id: string
+  surveyId: string
+  tenantName: string
+  monthlyRent: string | null
+  rentedPortion: string | null
+  floorId: string | null
+  tenantMobile: string | null
+  tenancyStartDate: string | null
+  remarks: string | null
   createdAt: string
 }
 
@@ -170,6 +186,7 @@ export type SurveyEditableFields = {
   mobileNumber: string | null
   alternateMobile: string | null
   familySize: number | null
+  occupancyStatus: OccupancyStatus
   houseDoorNo: string | null
   locality: string | null
   colony: string | null
@@ -213,6 +230,7 @@ export type SurveyRecord = SurveyEditableFields & {
   updatedAt: string
   floors: SurveyFloor[]
   coOwners: SurveyCoOwner[]
+  rentals: SurveyRental[]
   photos: SurveyPhoto[]
   qcRemarkThread?: QcRemarkThreadItem[]
   /** Present on the record endpoint; used for Property ID preview (same as Nest). */

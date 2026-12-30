@@ -259,9 +259,6 @@ importers:
       '@workspace/database':
         specifier: workspace:*
         version: link:../../packages/database
-      '@workspace/etl-core':
-        specifier: workspace:*
-        version: link:../../packages/etl-core
       '@workspace/excel-reports':
         specifier: workspace:*
         version: link:../../packages/excel-reports
@@ -646,9 +643,6 @@ importers:
       '@workspace/database':
         specifier: workspace:*
         version: link:../../packages/database
-      '@workspace/etl-core':
-        specifier: workspace:*
-        version: link:../../packages/etl-core
       '@workspace/excel-reports':
         specifier: workspace:*
         version: link:../../packages/excel-reports
@@ -729,37 +723,6 @@ importers:
         specifier: ^8.63.0
         version: 8.63.0(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)(typescript@5.9.3)
 
-  packages/audit-etl:
-    dependencies:
-      '@workspace/database':
-        specifier: workspace:*
-        version: link:../database
-      '@workspace/etl-core':
-        specifier: workspace:*
-        version: link:../etl-core
-      zod:
-        specifier: ^4.4.3
-        version: 4.6.7
-    devDependencies:
-      '@jest/globals':
-        specifier: 30.4.1
-        version: 30.4.1(supports-color@8.1.1)
-      '@types/node':
-        specifier: ^26.1.1
-        version: 26.1.1
-      '@workspace/typescript-config':
-        specifier: workspace:*
-        version: link:../typescript-config
-      jest:
-        specifier: ^30.4.2
-        version: 30.4.2(@types/node@26.1.1)(supports-color@8.1.1)(ts-node@10.9.2(@types/node@26.1.1)(typescript@5.9.3))
-      ts-jest:
-        specifier: ^29.4.11
-        version: 29.4.11(@babel/core@7.29.7(supports-color@8.1.1))(@jest/transform@30.4.1(supports-color@8.1.1))(@jest/types@30.4.1)(babel-jest@30.4.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(esbuild@0.28.1)(jest-util@30.4.1)(jest@30.4.2(@types/node@26.1.1)(supports-color@8.1.1)(ts-node@10.9.2(@types/node@26.1.1)(typescript@5.9.3)))(typescript@5.9.3)
-      typescript:
-        specifier: ^5.9.2
-        version: 5.9.3
-
   packages/database:
     dependencies:
       '@prisma/adapter-pg':
@@ -835,31 +798,6 @@ importers:
       typescript-eslint:
         specifier: ^8.60.0
         version: 8.63.0(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)(typescript@5.9.3)
-
-  packages/etl-core:
-    dependencies:
-      '@workspace/validation':
-        specifier: workspace:*
-        version: link:../validation
-    devDependencies:
-      '@jest/globals':
-        specifier: 30.4.1
-        version: 30.4.1(supports-color@8.1.1)
-      '@types/node':
-        specifier: ^26.1.1
-        version: 26.1.1
-      '@workspace/typescript-config':
-        specifier: workspace:*
-        version: link:../typescript-config
-      jest:
-        specifier: ^30.4.2
-        version: 30.4.2(@types/node@26.1.1)(supports-color@8.1.1)(ts-node@10.9.2(@types/node@26.1.1)(typescript@5.9.3))
-      ts-jest:
-        specifier: ^29.4.11
-        version: 29.4.11(@babel/core@7.29.7(supports-color@8.1.1))(@jest/transform@30.4.1(supports-color@8.1.1))(@jest/types@30.4.1)(babel-jest@30.4.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(esbuild@0.28.1)(jest-util@30.4.1)(jest@30.4.2(@types/node@26.1.1)(supports-color@8.1.1)(ts-node@10.9.2(@types/node@26.1.1)(typescript@5.9.3)))(typescript@5.9.3)
-      typescript:
-        specifier: ^5.9.2
-        version: 5.9.3
 
   packages/excel-reports:
     dependencies:

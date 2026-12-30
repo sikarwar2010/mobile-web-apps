@@ -68,6 +68,17 @@ export type QcSurveyEditable = {
   longitude: number | null
   floors: QcSurveyFloorEditable[]
   coOwners: QcSurveyCoOwnerEditable[]
+  occupancyStatus: string
+  rentals: Array<{
+    id?: string
+    tenantName: string
+    monthlyRent: string | null
+    rentedPortion: string | null
+    floorId: string | null
+    tenantMobile: string | null
+    tenancyStartDate: string | null
+    remarks: string | null
+  }>
 }
 
 export type QcSurveyDetailDto = SurveyDetailsDto & {
@@ -132,6 +143,17 @@ type SurveyForEditable = {
     mobile: string | null
     alternateMobile: string | null
     ownerIndex: number
+  }>
+  occupancyStatus?: string | null
+  rentals?: Array<{
+    id: string
+    tenantName: string
+    monthlyRent: DecimalLike
+    rentedPortion: string | null
+    floorId: string | null
+    tenantMobile: string | null
+    tenancyStartDate: Date | string | null
+    remarks: string | null
   }>
 }
 
@@ -215,5 +237,21 @@ export function mapQcEditable(survey: SurveyForEditable): QcSurveyEditable {
     longitude: toNumber(survey.longitude),
     floors,
     coOwners,
+    occupancyStatus: survey.occupancyStatus ?? "NOT_RECORDED",
+    rentals: (survey.rentals ?? []).map(rental => ({
+      id: rental.id,
+      tenantName: rental.tenantName,
+      monthlyRent: rental.monthlyRent == null ? null : rental.monthlyRent.toString(),
+      rentedPortion: rental.rentedPortion,
+      floorId: rental.floorId,
+      tenantMobile: rental.tenantMobile,
+      tenancyStartDate:
+        rental.tenancyStartDate == null
+          ? null
+          : rental.tenancyStartDate instanceof Date
+            ? rental.tenancyStartDate.toISOString()
+            : rental.tenancyStartDate,
+      remarks: rental.remarks,
+    })),
   }
 }

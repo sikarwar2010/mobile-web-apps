@@ -63,13 +63,5 @@ export default {
     `prettier --write ${filenames.map((f) => `"${f}"`).join(" ")}`,
   ],
 
-  "packages/etl-core/**/*.{js,ts,mjs}": (filenames) => [
-    `prettier --write ${filenames.map((f) => `"${f}"`).join(" ")}`,
-  ],
-
-  "packages/audit-etl/**/*.{js,ts,mjs}": (filenames) => [
-    `prettier --write ${filenames.map((f) => `"${f}"`).join(" ")}`,
-  ],
-
   "packages/{database,eslint-config,typescript-config}/**/*.{js,ts,mjs,cjs}": ["prettier --write"],
 }

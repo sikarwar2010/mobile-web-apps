@@ -3,10 +3,13 @@ import { isApiClientError } from "@/services/api/client"
 import {
   createCoOwner,
   createFloor,
+  createSurveyRental,
   deleteCoOwner,
   deleteFloor,
+  deleteSurveyRental,
   updateCoOwner,
   updateFloor,
+  updateSurveyRental,
 } from "@/services/api/surveys"
 import { randomUUID } from "expo-crypto"
 import { useCallback } from "react"
@@ -22,13 +25,25 @@ export function newRowId(): string {
 async function send(surveyId: string, op: ChildOp): Promise<string> {
   if (op.action === "create") {
     const row =
-      op.kind === "owner" ? await createCoOwner({ surveyId, ...op.body }) : await createFloor({ surveyId, ...op.body })
+      op.kind === "owner"
+        ? await createCoOwner({ surveyId, ...op.body })
+        : op.kind === "rental"
+          ? await createSurveyRental({ surveyId, ...op.body })
+          : await createFloor({ surveyId, ...op.body })
     return row.id
   }
   if (op.action === "update") {
-    await (op.kind === "owner" ? updateCoOwner(op.id, op.body) : updateFloor(op.id, op.body))
+    await (op.kind === "owner"
+      ? updateCoOwner(op.id, op.body)
+      : op.kind === "rental"
+        ? updateSurveyRental(op.id, op.body)
+        : updateFloor(op.id, op.body))
   } else {
-    await (op.kind === "owner" ? deleteCoOwner(op.id) : deleteFloor(op.id))
+    await (op.kind === "owner"
+      ? deleteCoOwner(op.id)
+      : op.kind === "rental"
+        ? deleteSurveyRental(op.id)
+        : deleteFloor(op.id))
   }
   return op.id
 }

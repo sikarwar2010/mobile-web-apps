@@ -35,11 +35,11 @@ export function MobileBottomNav() {
             pathname === item.href ||
             (item.href !== "/admin/settings" && item.href !== "/qc/registry" && pathname.startsWith(`${item.href}/`)) ||
             (item.href === "/qc/registry" && pathname.startsWith("/qc")) ||
+            (item.href === "/surveys" && pathname.startsWith("/surveys")) ||
             (item.href === "/admin/settings" &&
               (pathname.startsWith("/admin") ||
                 pathname.startsWith("/master-data") ||
-                pathname.startsWith("/configuration") ||
-                pathname.startsWith("/import")))
+                pathname.startsWith("/configuration")))
 
           return (
             <li key={item.href}>

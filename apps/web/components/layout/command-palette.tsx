@@ -103,7 +103,7 @@ export function CommandPalette() {
             </CommandItem>
           ) : null}
           {hasPermission("survey:create") ? (
-            <CommandItem value="import surveys" onSelect={() => run("/import")}>
+            <CommandItem value="import surveys" onSelect={() => run("/surveys/import")}>
               <Upload />
               <span>Import surveys</span>
             </CommandItem>

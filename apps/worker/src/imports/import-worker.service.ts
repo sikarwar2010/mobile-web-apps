@@ -55,7 +55,12 @@ import {
   parseYn,
   resolveImportGeo,
   resolveImportPropertyId,
+  importedRentalFromRow,
+  occupancyShowsTenants,
+  resolveImportedOccupancy,
+  sanitizeImportedWorkflow,
   sqFtToSqMeter,
+  type ImportedRental,
   type GeoResolved,
   type GeoResolveResult,
 } from "@workspace/validation"
@@ -71,6 +76,17 @@ import {
 
 const CHUNK_SIZE = 50
 
+function geoMatchesSelected(
+  geo: { stateId: string; districtId: string; ulbId: string; wardId: string },
+  selected: NonNullable<ImportJobPayload["selectedGeo"]>
+): boolean {
+  if (selected.stateId && geo.stateId !== selected.stateId) return false
+  if (selected.districtId && geo.districtId !== selected.districtId) return false
+  if (selected.ulbId && geo.ulbId !== selected.ulbId) return false
+  if (selected.wardId && geo.wardId !== selected.wardId) return false
+  return true
+}
+
 function toSurveyUpdateData(data: Prisma.SurveyUncheckedCreateInput): Prisma.SurveyUncheckedUpdateInput {
   const { createdById, assignedToId, assignedAt, ...updateFields } = data
   void createdById
@@ -80,11 +96,11 @@ function toSurveyUpdateData(data: Prisma.SurveyUncheckedCreateInput): Prisma.Sur
 }
 
 function canImportUpdateExisting(
-  existing: { createdById: string; assignedToId: string | null; surveyStatus: string },
+  existing: { createdById: string; assignedToId: string | null; surveyStatus: string; qcStatus?: string | null },
   actorId: string,
   roles: Array<{ isActive: boolean; roleName: string; permissions: string[] }>
 ): boolean {
-  if (existing.surveyStatus === "APPROVED") return false
+  if (existing.surveyStatus === "APPROVED" || existing.qcStatus === "APPROVED") return false
   if (roles.some((role) => role.isActive && role.roleName === "ADMIN")) return true
   if (existing.createdById === actorId || existing.assignedToId === actorId) {
     return (
@@ -128,6 +144,7 @@ interface MappedSurvey {
   legacySurveyId?: string
   geo: GeoResolved
   data: Prisma.SurveyUncheckedCreateInput
+  rentals: ImportedRental[]
 }
 
 function seedPropertyIdOccurrences(surveys: WorkbookRow[], untilIndex: number): Map<string, number> {
@@ -221,6 +238,7 @@ export class ImportWorkerService {
       const coOwnersByPid = groupRowsByPropertyId(workbook.coOwners)
       const floorsByPid = groupRowsByPropertyId(workbook.floors)
       const photosByPid = groupRowsByPropertyId(workbook.photos)
+      const rentalsByPid = groupRowsByPropertyId(workbook.rentals)
 
       // Duplicates are imported (first upserts; extras get -D2/-D3); report is informational only.
       const errors: ImportRowError[] = []
@@ -306,7 +324,7 @@ export class ImportWorkerService {
 
         for (const [i, row] of chunkRows.entries()) {
           const rowNumber = startIndex + offset + i + 2
-          const mapped = await this.mapSurveyRow(row, rowNumber, payload, scope, geoCache, errors)
+          const mapped = await this.mapSurveyRow(row, rowNumber, payload, scope, geoCache, errors, rentalsByPid)
           if (mapped) mappedChunk.push(applyPropertyIdOccurrence(mapped, occurrenceByPropertyId))
           else failureCount += 1
         }
@@ -327,6 +345,7 @@ export class ImportWorkerService {
                 createdById: true,
                 assignedToId: true,
                 surveyStatus: true,
+                qcStatus: true,
               },
             })
           : []
@@ -350,6 +369,7 @@ export class ImportWorkerService {
                   createdById: true,
                   assignedToId: true,
                   surveyStatus: true,
+                  qcStatus: true,
                 },
               })
             : []
@@ -456,6 +476,25 @@ export class ImportWorkerService {
                 })
               }
 
+              await tx.surveyRental.deleteMany({ where: { surveyId } })
+              if (occupancyShowsTenants(item.data.occupancyStatus ?? "NOT_RECORDED")) {
+                for (const rental of item.rentals) {
+                  await tx.surveyRental.create({
+                    data: {
+                      surveyId,
+                      tenantName: rental.tenantName,
+                      monthlyRent: rental.monthlyRent,
+                      rentedPortion: rental.rentedPortion,
+                      tenantMobile: rental.tenantMobile,
+                      tenancyStartDate: rental.tenancyStartDate ? new Date(rental.tenancyStartDate) : null,
+                      remarks: rental.remarks,
+                      createdById: payload.createdById,
+                      updatedById: payload.createdById,
+                    },
+                  })
+                }
+              }
+
               await tx.photo.deleteMany({ where: { surveyId } })
               const photoRows = photosByPid.get(childKey) ?? []
               let photoOk = 0
@@ -504,6 +543,7 @@ export class ImportWorkerService {
                   createdById: payload.createdById,
                   assignedToId: payload.createdById,
                   surveyStatus: item.data.surveyStatus ?? "DRAFT",
+                  qcStatus: item.data.qcStatus ?? "PENDING",
                 })
               }
             } else updatedSurveyIds.push(result.surveyId)
@@ -646,7 +686,8 @@ export class ImportWorkerService {
     payload: ImportJobPayload,
     scope: ReturnType<typeof resolveTenantScope>,
     geoCache: Map<string, GeoResolveResult>,
-    errors: ImportRowError[]
+    errors: ImportRowError[],
+    rentalsByPid?: Map<string, WorkbookRow[]>
   ): Promise<MappedSurvey | null> {
     const rowErrors: string[] = []
     const localId = emptyToUndefined(row["Local ID"])
@@ -742,6 +783,9 @@ export class ImportWorkerService {
     if (geo && !isGeoInScope(scope, geo)) {
       rowErrors.push("Row is outside creator tenant scope")
     }
+    if (geo && payload.selectedGeo && !geoMatchesSelected(geo, payload.selectedGeo)) {
+      rowErrors.push("Row is outside the selected state, district, ULB or ward")
+    }
 
     if (rowErrors.length || !propertyId || !geo) {
       errors.push({
@@ -760,8 +804,12 @@ export class ImportWorkerService {
     const plinthAreaSqMeter = parseNumber(row["Plinth Area SqMeter"]) ?? sqFtToSqMeter(plinthAreaSqFt)
     const totalBuiltAreaSqMeter = parseNumber(row["Total Built Up Area SqMeter"]) ?? sqFtToSqMeter(totalBuiltAreaSqFt)
 
-    const surveyStatus = asEnum(mapSurveyStatus(row["Survey Status"]), isSurveyStatus) ?? SurveyStatus.DRAFT
-    const qcStatus = asEnum(mapQcStatus(row["QC Status"]), isQcStatus) ?? QcStatus.PENDING
+    const importedWorkflow = sanitizeImportedWorkflow({
+      surveyStatus: asEnum(mapSurveyStatus(row["Survey Status"]), isSurveyStatus) ?? SurveyStatus.DRAFT,
+      qcStatus: asEnum(mapQcStatus(row["QC Status"]), isQcStatus) ?? QcStatus.PENDING,
+    })
+    const surveyStatus = importedWorkflow.surveyStatus
+    const qcStatus = importedWorkflow.qcStatus
     const waterConnection = mapWaterConnection(row["Water Connection?"])
       ? asEnum(mapWaterConnection(row["Water Connection?"]), isWaterConnection)
       : parseYn(row["Water Connection?"]) === true
@@ -822,6 +870,10 @@ export class ImportWorkerService {
       gpsMockLocation: parseYn(row["GPS Mock Location"]),
       gpsSource: asEnum(mapGpsSource("import"), isGpsSource) ?? GpsSource.IMPORT,
       capturedAt: parseDate(row["GPS Captured At"]),
+      occupancyStatus: resolveImportedOccupancy(
+        row["Occupancy Status"],
+        (rentalsByPid?.get(sheetPropertyId.toUpperCase()) ?? []).length
+      ),
       surveyStatus,
       qcStatus,
       serverVersion: parseNumber(row["Server Version"]) ?? 1,
@@ -843,6 +895,9 @@ export class ImportWorkerService {
       legacySurveyId,
       geo,
       data,
+      rentals: (rentalsByPid?.get(sheetPropertyId.toUpperCase()) ?? [])
+        .map((rentalRow) => importedRentalFromRow(rentalRow))
+        .filter((rental): rental is ImportedRental => rental !== null),
     }
   }
 

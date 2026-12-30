@@ -339,6 +339,17 @@ export function QcReviewDetail({ surveyId }: { surveyId: string }) {
             mobile: o.mobile,
             alternateMobile: o.alternateMobile,
           })),
+          occupancyStatus: draft.occupancyStatus || "NOT_RECORDED",
+          rentals: (draft.rentals ?? []).map((rental) => ({
+            id: rental.id,
+            tenantName: rental.tenantName,
+            monthlyRent: rental.monthlyRent,
+            rentedPortion: rental.rentedPortion,
+            floorId: rental.floorId,
+            tenantMobile: rental.tenantMobile,
+            tenancyStartDate: rental.tenancyStartDate,
+            remarks: rental.remarks,
+          })),
         },
       })
       if (updated && typeof updated === "object" && "id" in updated && "editable" in updated) {

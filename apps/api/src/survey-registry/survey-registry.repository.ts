@@ -2,6 +2,8 @@ import { Injectable } from "@nestjs/common"
 import type { Prisma, SurveyStatus } from "@workspace/database"
 import type { AuthenticatedUser, TenantScope } from "../common/interfaces/authenticated-user.interface.js"
 import { getSkipTake, toPaginatedResult } from "../common/utils/pagination.util.js"
+import { displayPrimaryOwnerName } from "../common/utils/primary-owner.util.js"
+import { ownerSearchClauses } from "../common/utils/owner-search.util.js"
 import { parcelNumberVariants } from "../common/utils/parcel-search.util.js"
 import { buildTenantWhere, resolveTenantScope } from "../common/utils/tenant-scope.util.js"
 import { PrismaService } from "../prisma/prisma.service.js"
@@ -58,10 +60,7 @@ export class SurveyRegistryRepository {
   private registrySearchOr(search: string, searchField?: string): Prisma.SurveyWhereInput[] {
     const contains = { contains: search, mode: "insensitive" as const }
     const propertyIdClauses: Prisma.SurveyWhereInput[] = [{ propertyId: contains }, { localId: contains }]
-    const ownerClauses: Prisma.SurveyWhereInput[] = [
-      { respondentName: contains },
-      { coOwners: { some: { name: contains } } },
-    ]
+    const ownerClauses: Prisma.SurveyWhereInput[] = ownerSearchClauses(search)
     const parcelVariants = parcelNumberVariants(search)
     const parcelClauses: Prisma.SurveyWhereInput[] = [
       { parcelNumber: contains },
@@ -77,7 +76,7 @@ export class SurveyRegistryRepository {
         return parcelClauses
       case "all":
       default:
-        return [...propertyIdClauses, ...ownerClauses, ...parcelClauses]
+        return [...propertyIdClauses, ...ownerClauses, { respondentName: contains }, ...parcelClauses]
     }
   }
 
@@ -172,6 +171,7 @@ export class SurveyRegistryRepository {
           ward: { select: { id: true, wardName: true, wardNumber: true } },
           ulb: { select: { id: true, name: true, code: true } },
           district: { select: { id: true, name: true } },
+          coOwners: { select: { name: true, ownerIndex: true }, orderBy: { ownerIndex: "asc" } },
         },
       }),
       this.prisma.db.survey.count({ where }),
@@ -205,7 +205,7 @@ export class SurveyRegistryRepository {
           wardNumber: row.ward?.wardNumber ?? row.wardNumber ?? "—",
           sectorNo: row.sectorNo?.trim() ? row.sectorNo.trim() : "—",
           parcelNumber: row.parcelNumber ?? "—",
-          ownerName: row.respondentName ?? "—",
+          ownerName: displayPrimaryOwnerName(row.coOwners, row.respondentName, row.relationshipWithOwner),
           surveyDate: formatSurveyDate(row.submittedAt ?? row.createdAt),
           createdAt: row.createdAt.toISOString(),
         }

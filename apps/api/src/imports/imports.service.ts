@@ -55,7 +55,12 @@ import {
   parseYn,
   resolveImportGeo,
   resolveImportPropertyId,
+  importedRentalFromRow,
+  occupancyShowsTenants,
+  resolveImportedOccupancy,
+  sanitizeImportedWorkflow,
   sqFtToSqMeter,
+  type ImportedRental,
   type GeoResolved,
   type GeoResolveResult,
 } from "@workspace/validation"
@@ -78,11 +83,29 @@ const SYNC_IMPORT_MAX_ROWS = 500
 const SYNC_IMPORT_MAX_BYTES = 2 * 1024 * 1024
 const CHUNK_SIZE = 50
 
+export type ImportSelectedGeo = {
+  stateId?: string
+  districtId?: string
+  ulbId?: string
+  wardId?: string
+}
+
+function geoMatchesSelected(
+  geo: { stateId: string; districtId: string; ulbId: string; wardId: string },
+  selected: ImportSelectedGeo
+): boolean {
+  if (selected.stateId && geo.stateId !== selected.stateId) return false
+  if (selected.districtId && geo.districtId !== selected.districtId) return false
+  if (selected.ulbId && geo.ulbId !== selected.ulbId) return false
+  if (selected.wardId && geo.wardId !== selected.wardId) return false
+  return true
+}
+
 function canImportUpdateExisting(
-  existing: { createdById: string; assignedToId: string | null; surveyStatus: string },
+  existing: { createdById: string; assignedToId: string | null; surveyStatus: string; qcStatus?: string | null },
   user: AuthenticatedUser
 ): boolean {
-  if (existing.surveyStatus === "APPROVED") return false
+  if (existing.surveyStatus === "APPROVED" || existing.qcStatus === "APPROVED") return false
   if (userHasAdminRole(user)) return true
   if (existing.createdById === user.id || existing.assignedToId === user.id) {
     return (
@@ -137,6 +160,9 @@ export interface ImportPreviewResult {
   missingUlbOrWardRows: number
   duplicatePropertyIdCount: number
   duplicateLocalIdCount: number
+  validRowCount: number
+  invalidRowCount: number
+  warningCount: number
   duplicates: Array<{ kind: "propertyId" | "localId"; key: string; rows: number[] }>
   usedInlineColumns: boolean
   sheetPreferredWarning: boolean
@@ -154,6 +180,7 @@ interface MappedSurvey {
   forceCreate: boolean
   localId?: string
   data: Prisma.SurveyUncheckedCreateInput
+  rentals: ImportedRental[]
 }
 
 function applyPropertyIdOccurrence(mapped: MappedSurvey, occurrenceByPropertyId: Map<string, number>): MappedSurvey {
@@ -187,7 +214,8 @@ export class ImportsService {
     private readonly jobsService: JobsService
   ) {}
 
-  async enqueueSurveyImport(file: Express.Multer.File, user: AuthenticatedUser) {
+  async enqueueSurveyImport(file: Express.Multer.File, user: AuthenticatedUser, selectedGeo?: ImportSelectedGeo) {
+    this.assertSelectedGeoInScope(resolveTenantScope(user.tenantRoles), selectedGeo)
     this.validateImportFile(file)
 
     const job = await this.prisma.db.importJob.create({
@@ -232,6 +260,7 @@ export class ImportsService {
       storageProvider: uploaded.provider,
       objectKey: uploaded.key,
       tenantRoles: user.tenantRoles,
+      selectedGeo,
     })
 
     await this.prisma.db.securityAudit.create({
@@ -409,8 +438,13 @@ export class ImportsService {
    * Parse + validate workbook without enqueueing a job or writing surveys.
    * Used by the /import UI confirm step.
    */
-  async previewSurveyImport(file: Express.Multer.File): Promise<ImportPreviewResult> {
+  async previewSurveyImport(
+    file: Express.Multer.File,
+    user: AuthenticatedUser,
+    selectedGeo?: ImportSelectedGeo
+  ): Promise<ImportPreviewResult> {
     this.validateImportFile(file)
+    this.assertSelectedGeoInScope(resolveTenantScope(user.tenantRoles), selectedGeo)
 
     let workbook: ParsedConvexWorkbook
     try {
@@ -516,7 +550,9 @@ export class ImportsService {
       })
     }
 
-    const canImport = workbook.surveys.length > 0
+    const invalidRowCount = missingPropertyIdRows + missingUlbOrWardRows
+    const validRowCount = Math.max(0, workbook.surveys.length - invalidRowCount)
+    const canImport = workbook.surveys.length > 0 && missingPropertyIdRows === 0
 
     return {
       originalName: file.originalname,
@@ -529,6 +565,9 @@ export class ImportsService {
       missingUlbOrWardRows,
       duplicatePropertyIdCount,
       duplicateLocalIdCount,
+      validRowCount,
+      invalidRowCount,
+      warningCount: warnings.length,
       duplicates,
       usedInlineColumns: usedInline,
       sheetPreferredWarning: Boolean(workbook.sheetPreferredWarning),
@@ -541,7 +580,7 @@ export class ImportsService {
   async importSurveys(
     file: Express.Multer.File,
     user: AuthenticatedUser,
-    options: { enforceSyncCap?: boolean } = {}
+    options: { enforceSyncCap?: boolean; selectedGeo?: ImportSelectedGeo } = {}
   ): Promise<ImportSummary> {
     if (!file) throw new BadRequestException("Import file is required")
     this.validateImportFile(file)
@@ -563,7 +602,10 @@ export class ImportsService {
     const coOwnersByPid = groupRowsByPropertyId(workbook.coOwners)
     const floorsByPid = groupRowsByPropertyId(workbook.floors)
     const photosByPid = groupRowsByPropertyId(workbook.photos)
+    const rentalsByPid = groupRowsByPropertyId(workbook.rentals)
     const scope = resolveTenantScope(user.tenantRoles)
+    const selectedGeo = options.selectedGeo
+    this.assertSelectedGeoInScope(scope, selectedGeo)
     const geoCache = new Map<string, GeoResolveResult>()
     const errors: ImportRowError[] = []
     const createdSurveyIds: string[] = []
@@ -622,7 +664,7 @@ export class ImportsService {
 
       for (const [i, row] of chunkRows.entries()) {
         const rowNumber = offset + i + 2
-        const mapped = await this.mapSurveyRow(row, rowNumber, user, scope, geoCache, errors)
+        const mapped = await this.mapSurveyRow(row, rowNumber, user, scope, geoCache, errors, selectedGeo, rentalsByPid)
         if (mapped) mappedChunk.push(applyPropertyIdOccurrence(mapped, occurrenceByPropertyId))
         else failureCount += 1
       }
@@ -643,6 +685,7 @@ export class ImportsService {
               createdById: true,
               assignedToId: true,
               surveyStatus: true,
+              qcStatus: true,
             },
           })
         : []
@@ -663,6 +706,7 @@ export class ImportsService {
                 createdById: true,
                 assignedToId: true,
                 surveyStatus: true,
+                qcStatus: true,
               },
             })
           : []
@@ -761,6 +805,25 @@ export class ImportsService {
               })
             }
 
+            await tx.surveyRental.deleteMany({ where: { surveyId } })
+            if (occupancyShowsTenants(item.data.occupancyStatus ?? "NOT_RECORDED")) {
+              for (const rental of item.rentals) {
+                await tx.surveyRental.create({
+                  data: {
+                    surveyId,
+                    tenantName: rental.tenantName,
+                    monthlyRent: rental.monthlyRent,
+                    rentedPortion: rental.rentedPortion,
+                    tenantMobile: rental.tenantMobile,
+                    tenancyStartDate: rental.tenancyStartDate ? new Date(rental.tenancyStartDate) : null,
+                    remarks: rental.remarks,
+                    createdById: user.id,
+                    updatedById: user.id,
+                  },
+                })
+              }
+            }
+
             await tx.photo.deleteMany({ where: { surveyId } })
             let photoOk = 0
             let photoFail = 0
@@ -808,6 +871,7 @@ export class ImportsService {
                 createdById: user.id,
                 assignedToId: user.id,
                 surveyStatus: item.data.surveyStatus ?? "DRAFT",
+                qcStatus: item.data.qcStatus ?? "PENDING",
               })
             }
           } else updatedSurveyIds.push(result.surveyId)
@@ -877,13 +941,80 @@ export class ImportsService {
     return this.jobsService.enqueueImageMigrationBulk(payloads)
   }
 
+  private assertSelectedGeoInScope(scope: ReturnType<typeof resolveTenantScope>, selectedGeo?: ImportSelectedGeo) {
+    if (!selectedGeo) return
+    if (!selectedGeo.ulbId || !selectedGeo.wardId) {
+      throw new BadRequestException("Select a ULB and ward before importing")
+    }
+    if (
+      !isGeoInScope(scope, {
+        stateId: selectedGeo.stateId,
+        districtId: selectedGeo.districtId,
+        ulbId: selectedGeo.ulbId,
+        wardId: selectedGeo.wardId,
+      })
+    ) {
+      throw new ForbiddenException("Cannot import outside your tenant scope")
+    }
+  }
+
+  async buildImportTemplate(): Promise<Buffer> {
+    const ExcelJS = await import("exceljs")
+    const workbook = new ExcelJS.Workbook()
+    const surveys = workbook.addWorksheet("Surveys")
+    surveys.addRow([
+      "Property ID",
+      "Local ID",
+      "ULB Code",
+      "Ward Number",
+      "Parcel Number",
+      "Unit / Sub-No",
+      "Property Use",
+      "Respondent Name",
+      "Relationship with Owner",
+      "Owner Name",
+      "Owner Father Name",
+      "Mobile Number",
+      "House Number",
+      "Locality",
+      "Colony",
+      "City",
+      "Pin Code",
+      "Ownership Type",
+      "Property Type",
+      "Occupancy Status",
+      "Tenant Name",
+      "Monthly Rent",
+      "Rented Portion",
+      "Tenant Mobile",
+      "Survey Status",
+      "QC Status",
+    ])
+    surveys.getRow(1).font = { bold: true }
+    const rentals = workbook.addWorksheet("Rentals")
+    rentals.addRow([
+      "Property ID",
+      "Tenant Name",
+      "Monthly Rent",
+      "Rented Portion",
+      "Floor Position",
+      "Tenant Mobile",
+      "Tenancy Start Date",
+      "Remarks",
+    ])
+    rentals.getRow(1).font = { bold: true }
+    return Buffer.from(await workbook.xlsx.writeBuffer())
+  }
+
   private async mapSurveyRow(
     row: WorkbookRow,
     rowNumber: number,
     user: AuthenticatedUser,
     scope: ReturnType<typeof resolveTenantScope>,
     geoCache: Map<string, GeoResolveResult>,
-    errors: ImportRowError[]
+    errors: ImportRowError[],
+    selectedGeo?: ImportSelectedGeo,
+    rentalsByPid?: Map<string, WorkbookRow[]>
   ): Promise<MappedSurvey | null> {
     const rowErrors: string[] = []
     const localId = emptyToUndefined(row["Local ID"])
@@ -982,6 +1113,9 @@ export class ImportsService {
     if (geo && !isGeoInScope(scope, geo)) {
       rowErrors.push("Row is outside your tenant scope")
     }
+    if (geo && selectedGeo && !geoMatchesSelected(geo, selectedGeo)) {
+      rowErrors.push("Row is outside the selected state, district, ULB or ward")
+    }
 
     if (rowErrors.length || !propertyId || !geo) {
       errors.push({
@@ -1054,8 +1188,14 @@ export class ImportsService {
       gpsMockLocation: parseYn(row["GPS Mock Location"]),
       gpsSource: asEnum(mapGpsSource("import"), isGpsSource) ?? GpsSource.IMPORT,
       capturedAt: parseDate(row["GPS Captured At"]),
-      surveyStatus: asEnum(mapSurveyStatus(row["Survey Status"]), isSurveyStatus) ?? SurveyStatus.DRAFT,
-      qcStatus: asEnum(mapQcStatus(row["QC Status"]), isQcStatus) ?? QcStatus.PENDING,
+      occupancyStatus: resolveImportedOccupancy(
+        row["Occupancy Status"],
+        (rentalsByPid?.get(sheetPropertyId.toUpperCase()) ?? []).length
+      ),
+      ...sanitizeImportedWorkflow({
+        surveyStatus: asEnum(mapSurveyStatus(row["Survey Status"]), isSurveyStatus) ?? SurveyStatus.DRAFT,
+        qcStatus: asEnum(mapQcStatus(row["QC Status"]), isQcStatus) ?? QcStatus.PENDING,
+      }),
       serverVersion: parseNumber(row["Server Version"]) ?? 1,
       clientUpdatedAt: parseDate(row["Client Updated At"]),
       submittedAt: parseDate(row["Submitted At"]),
@@ -1073,6 +1213,9 @@ export class ImportsService {
       forceCreate: false,
       localId,
       data,
+      rentals: (rentalsByPid?.get(sheetPropertyId.toUpperCase()) ?? [])
+        .map(rentalRow => importedRentalFromRow(rentalRow))
+        .filter((rental): rental is ImportedRental => rental !== null),
     }
   }
 

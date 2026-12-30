@@ -21,7 +21,8 @@ function isRouteActive(pathname: string, href: string): boolean {
       pathname === "/surveys" ||
       (pathname.startsWith("/surveys/") &&
         !pathname.startsWith("/surveys/new") &&
-        !pathname.startsWith("/surveys/command-center"))
+        !pathname.startsWith("/surveys/command-center") &&
+        !pathname.startsWith("/surveys/import"))
     )
   }
   if (href === "/qc/command-center") {

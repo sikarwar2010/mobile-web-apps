@@ -31,7 +31,7 @@ API health routes are `@Public()`. Worker has no global auth guards. Docker/K8s/
 
 - API: **pino-http** in `main.ts` with `x-request-id` propagation.
 - Nest `LoggingInterceptor` for request/response logging.
-- Worker/API: use Nest `Logger` with job id / correlation id in ETL paths.
+- Worker/API: use Nest `Logger` with job id / correlation id in import and export paths.
 
 ## Prometheus (optional)
 

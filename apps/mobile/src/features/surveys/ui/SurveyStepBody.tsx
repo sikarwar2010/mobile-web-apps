@@ -22,6 +22,7 @@ import { AreaStep } from "./area-step"
 import { FieldAnchor } from "./field-anchor"
 import { GpsStep } from "./GpsStep"
 import { OwnersEditor } from "./owners-editor"
+import { RentalEditor } from "./rental-editor"
 import { PhotosStep } from "./PhotosStep"
 import { BoundTextField, BoundWholeNumberField, FieldStack } from "./primitives"
 import { PropertyStep } from "./property-step"
@@ -178,6 +179,17 @@ export function SurveyStepBody({
             onCommit={(v) => setFields({ familySize: v })}
           />
         </FieldStack>
+      )
+    case "rental":
+      return (
+        <RentalEditor
+          surveyId={record.id}
+          occupancyStatus={fields.occupancyStatus}
+          rentals={record.rentals ?? []}
+          floors={record.floors}
+          editable={editable}
+          setFields={setFields}
+        />
       )
     case "address":
       return (

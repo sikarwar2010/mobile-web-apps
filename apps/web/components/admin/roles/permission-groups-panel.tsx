@@ -21,7 +21,6 @@ const GROUP_LABELS: Record<string, string> = {
   report: "Reports",
   photo: "Photos",
   settings: "Masters · Configuration",
-  etl: "ETL Sync",
 }
 
 function groupKey(permissionName: string): string {

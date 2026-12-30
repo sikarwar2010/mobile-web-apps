@@ -1,6 +1,7 @@
 "use client"
 
 import { QcCoOwnerEditor } from "@/components/qc/qc-co-owner-editor"
+import { QcRentalEditor } from "@/components/qc/qc-rental-editor"
 import { QcFloorEditor } from "@/components/qc/qc-floor-editor"
 import { QcPhotoEditor } from "@/components/qc/qc-photo-editor"
 import { sortByLeadingNumberAsc } from "@/components/qc/qc-sort"
@@ -17,6 +18,12 @@ import { formatWardOptionLabel } from "@/lib/format-ward-label"
 import { useAuthStore } from "@/stores/app-store"
 import type { ColumnDef } from "@tanstack/react-table"
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table"
+import {
+  occupancyShowsTenants,
+  OCCUPANCY_STATUS_LABELS,
+  OCCUPANCY_STATUSES,
+  type OccupancyStatus,
+} from "@workspace/validation"
 import { Badge } from "@workspace/ui/components/badge"
 import { Input } from "@workspace/ui/components/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@workspace/ui/components/select"
@@ -507,6 +514,47 @@ export function QcReviewSections({
             })
           }
         />
+      </GlassSection>
+
+      <GlassSection
+        title="Rental & Occupancy Details"
+        subtitle="Optional tenant information. This does not change the legal owner."
+      >
+        <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <EditableField
+            label="Occupancy status"
+            editMode={editMode}
+            display={survey.occupancyStatusLabel ?? OCCUPANCY_STATUS_LABELS.NOT_RECORDED}
+          >
+            <Select
+              value={draft.occupancyStatus || "NOT_RECORDED"}
+              onValueChange={(value) => setField("occupancyStatus", value)}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {OCCUPANCY_STATUSES.map((status) => (
+                  <SelectItem key={status} value={status}>
+                    {OCCUPANCY_STATUS_LABELS[status as OccupancyStatus]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </EditableField>
+        </div>
+        {occupancyShowsTenants((editMode ? draft.occupancyStatus : survey.occupancyStatus) as OccupancyStatus) ? (
+          <QcRentalEditor
+            editMode={editMode}
+            rentals={editMode ? (draft.rentals ?? []) : (survey.editable?.rentals ?? [])}
+            floors={editMode ? draft.floors : survey.editable.floors}
+            onChange={(rentals) => onDraftChange({ ...draft, rentals })}
+          />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Tenant details stay hidden until the property is fully or partially rented.
+          </p>
+        )}
       </GlassSection>
 
       <div className="grid gap-4 lg:grid-cols-2">

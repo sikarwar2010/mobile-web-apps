@@ -74,7 +74,16 @@ export function SurveyListScreen({
     return Object.values(entries)
       .flatMap((entry) => (entry.local ? [entry.local.record] : []))
       .filter((record) => wardId === ALL_WARDS || record.wardId === wardId)
-      .filter((record) => !needle || (record.respondentName ?? "").toLowerCase().includes(needle))
+      .filter((record) => {
+        if (!needle) return true
+        const ownerHit = (record.coOwners ?? []).some((owner) => (owner.name ?? "").toLowerCase().includes(needle))
+        return (
+          ownerHit ||
+          (record.respondentName ?? "").toLowerCase().includes(needle) ||
+          record.propertyId.toLowerCase().includes(needle) ||
+          (record.mobileNumber ?? "").toLowerCase().includes(needle)
+        )
+      })
   }, [isSelf, filterId, search, entries, wardId])
   const items = useMemo<SurveyRecord[]>(() => [...localOnly, ...list.items], [localOnly, list.items])
 

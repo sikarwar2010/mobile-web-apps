@@ -277,46 +277,11 @@ export class EnvironmentVariables {
   @IsString()
   ALLOW_DEV_AUTH?: string
 
-  @IsOptional()
-  @Transform(emptyToUndefined)
-  @IsUrl({ require_tld: false })
-  CONVEX_SITE_URL?: string
-
-  @IsOptional()
-  @Transform(emptyToUndefined)
-  @IsString()
-  ETL_CONVEX_SECRET?: string
-
-  @IsOptional()
-  @IsBooleanString()
-  ETL_ENABLED?: string
-
-  @IsOptional()
-  @Transform(emptyToUndefined)
-  @IsString()
-  ETL_CRON?: string
-
-  @IsOptional()
-  @Transform(emptyToUndefined)
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(500)
-  ETL_BATCH_SIZE?: number
-
+  /** Optional fallback actor for historical audit rows that have no Nest user. */
   @IsOptional()
   @Transform(emptyToUndefined)
   @IsString()
   ETL_SYSTEM_USER_ID?: string
-
-  /** Minutes without progress before a QUEUED/RUNNING migration job is closed as abandoned. */
-  @IsOptional()
-  @Transform(emptyToUndefined)
-  @Type(() => Number)
-  @IsInt()
-  @Min(5)
-  @Max(1_440)
-  ETL_STALE_JOB_TIMEOUT_MINUTES?: number
 }
 
 export function validateEnv(config: Record<string, unknown>) {

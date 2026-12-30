@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useRouter } from "next/navigation"
 import { useForm } from "react-hook-form"
 import { toast } from "sonner"
+import { OCCUPANCY_STATUS_LABELS, OCCUPANCY_STATUSES } from "@workspace/validation"
 import { z } from "zod"
 
 const schema = z.object({
@@ -25,6 +26,7 @@ const schema = z.object({
   mobileNumber: z.string().optional(),
   locality: z.string().optional(),
   houseDoorNo: z.string().optional(),
+  occupancyStatus: z.enum(OCCUPANCY_STATUSES).optional(),
 })
 
 type FormValues = z.infer<typeof schema>
@@ -40,6 +42,7 @@ export default function NewSurveyPage() {
       ulbId: "",
       wardId: "",
       propertyId: "",
+      occupancyStatus: "NOT_RECORDED",
     },
   })
 
@@ -47,6 +50,7 @@ export default function NewSurveyPage() {
   const districtId = form.watch("districtId")
   const ulbId = form.watch("ulbId")
   const wardId = form.watch("wardId")
+  const occupancyStatus = form.watch("occupancyStatus")
 
   const { data: states } = useStates({ limit: 100 })
   const { data: districts } = useDistricts(stateId)
@@ -191,6 +195,36 @@ export default function NewSurveyPage() {
             <FormField label="Locality" htmlFor="locality">
               <Input id="locality" {...form.register("locality")} />
             </FormField>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-none">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium">Rental & Occupancy Details</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <FormField label="Occupancy status" htmlFor="occupancyStatus">
+              <Select
+                value={occupancyStatus || "NOT_RECORDED"}
+                onValueChange={(value) =>
+                  form.setValue("occupancyStatus", value as FormValues["occupancyStatus"], { shouldValidate: true })
+                }
+              >
+                <SelectTrigger id="occupancyStatus">
+                  <SelectValue placeholder="Not recorded" />
+                </SelectTrigger>
+                <SelectContent>
+                  {OCCUPANCY_STATUSES.map((status) => (
+                    <SelectItem key={status} value={status}>
+                      {OCCUPANCY_STATUS_LABELS[status]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FormField>
+            <p className="text-sm text-muted-foreground">
+              Optional. Tenant records can be added after the draft is created. This does not change the legal owner.
+            </p>
           </CardContent>
         </Card>
 

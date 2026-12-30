@@ -1,6 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { ConfigService } from "@nestjs/config"
 import { JobStatus, Prisma, SurveyStatus } from "@workspace/database"
+import { formatPrimaryOwnerName } from "@workspace/validation"
 import {
   addUlbSummarySheet,
   assertExportRowCount,
@@ -73,6 +74,8 @@ type ExportRow = {
   ulbId: string
   wardId: string
   respondentName: string | null
+  relationshipWithOwner: string | null
+  coOwners: Array<{ name: string; ownerIndex: number }>
   mobileNumber: string | null
   totalBuiltAreaSqFt: Prisma.Decimal | null
   submittedAt: Date | null
@@ -89,6 +92,8 @@ const SURVEY_FLAT_SELECT = {
   ulbId: true,
   wardId: true,
   respondentName: true,
+  relationshipWithOwner: true,
+  coOwners: { select: { name: true, ownerIndex: true }, orderBy: { ownerIndex: "asc" as const } },
   mobileNumber: true,
   totalBuiltAreaSqFt: true,
   submittedAt: true,
@@ -108,6 +113,7 @@ const SURVEY_EXPORT_SELECT = {
   isSlum: true,
   wardNumber: true,
   relationshipWithOwner: true,
+  occupancyStatus: true,
   alternateMobile: true,
   familySize: true,
   houseDoorNo: true,
@@ -147,8 +153,12 @@ const SURVEY_EXPORT_SELECT = {
   ulb: { select: { name: true, code: true } },
   district: { select: { name: true, code: true } },
   coOwners: {
-    select: { name: true, fatherOrHusbandName: true, mobile: true, alternateMobile: true },
+    select: { name: true, ownerIndex: true, fatherOrHusbandName: true, mobile: true, alternateMobile: true },
     orderBy: { ownerIndex: "asc" },
+  },
+  rentals: {
+    select: { tenantName: true, monthlyRent: true, rentedPortion: true, remarks: true },
+    orderBy: { createdAt: "asc" },
   },
   photos: {
     select: {
@@ -325,6 +335,7 @@ export class ExportWorkerService {
             OR: [
               { propertyId: { contains: filters.search, mode: "insensitive" } },
               { respondentName: { contains: filters.search, mode: "insensitive" } },
+              { coOwners: { some: { name: { contains: filters.search, mode: "insensitive" } } } },
             ],
           }
         : {}),
@@ -1020,6 +1031,7 @@ export class ExportWorkerService {
       { header: "District", key: "districtId", width: 20 },
       { header: "ULB", key: "ulbId", width: 20 },
       { header: "Ward", key: "wardId", width: 20 },
+      { header: "Owner", key: "ownerName", width: 24 },
       { header: "Respondent", key: "respondentName", width: 24 },
       { header: "Mobile", key: "mobileNumber", width: 16 },
       { header: "Built Area (sqft)", key: "totalBuiltAreaSqFt", width: 16 },
@@ -1027,7 +1039,16 @@ export class ExportWorkerService {
       { header: "Approved At", key: "approvedAt", width: 22 },
       { header: "Created At", key: "createdAt", width: 22 },
     ]
-    sheet.addRows(rows)
+    sheet.addRows(
+      rows.map((row) => ({
+        ...row,
+        ownerName: formatPrimaryOwnerName({
+          coOwners: row.coOwners,
+          respondentName: row.respondentName,
+          relationshipWithOwner: row.relationshipWithOwner,
+        }),
+      }))
+    )
     sheet.getRow(1).font = { bold: true }
     const arrayBuffer = await workbook.xlsx.writeBuffer()
     return Buffer.from(arrayBuffer)
@@ -1050,7 +1071,7 @@ export class ExportWorkerService {
       if (filters.wardId) doc.text(`Ward: ${filters.wardId}`)
       doc.moveDown()
 
-      const header = "Property ID | Status | Respondent | ULB | Ward"
+      const header = "Property ID | Status | Owner | Respondent | ULB | Ward"
       doc.fontSize(9).text(header)
       doc.moveDown(0.3)
       doc.text("-".repeat(90))
@@ -1060,7 +1081,13 @@ export class ExportWorkerService {
           doc.fontSize(9).text(header)
           doc.text("-".repeat(90))
         }
-        doc.text(`${row.propertyId} | ${row.surveyStatus} | ${row.respondentName ?? ""} | ${row.ulbId} | ${row.wardId}`)
+        doc.text(
+          `${row.propertyId} | ${row.surveyStatus} | ${formatPrimaryOwnerName({
+            coOwners: row.coOwners,
+            respondentName: row.respondentName,
+            relationshipWithOwner: row.relationshipWithOwner,
+          })} | ${row.respondentName ?? ""} | ${row.ulbId} | ${row.wardId}`
+        )
       }
 
       const range = doc.bufferedPageRange()

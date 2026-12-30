@@ -66,8 +66,8 @@ describe("SurveyRegistryRepository list search", () => {
       expect.arrayContaining([
         { propertyId: { contains: "00001", mode: "insensitive" } },
         { localId: { contains: "00001", mode: "insensitive" } },
-        { respondentName: { contains: "00001", mode: "insensitive" } },
         { coOwners: { some: { name: { contains: "00001", mode: "insensitive" } } } },
+        { respondentName: { contains: "00001", mode: "insensitive" } },
         { parcelNumber: { contains: "00001", mode: "insensitive" } },
         {
           parcelNumber: {
@@ -87,8 +87,18 @@ describe("SurveyRegistryRepository list search", () => {
     await repo.list(user, { search: "Ram", searchField: "owner", page: 1, limit: 50 })
 
     expect(getSearchOr(findMany)).toEqual([
-      { respondentName: { contains: "Ram", mode: "insensitive" } },
       { coOwners: { some: { name: { contains: "Ram", mode: "insensitive" } } } },
+      {
+        AND: [
+          { respondentName: { contains: "Ram", mode: "insensitive" } },
+          {
+            OR: [
+              { relationshipWithOwner: { equals: "Self", mode: "insensitive" } },
+              { relationshipWithOwner: { equals: "Owner", mode: "insensitive" } },
+            ],
+          },
+        ],
+      },
     ])
   })
 
@@ -148,8 +158,18 @@ describe("SurveyRegistryRepository list search", () => {
     await repo.list(user, { search: "RaM", searchField: "owner", page: 1, limit: 50 })
 
     expect(getSearchOr(findMany)).toEqual([
-      { respondentName: { contains: "RaM", mode: "insensitive" } },
       { coOwners: { some: { name: { contains: "RaM", mode: "insensitive" } } } },
+      {
+        AND: [
+          { respondentName: { contains: "RaM", mode: "insensitive" } },
+          {
+            OR: [
+              { relationshipWithOwner: { equals: "Self", mode: "insensitive" } },
+              { relationshipWithOwner: { equals: "Owner", mode: "insensitive" } },
+            ],
+          },
+        ],
+      },
     ])
   })
 

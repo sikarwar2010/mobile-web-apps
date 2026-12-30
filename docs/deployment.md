@@ -62,10 +62,10 @@ Never run `docker compose down -v` or `docker volume prune` on the server. Both 
 
 ## GitHub Actions
 
-- **CI** (`ci.yml`) runs on pull requests and on pushes to `main`: install, lint, types, migrations, migration guards, `pnpm audit`, all tests, a fonts-offline build, three image builds and a check of the compose file.
-- **Release** (`release.yml`) runs on a `v*` tag or by hand. It publishes only after CI succeeded for that exact commit SHA. It pushes images to Amazon ECR and can call a Dokploy webhook. It never runs migrations.
+- **CI** (`ci.yml`) runs on pull requests and on pushes to `main`: install, lint, types, migrations, migration guards, `pnpm audit`, all tests, Expo doctor, Android/iOS JS bundles, a fonts-offline build, three image builds, compose validation, and container `/live` `/healthz` smoke checks.
+- **Release** (`release.yml`) runs on a `v*` tag or by hand. It waits for CI on that exact commit SHA to finish, then publishes only after CI succeeded. It pushes images to Amazon ECR and can call a Dokploy webhook. It never runs migrations.
 
-Release needs the secret `AWS_GITHUB_ACTIONS_ROLE_ARN` and the variables `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`. Optional: secrets `DOKPLOY_WEBHOOK_URL` and `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`; variables `AWS_REGION`, `ECR_REPOSITORY_PREFIX`, `HEALTHCHECK_API_URL` and `HEALTHCHECK_WEB_URL`.
+Release needs the secret `AWS_GITHUB_ACTIONS_ROLE_ARN` and the variables `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`. Optional: secrets `DOKPLOY_WEBHOOK_URL` and `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`; variables `AWS_REGION`, `ECR_REPOSITORY_PREFIX`, `HEALTHCHECK_API_URL`, `HEALTHCHECK_WEB_URL` and `HEALTHCHECK_WORKER_URL`.
 
 Open repository-settings items (branch protection, approval for the `production` environment) are listed in [the workflow review](ops/workflow-review.md).
 

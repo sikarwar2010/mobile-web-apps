@@ -20,7 +20,6 @@ import { ConfigurationModule } from "./configuration/configuration.module.js"
 import { DashboardModule } from "./dashboard/dashboard.module.js"
 import { DemandNoticesModule } from "./demand-notices/demand-notices.module.js"
 import { DistrictsModule } from "./districts/districts.module.js"
-import { EtlModule } from "./etl/etl.module.js"
 import { FloorsModule } from "./floors/floors.module.js"
 import { HealthController } from "./health/health.controller.js"
 import { ImportsModule } from "./imports/imports.module.js"
@@ -39,6 +38,7 @@ import { StatesModule } from "./states/states.module.js"
 import { StorageModule } from "./storage/storage.module.js"
 import { SurveyAuditsModule } from "./survey-audits/survey-audits.module.js"
 import { SurveyRegistryModule } from "./survey-registry/survey-registry.module.js"
+import { SurveyRentalsModule } from "./survey-rentals/survey-rentals.module.js"
 import { SurveysModule } from "./surveys/surveys.module.js"
 import { TaxConfigsModule } from "./tax-configs/tax-configs.module.js"
 import { UlbsModule } from "./ulbs/ulbs.module.js"
@@ -86,6 +86,7 @@ import { ClerkWebhookModule } from "./webhooks/clerk-webhook.module.js"
     CommandCenterModule,
     QcModule,
     SurveyRegistryModule,
+    SurveyRentalsModule,
     SavedViewsModule,
     FloorsModule,
     PhotosModule,
@@ -96,7 +97,6 @@ import { ClerkWebhookModule } from "./webhooks/clerk-webhook.module.js"
     ReportsModule,
     DemandNoticesModule,
     ImportsModule,
-    EtlModule,
     NotificationsModule,
   ],
   controllers: [HealthController],

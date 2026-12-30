@@ -461,7 +461,7 @@ function ReportsPageInner() {
             ) : null}
             {canImport ? (
               <Button asChild variant="outline" size="sm" className="cursor-pointer gap-1.5">
-                <Link href="/import">
+                <Link href="/surveys/import">
                   <Upload className="h-4 w-4" aria-hidden />
                   Import Excel
                 </Link>

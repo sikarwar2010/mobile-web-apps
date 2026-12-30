@@ -1,6 +1,6 @@
 import { isAlreadySubmittedError, isFieldEditable } from "../lib/lifecycle.ts"
 import { isEmptyPatch } from "../lib/patch.ts"
-import type { SurveyCoOwner, SurveyFloor, SurveyPatch, SurveyPhoto, SurveyRecord } from "../types.ts"
+import type { SurveyCoOwner, SurveyFloor, SurveyPatch, SurveyPhoto, SurveyRecord, SurveyRental } from "../types.ts"
 import { conflictingFields, type PatchBase } from "./conflicts.ts"
 import {
   completeChild,
@@ -12,6 +12,7 @@ import {
   type OutboxEntry,
   type OwnerBody,
   type QueuedPhoto,
+  type RentalBody,
 } from "./outbox.ts"
 
 /** What went wrong, reduced to the only question that matters here: may this be repeated without the user? */
@@ -27,6 +28,9 @@ export type SyncApi = {
   createFloor: (surveyId: string, body: FloorBody) => Promise<SurveyFloor>
   updateFloor: (id: string, body: FloorBody) => Promise<unknown>
   deleteFloor: (id: string) => Promise<unknown>
+  createRental: (surveyId: string, body: RentalBody) => Promise<SurveyRental>
+  updateRental: (id: string, body: RentalBody) => Promise<unknown>
+  deleteRental: (id: string) => Promise<unknown>
   uploadPhoto: (surveyId: string, photo: QueuedPhoto) => Promise<SurveyPhoto>
   replacePhoto: (surveyId: string, photoId: string, photo: QueuedPhoto) => Promise<SurveyPhoto>
   submit: (id: string) => Promise<unknown>
@@ -174,15 +178,27 @@ async function sendChild(op: ChildOp, surveyId: string, record: SurveyRecord, ap
     const existing = findExistingChild(record, op)
     if (existing) return existing
     const row =
-      op.kind === "owner" ? await api.createOwner(surveyId, op.body) : await api.createFloor(surveyId, op.body)
+      op.kind === "owner"
+        ? await api.createOwner(surveyId, op.body)
+        : op.kind === "rental"
+          ? await api.createRental(surveyId, op.body)
+          : await api.createFloor(surveyId, op.body)
     return row.id
   }
   if (op.action === "update") {
-    await (op.kind === "owner" ? api.updateOwner(op.id, op.body) : api.updateFloor(op.id, op.body))
+    await (op.kind === "owner"
+      ? api.updateOwner(op.id, op.body)
+      : op.kind === "rental"
+        ? api.updateRental(op.id, op.body)
+        : api.updateFloor(op.id, op.body))
     return op.id
   }
   try {
-    await (op.kind === "owner" ? api.deleteOwner(op.id) : api.deleteFloor(op.id))
+    await (op.kind === "owner"
+      ? api.deleteOwner(op.id)
+      : op.kind === "rental"
+        ? api.deleteRental(op.id)
+        : api.deleteFloor(op.id))
   } catch (error) {
     if (api.describe(error).statusCode !== 404) throw error
   }

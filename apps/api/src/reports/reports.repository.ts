@@ -5,6 +5,7 @@ import { reportDateRange } from "@workspace/validation"
 import type { PaginationQueryDto } from "../common/dto/pagination-query.dto.js"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
 import { buildOrderBy, getSkipTake, toPaginatedResult } from "../common/utils/pagination.util.js"
+import { ownerSearchClauses } from "../common/utils/owner-search.util.js"
 import { buildTenantWhere, resolveTenantScope } from "../common/utils/tenant-scope.util.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import type { ExportFilters } from "./export.types.js"
@@ -46,6 +47,7 @@ export class ReportsRepository {
               OR: [
                 { propertyId: { contains: query.search, mode: "insensitive" } },
                 { respondentName: { contains: query.search, mode: "insensitive" } },
+                ...ownerSearchClauses(query.search),
               ],
             }
           : {},
@@ -104,6 +106,7 @@ export class ReportsRepository {
             OR: [
               { propertyId: { contains: filters.search, mode: "insensitive" } },
               { respondentName: { contains: filters.search, mode: "insensitive" } },
+              ...ownerSearchClauses(filters.search),
             ],
           }
         : {}),
@@ -149,6 +152,7 @@ export class ReportsRepository {
         wardNumber: true,
         respondentName: true,
         relationshipWithOwner: true,
+        occupancyStatus: true,
         mobileNumber: true,
         alternateMobile: true,
         familySize: true,
@@ -192,7 +196,19 @@ export class ReportsRepository {
         ward: { select: { wardName: true, wardNumber: true } },
         ulb: { select: { name: true, code: true } },
         district: { select: { name: true } },
-        coOwners: { select: { name: true, fatherOrHusbandName: true, mobile: true, alternateMobile: true } },
+        coOwners: {
+          select: { name: true, ownerIndex: true, fatherOrHusbandName: true, mobile: true, alternateMobile: true },
+          orderBy: { ownerIndex: "asc" },
+        },
+        rentals: {
+          select: {
+            tenantName: true,
+            monthlyRent: true,
+            rentedPortion: true,
+            remarks: true,
+          },
+          orderBy: { createdAt: "asc" },
+        },
         photos: {
           select: {
             id: true,

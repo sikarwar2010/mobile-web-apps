@@ -36,7 +36,6 @@
     "@nestjs/swagger": "^11.4.6",
     "@nestjs/throttler": "^6.8.0",
     "@workspace/database": "workspace:*",
-    "@workspace/etl-core": "workspace:*",
     "@workspace/excel-reports": "workspace:*",
     "@workspace/jobs": "workspace:*",
     "@workspace/validation": "workspace:*",

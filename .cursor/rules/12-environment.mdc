@@ -44,7 +44,7 @@ Templates: `deploy/env/*.env.example`. README may reference a root `.env.example
 
 ## Secret categories (never commit)
 
-`CLERK_SECRET_KEY`, `PORTAL_CLERK_SECRET_KEY`, real `DATABASE_URL`, `REDIS_PASSWORD`, MinIO/AWS secrets, `ETL_CONVEX_SECRET`, `DEMAND_NOTICE_PRINT_SECRET`.
+`CLERK_SECRET_KEY`, `PORTAL_CLERK_SECRET_KEY`, real `DATABASE_URL`, `REDIS_PASSWORD`, MinIO/AWS secrets, `DEMAND_NOTICE_PRINT_SECRET`.
 
 ## Public / client-safe
 

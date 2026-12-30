@@ -1,14 +1,17 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from "@nestjs/common"
-import { OwnershipType, type CoOwner, type Prisma } from "@workspace/database"
+import { OwnershipType, Prisma, type CoOwner } from "@workspace/database"
 import {
   formatPropertyId,
   isNewPropertyIdFormat,
   isOpenLandPropertyUse,
   isZeroWardKind,
   isZeroWardName,
+  monthlyRentError,
+  occupancyShowsTenants,
   padParcelNo,
   resolvePropertyWardNumber,
   sumBuiltUpArea,
+  tenantNameError,
   ZERO_WARD_OPTION_LABEL,
 } from "@workspace/validation"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
@@ -17,6 +20,7 @@ import { findActiveZeroWard } from "../common/services/zero-ward.service.js"
 import { sqFtToSqMeter } from "../common/utils/decimal.util.js"
 import { getSkipTake, toPaginatedResult } from "../common/utils/pagination.util.js"
 import { parcelNumberVariants } from "../common/utils/parcel-search.util.js"
+import { ownerSearchClauses } from "../common/utils/owner-search.util.js"
 import { resolvePrimaryOwnerName } from "../common/utils/primary-owner.util.js"
 import {
   addSurveyRowToBuckets,
@@ -38,7 +42,12 @@ import { createSurveyAuditRow } from "../surveys/survey-audit-write.js"
 import { SurveysService } from "../surveys/surveys.service.js"
 import type { QcFiltersDto } from "./dto/qc-filters.dto.js"
 import type { QcRegistryQueryDto } from "./dto/qc-registry.dto.js"
-import type { QcCoOwnerInputDto, QcFloorInputDto, QcSurveyCorrectionDto } from "./dto/qc-survey-action.dto.js"
+import type {
+  QcCoOwnerInputDto,
+  QcFloorInputDto,
+  QcRentalInputDto,
+  QcSurveyCorrectionDto,
+} from "./dto/qc-survey-action.dto.js"
 
 const QC_REGISTRY_STATUSES = ["SUBMITTED", "APPROVED", "REJECTED", "REOPENED"] as const
 
@@ -128,10 +137,7 @@ export class QcRepository {
   private registrySearchOr(search: string, searchField?: string): Prisma.SurveyWhereInput[] {
     const contains = { contains: search, mode: "insensitive" as const }
     const propertyIdClause: Prisma.SurveyWhereInput = { propertyId: contains }
-    const ownerClauses: Prisma.SurveyWhereInput[] = [
-      { respondentName: contains },
-      { coOwners: { some: { name: contains } } },
-    ]
+    const ownerClauses: Prisma.SurveyWhereInput[] = ownerSearchClauses(search)
     const parcelVariants = parcelNumberVariants(search)
     const parcelClauses: Prisma.SurveyWhereInput[] = [
       { parcelNumber: contains },
@@ -147,7 +153,7 @@ export class QcRepository {
         return parcelClauses
       case "all":
       default:
-        return [propertyIdClause, ...ownerClauses, ...parcelClauses]
+        return [propertyIdClause, ...ownerClauses, { respondentName: contains }, ...parcelClauses]
     }
   }
 
@@ -276,7 +282,7 @@ export class QcRepository {
           originalWard: { select: { id: true, wardName: true, wardNumber: true, kind: true } },
           ulb: { select: { id: true, name: true, code: true } },
           district: { select: { id: true, name: true } },
-          coOwners: { select: { name: true }, orderBy: { ownerIndex: "asc" }, take: 1 },
+          coOwners: { select: { name: true, ownerIndex: true }, orderBy: { ownerIndex: "asc" } },
         },
       }),
       this.prisma.db.survey.count({ where }),
@@ -339,7 +345,8 @@ export class QcRepository {
             }) || "—",
           parcelNumber: row.parcelNumber ?? "—",
           propertyUse: row.propertyUse,
-          ownerName: resolvePrimaryOwnerName(row.coOwners, row.respondentName) ?? "—",
+          ownerName:
+            resolvePrimaryOwnerName(row.coOwners, row.respondentName, row.relationshipWithOwner) ?? "Not recorded",
           mobile: row.mobileNumber?.trim() || "—",
           date: formatRegistryDate(row.submittedAt ?? row.approvedAt ?? row.createdAt),
           createdAt: row.createdAt.toISOString(),
@@ -485,10 +492,11 @@ export class QcRepository {
       surveyStatus: true,
       qcStatus: true,
       respondentName: true,
+      relationshipWithOwner: true,
       wardNumber: true,
       ward: { select: { id: true, wardNumber: true, wardName: true, kind: true } },
       originalWard: { select: { id: true, wardNumber: true, wardName: true } },
-      coOwners: { select: { name: true }, orderBy: { ownerIndex: "asc" as const }, take: 1 },
+      coOwners: { select: { name: true, ownerIndex: true }, orderBy: { ownerIndex: "asc" as const } },
     }
 
     const pending = await this.prisma.db.survey.findMany({
@@ -525,7 +533,8 @@ export class QcRepository {
           parcelNumber: row.parcelNumber,
           propertyId: row.propertyId,
           unitSubNo: row.unitSubNo,
-          ownerName: resolvePrimaryOwnerName(row.coOwners, row.respondentName) ?? "—",
+          ownerName:
+            resolvePrimaryOwnerName(row.coOwners, row.respondentName, row.relationshipWithOwner) ?? "Not recorded",
           status: displayQcStatus(row.surveyStatus, row.qcStatus),
           originalWardNumber: originalNo || null,
           originalWardName:
@@ -727,6 +736,7 @@ export class QcRepository {
           floors: { orderBy: { position: "asc" } },
           photos: { orderBy: { createdAt: "asc" } },
           coOwners: { orderBy: { ownerIndex: "asc" } },
+          rentals: { orderBy: { createdAt: "asc" } },
           createdBy: { select: { id: true, fullName: true, email: true } },
           assignedTo: { select: { id: true, fullName: true, email: true } },
           ward: { select: { id: true, wardName: true, wardNumber: true, kind: true } },
@@ -745,6 +755,7 @@ export class QcRepository {
       include: {
         floors: { orderBy: { position: "asc" } },
         coOwners: { orderBy: { ownerIndex: "asc" } },
+        rentals: { orderBy: { createdAt: "asc" } },
         ward: { select: { id: true, wardName: true, wardNumber: true, kind: true } },
         originalWard: { select: { id: true, wardName: true, wardNumber: true, kind: true } },
         ulb: { select: { id: true, name: true, code: true } },
@@ -824,7 +835,11 @@ export class QcRepository {
       } else if (patch.fatherHusbandName?.trim()) {
         coOwnersPatch = [
           {
-            name: (patch.respondentName ?? existing.respondentName ?? "Owner").trim() || "Owner",
+            name: ["self", "owner"].includes(
+              (patch.relationshipWithOwner ?? existing.relationshipWithOwner ?? "").trim().toLowerCase()
+            )
+              ? (patch.respondentName ?? existing.respondentName ?? "Owner").trim() || "Owner"
+              : "Owner",
             fatherOrHusbandName: patch.fatherHusbandName,
           },
         ]
@@ -971,6 +986,7 @@ export class QcRepository {
     if (patch.electricityConsumerNo !== undefined) scalarData.electricityConsumerNo = patch.electricityConsumerNo
     if (patch.latitude !== undefined) scalarData.latitude = patch.latitude
     if (patch.longitude !== undefined) scalarData.longitude = patch.longitude
+    if (patch.occupancyStatus !== undefined) scalarData.occupancyStatus = patch.occupancyStatus
     if (nextPropertyId !== existing.propertyId) {
       scalarData.propertyId = nextPropertyId
     }
@@ -1030,6 +1046,7 @@ export class QcRepository {
       floors: { orderBy: { position: "asc" as const } },
       photos: { orderBy: { createdAt: "asc" as const } },
       coOwners: { orderBy: { ownerIndex: "asc" as const } },
+      rentals: { orderBy: { createdAt: "asc" as const } },
       createdBy: { select: { id: true, fullName: true, email: true } },
       assignedTo: { select: { id: true, fullName: true, email: true } },
       ward: { select: { id: true, wardName: true, wardNumber: true, kind: true } },
@@ -1126,6 +1143,16 @@ export class QcRepository {
           await this.syncCoOwners(tx, id, coOwnersPatch)
         }
 
+        const nextOccupancy = patch.occupancyStatus ?? existing.occupancyStatus
+        if (patch.rentals !== undefined) {
+          if (!occupancyShowsTenants(nextOccupancy) && patch.rentals.length > 0) {
+            throw new BadRequestException(
+              "Tenant records can be saved only when the property is fully or partially rented"
+            )
+          }
+          await this.syncRentals(tx, id, patch.rentals, changedBy)
+        }
+
         if (movingToZero && nextWardId !== existing.wardId) {
           await createSurveyAuditRow(tx, {
             surveyId: id,
@@ -1152,6 +1179,8 @@ export class QcRepository {
             patch: scalarData,
             floors: patch.floors ?? null,
             coOwners: coOwnersPatch ?? null,
+            occupancyStatus: patch.occupancyStatus ?? null,
+            rentals: patch.rentals ?? null,
             swappedWithSurveyId: swapPeer?.id ?? null,
           } as Prisma.InputJsonValue,
           changedBy,
@@ -1204,6 +1233,53 @@ export class QcRepository {
       }
       seen.add(key)
     }
+  }
+
+  private async syncRentals(
+    tx: Prisma.TransactionClient,
+    surveyId: string,
+    rentals: QcRentalInputDto[],
+    changedBy: string
+  ) {
+    const keptIds: string[] = []
+    for (const rental of rentals) {
+      const nameError = tenantNameError(rental.tenantName)
+      if (nameError) throw new BadRequestException(nameError)
+      const rentError = monthlyRentError(rental.monthlyRent)
+      if (rentError) throw new BadRequestException(rentError)
+      if (rental.floorId) {
+        const floor = await tx.floor.findFirst({ where: { id: rental.floorId, surveyId }, select: { id: true } })
+        if (!floor) throw new BadRequestException("Referenced floor does not belong to this survey")
+      }
+      const data = {
+        tenantName: rental.tenantName.trim(),
+        monthlyRent: rental.monthlyRent ? new Prisma.Decimal(rental.monthlyRent) : null,
+        rentedPortion: rental.rentedPortion?.trim() || null,
+        floorId: rental.floorId || null,
+        tenantMobile: rental.tenantMobile?.trim() || null,
+        tenancyStartDate: rental.tenancyStartDate ? new Date(rental.tenancyStartDate) : null,
+        remarks: rental.remarks?.trim() || null,
+        updatedById: changedBy,
+      }
+      if (rental.id) {
+        const existing = await tx.surveyRental.findFirst({ where: { id: rental.id, surveyId } })
+        if (existing) {
+          await tx.surveyRental.update({ where: { id: rental.id }, data })
+          keptIds.push(rental.id)
+          continue
+        }
+      }
+      const created = await tx.surveyRental.create({
+        data: { surveyId, ...data, createdById: changedBy },
+      })
+      keptIds.push(created.id)
+    }
+    await tx.surveyRental.deleteMany({
+      where: {
+        surveyId,
+        ...(keptIds.length > 0 ? { id: { notIn: keptIds } } : {}),
+      },
+    })
   }
 
   private async syncCoOwners(tx: Prisma.TransactionClient, surveyId: string, coOwners: QcCoOwnerInputDto[]) {

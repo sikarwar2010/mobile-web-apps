@@ -21,7 +21,7 @@ describe("GlobalExceptionFilter unique vs prisma dump", () => {
   const host = {
     switchToHttp: () => ({
       getResponse: () => response,
-      getRequest: () => ({ method: "POST", url: "/etl/align-wards-with-convex" }),
+      getRequest: () => ({ method: "POST", url: "/wards" }),
     }),
   }
 

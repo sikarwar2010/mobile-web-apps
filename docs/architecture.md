@@ -51,6 +51,18 @@ Small exports (up to 500 rows and 2 MB) come straight from the API. Larger ones 
 | Survey lists (Excel, CSV)       | read in batches, up to `EXPORT_MAX_ROWS`            |
 | Other PDF, JSON, legacy layouts | up to 10,000; a larger scope fails with a message   |
 
+## Owner names
+
+The legal property owner is resolved from `co_owners` ordered by `ownerIndex`. A respondent name is used only when `relationshipWithOwner` is Self or Owner. Surveyor and tenant names are never used as the owner. Unknown ownership displays as `Not recorded`. Survey Registry, QC, survey view, reports, demand notices and the portal API share this rule.
+
+## Rental occupancy
+
+Occupancy is optional and defaults to `NOT_RECORDED` on existing surveys. Tenant rows live in `survey_rentals` and do not change the legal owner, Property ID, or tax calculation. Tenant mobile numbers are omitted from Excel reports and hidden from callers who cannot update or approve the survey.
+
+## Excel Import
+
+Excel Import is under Field Surveys at `/surveys/import`. `/import` redirects there. The live Convex ETL Sync pipeline is retired; historical migration tables remain.
+
 ## Offline survey capture
 
 The phone creates a draft on the server, then saves edits in the background. Unsent edits stay in device storage per user and survey and are sent again after the network returns, when the app comes back to the foreground, or when the user taps Retry. Session tokens live in the device keystore (`expo-secure-store`).

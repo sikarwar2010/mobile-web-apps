@@ -1,5 +1,5 @@
 ---
-description: Shared package conventions — validation, UI, ETL, Excel, jobs
+description: Shared package conventions — validation, UI, Excel, jobs
 globs:
   - "packages/**/*"
 alwaysApply: false
@@ -7,7 +7,7 @@ alwaysApply: false
 
 # Shared Packages
 
-Packages must not import NestJS or React. Prisma is allowed in `@workspace/database` and in `@workspace/audit-etl` loaders. Never import from `apps/*`.
+Packages must not import NestJS or React. Prisma is allowed in `@workspace/database`. Never import from `apps/*`.
 
 ## `@workspace/database`
 
@@ -31,19 +31,9 @@ Packages must not import NestJS or React. Prisma is allowed in `@workspace/datab
 - **Single source of truth** for queue names, job names, payload interfaces.
 - API enqueues; worker consumes. Change here first, then both apps.
 
-## `@workspace/etl-core`
-
-- Pure Convex→Postgres transform logic. No Prisma/HTTP in core transforms.
-- Unit-tested with Jest.
-
 ## `@workspace/excel-reports`
 
 - ExcelJS builders for export jobs. Used by API enqueue paths and worker processors.
-
-## `@workspace/audit-etl`
-
-- Convex audit log ETL. Extract/transform are pure; **load** uses `PrismaClient` (`PostgresAuditLoader`, `CursorManager`).
-- Worker `AuditEtlProcessor` orchestrates HTTP + DB I/O.
 
 ## Build
 

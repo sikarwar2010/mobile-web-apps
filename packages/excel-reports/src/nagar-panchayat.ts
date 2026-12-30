@@ -1,4 +1,10 @@
-import { sortExportFloors } from "@workspace/validation"
+import {
+  formatPrimaryOwnerName,
+  OCCUPANCY_STATUS_LABELS,
+  sortExportFloors,
+  summarizeRecordedRents,
+  type OccupancyStatus,
+} from "@workspace/validation"
 import ExcelJS from "exceljs"
 import { createWorkbook, date, display, number, text, toBuffer, yesNo } from "./convex-full.js"
 import type { SurveyExportBundle } from "./types.js"
@@ -49,7 +55,32 @@ export const NAGAR_PANCHAYAT_HEADERS = [
   "Is Muncipal Waste Service",
   "Is Muncipal Water Supply",
   "Is Muncipal Water Supply",
+  "Occupancy Status",
+  "Tenant Names",
+  "Recorded Monthly Rent",
+  "Annualized Recorded Rent",
 ] as const
+
+const NAGAR_SAMPLE_ROW_LENGTH = toNagarPanchayatRow(
+  {
+    id: "s",
+    propertyId: "P",
+    assessmentYear: "AY_2025_2026",
+    surveyStatus: "DRAFT",
+    qcStatus: "PENDING",
+    createdAt: new Date(0),
+    coOwners: [],
+    floors: [],
+    photos: [],
+  },
+  1
+).length
+
+if (NAGAR_PANCHAYAT_HEADERS.length !== NAGAR_SAMPLE_ROW_LENGTH) {
+  throw new Error(
+    `NAGAR_PANCHAYAT_HEADERS (${NAGAR_PANCHAYAT_HEADERS.length}) != row length (${NAGAR_SAMPLE_ROW_LENGTH})`
+  )
+}
 
 export async function renderNagarPanchayatWorkbook(rows: SurveyExportBundle[]): Promise<Buffer> {
   const workbook = createWorkbook()
@@ -76,7 +107,13 @@ export function toNagarPanchayatRow(row: SurveyExportBundle, serialNumber: numbe
     display(row.assessmentYear).replace("Ay ", ""),
     row.propertyId,
     date(row.submittedAt ?? row.createdAt),
-    text(owner?.name ?? row.respondentName),
+    text(
+      formatPrimaryOwnerName({
+        coOwners: row.coOwners,
+        respondentName: row.respondentName,
+        relationshipWithOwner: row.relationshipWithOwner,
+      })
+    ),
     text(owner?.fatherOrHusbandName),
     text(owner?.mobile ?? row.mobileNumber),
     text(row.ward?.wardName ?? row.wardNumber),
@@ -114,6 +151,16 @@ export function toNagarPanchayatRow(row: SurveyExportBundle, serialNumber: numbe
     yesNo(row.solidWasteCollection).toLowerCase(),
     yesNo(row.waterConnection === "YES").toLowerCase(),
     display(row.sourceOfWater),
+    OCCUPANCY_STATUS_LABELS[(row.occupancyStatus as OccupancyStatus) ?? "NOT_RECORDED"] ?? "Not recorded",
+    text(
+      (row.rentals ?? [])
+        .map((item) => item.tenantName)
+        .filter(Boolean)
+        .join("; ")
+    ),
+    summarizeRecordedRents((row.rentals ?? []).map((item) => item.monthlyRent ?? null)).monthlyTotal ?? "Not disclosed",
+    summarizeRecordedRents((row.rentals ?? []).map((item) => item.monthlyRent ?? null)).annualizedTotal ??
+      "Not disclosed",
   ]
 }
 

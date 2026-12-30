@@ -138,6 +138,12 @@ export class SurveysService {
     let survey = await this.surveysRepository.findById(idOrPropertyId, user)
     survey = await this.ensureFormulaPropertyId(survey)
     const detail = mapSurveyToDetailsDto(survey)
+    const canSeeTenantContact =
+      userHasPermissionInTenant(user, "survey:update", survey) ||
+      userHasPermissionInTenant(user, "survey:approve", survey)
+    if (!canSeeTenantContact) {
+      detail.rentals = detail.rentals.map(row => ({ ...row, tenantMobile: null }))
+    }
     return refreshSurveyPhotoUrls(this.storageService, detail, survey.photos, this.logger)
   }
 
@@ -308,7 +314,7 @@ export class SurveysService {
     }
   }
 
-  /** Same fallback as ETL worker: ETL_SYSTEM_USER_ID or earliest Nest user. */
+  /** Historical audit actor fallback: optional ETL_SYSTEM_USER_ID or earliest Nest user. */
   private async resolveEtlSystemUserId(): Promise<string | null> {
     const configured = this.config.get<string>("ETL_SYSTEM_USER_ID")?.trim()
     if (configured) return configured

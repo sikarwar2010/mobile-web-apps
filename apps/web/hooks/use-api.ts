@@ -960,30 +960,48 @@ export function useImportJob(jobId: string | null) {
   })
 }
 
+export type ImportGeoQuery = {
+  stateId: string
+  districtId: string
+  ulbId: string
+  wardId: string
+}
+
+function importGeoQuery(geo: ImportGeoQuery): string {
+  const qs = new URLSearchParams({
+    stateId: geo.stateId,
+    districtId: geo.districtId,
+    ulbId: geo.ulbId,
+    wardId: geo.wardId,
+  })
+  return qs.toString()
+}
+
 export function useImportSurveys() {
   const qc = useQueryClient()
 
   return useMutation({
-    mutationFn: (file: File) => {
+    mutationFn: ({ file, geo }: { file: File; geo: ImportGeoQuery }) => {
       const formData = new FormData()
       formData.append("file", file)
-      return apiUpload<ImportEnqueueResult>("/imports/surveys", formData)
+      return apiUpload<ImportEnqueueResult>(`/imports/surveys?${importGeoQuery(geo)}`, formData)
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["imports", "jobs"] })
       void qc.invalidateQueries({ queryKey: ["dashboard"] })
       void qc.invalidateQueries({ queryKey: ["survey-registry"] })
       void qc.invalidateQueries({ queryKey: ["surveys"] })
+      void qc.invalidateQueries({ queryKey: ["command-center"] })
     },
   })
 }
 
 export function useImportSurveysPreview() {
   return useMutation({
-    mutationFn: (file: File) => {
+    mutationFn: ({ file, geo }: { file: File; geo: ImportGeoQuery }) => {
       const formData = new FormData()
       formData.append("file", file)
-      return apiUpload<ImportPreviewResult>("/imports/surveys/preview", formData)
+      return apiUpload<ImportPreviewResult>(`/imports/surveys/preview?${importGeoQuery(geo)}`, formData)
     },
   })
 }

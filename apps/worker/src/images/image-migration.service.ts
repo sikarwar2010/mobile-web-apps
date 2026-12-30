@@ -1,5 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common"
-import { buildMigratedUploadObjectKey } from "@workspace/etl-core"
+import { buildMigratedUploadObjectKey } from "./migrated-upload-object-key.js"
 import type { ImageMigrationPayload } from "@workspace/jobs"
 import { PrismaService } from "../database/prisma.service.js"
 import { ObjectStorageService } from "../storage/object-storage.service.js"

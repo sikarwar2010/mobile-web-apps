@@ -31,6 +31,7 @@ function fields(overrides: Partial<SurveyEditableFields> = {}): SurveyEditableFi
     mobileNumber: null,
     alternateMobile: null,
     familySize: null,
+    occupancyStatus: "NOT_RECORDED",
     houseDoorNo: null,
     locality: null,
     colony: null,

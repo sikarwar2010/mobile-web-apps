@@ -50,7 +50,9 @@ export function SurveyRow({
       propertyId: survey.propertyId,
       houseDoorNo: survey.houseDoorNo,
       respondentName: survey.respondentName,
+      relationshipWithOwner: survey.relationshipWithOwner,
       wardNumber: survey.ward?.wardNumber ?? null,
+      coOwners: survey.coOwners,
     },
     t
   )
