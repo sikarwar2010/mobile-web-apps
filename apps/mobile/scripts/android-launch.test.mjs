@@ -3,12 +3,21 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { isUserUnlocked, parseAdbDevices, parseResolveActivity } from "./android-adb.mjs";
+import {
+  hasLockCredential,
+  isUserUnlocked,
+  lockscreenDisabled,
+  parseAdbDevices,
+  parsePackageVersions,
+  parseResolveActivity,
+} from "./android-adb.mjs";
 import {
   ANDROID_PACKAGE,
   clerkCallbackUri,
+  clientVersionsMatch,
   developmentClientUrl,
   nativeFingerprint,
+  parseDevelopmentClientStamp,
   shouldRebuildClient,
   wantsForcedRebuild,
 } from "./android-client.mjs";
@@ -40,7 +49,7 @@ describe("resolveSdkRoot", () => {
   });
 
   it("falls back to the standard Windows SDK folder when env vars are unset", () => {
-    const expected = path.join("C:\\Users\\dev\\AppData\\Local", "Android", "Sdk");
+    const expected = path.win32.join("C:\\Users\\dev\\AppData\\Local", "Android", "Sdk");
     assert.equal(
       resolveSdkRoot({
         env: {},
@@ -145,6 +154,41 @@ describe("parseResolveActivity", () => {
   });
 });
 
+describe("parsePackageVersions", () => {
+  it("reads versionName and versionCode from dumpsys package", () => {
+    assert.deepEqual(
+      parsePackageVersions("    versionCode=1 minSdk=24 targetSdk=36\n    versionName=1.0.0\n"),
+      { versionName: "1.0.0", versionCode: 1 },
+    );
+  });
+});
+
+describe("hasLockCredential", () => {
+  it("treats NONE and SWIPE as no PIN", () => {
+    assert.equal(hasLockCredential("CredentialType: NONE\n"), false);
+    assert.equal(hasLockCredential("CredentialType: SWIPE\n"), false);
+    assert.equal(hasLockCredential("Password quality: 0\n"), false);
+  });
+
+  it("treats PIN, pattern, and password as a credential", () => {
+    assert.equal(hasLockCredential("CredentialType: PIN\n"), true);
+    assert.equal(hasLockCredential("CredentialType: PATTERN\n"), true);
+    assert.equal(hasLockCredential("Password quality: 0x20000\n"), true);
+  });
+
+  it("returns null when dumpsys has no credential fields", () => {
+    assert.equal(hasLockCredential(""), null);
+  });
+});
+
+describe("lockscreenDisabled", () => {
+  it("parses locksettings get-disabled", () => {
+    assert.equal(lockscreenDisabled("true\n"), true);
+    assert.equal(lockscreenDisabled("false\n"), false);
+    assert.equal(lockscreenDisabled("unknown\n"), null);
+  });
+});
+
 describe("developmentClientUrl", () => {
   it("opens the generated scheme against localhost Metro", () => {
     assert.equal(
@@ -231,7 +275,67 @@ describe("shouldRebuildClient", () => {
   it("honors --build and --rebuild", () => {
     assert.equal(wantsForcedRebuild(["node", "android.mjs", "--build"]), true);
     assert.equal(wantsForcedRebuild(["node", "android.mjs", "--rebuild"]), true);
+    assert.equal(wantsForcedRebuild(["node", "android.mjs", "--", "--rebuild"]), true);
     assert.equal(wantsForcedRebuild(["node", "android.mjs"]), false);
+  });
+
+  it("rebuilds when installed versionName or versionCode is stale", () => {
+    assert.equal(
+      shouldRebuildClient({
+        force: false,
+        installed: true,
+        intentOk: true,
+        stamp: "same",
+        fingerprint: "same",
+        versionsMatch: false,
+      }),
+      true,
+    );
+  });
+});
+
+describe("clientVersionsMatch", () => {
+  it("accepts matching config and stamp versions", () => {
+    assert.equal(
+      clientVersionsMatch({
+        installed: { versionName: "1.0.0", versionCode: 1 },
+        expected: { versionName: "1.0.0", versionCode: 1 },
+        stamp: { versionName: "1.0.0", versionCode: 1 },
+      }),
+      true,
+    );
+  });
+
+  it("rejects a versionName that does not match app config", () => {
+    assert.equal(
+      clientVersionsMatch({
+        installed: { versionName: "0.9.0", versionCode: 1 },
+        expected: { versionName: "1.0.0", versionCode: null },
+        stamp: { versionName: null, versionCode: null },
+      }),
+      false,
+    );
+  });
+
+  it("does not rebuild solely because dumpsys versions could not be read", () => {
+    assert.equal(
+      clientVersionsMatch({
+        installed: { versionName: null, versionCode: null },
+        expected: { versionName: "1.0.0", versionCode: null },
+        stamp: { versionName: "1.0.0", versionCode: 1 },
+      }),
+      true,
+    );
+  });
+});
+
+describe("parseDevelopmentClientStamp", () => {
+  it("reads legacy fingerprint-only stamps", () => {
+    assert.deepEqual(parseDevelopmentClientStamp('{"fingerprint":"abc"}\n'), {
+      fingerprint: "abc",
+      versionName: null,
+      versionCode: null,
+    });
   });
 });
 
