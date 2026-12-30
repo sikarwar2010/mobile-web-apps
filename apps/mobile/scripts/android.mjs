@@ -12,7 +12,7 @@
  * Expo CLI waits only for the boot animation. After a reboot the user is still
  * RUNNING_LOCKED, so opening exp+mobile:// fails with "Activity not started, unable to resolve Intent".
  */
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -30,6 +30,7 @@ import {
 import { classifyMetroOwner, metroPackagerUrl, pickLanHost, reversePorts } from "./android-metro.mjs";
 import { MOBILE_ROOT, REPO_ROOT, SHORT_BUILD_ROOT } from "./android-paths.mjs";
 import { javaMajorVersion, resolveSdkRoot, sdkExecutable } from "./android-sdk.mjs";
+import { spawnPackageBin, spawnPackageBinSync, spawnProcessSync } from "./run-process.mjs";
 
 const { MAX_BUILD_ROOT_LENGTH, MIRROR_MARKER } = windowsBuildMirror;
 
@@ -53,7 +54,7 @@ function toolPath(root, ...segments) {
 }
 
 function run(bin, args, opts = {}) {
-  const result = spawnSync(bin, args, {
+  const result = spawnProcessSync(bin, args, {
     encoding: "utf8",
     windowsHide: true,
     ...opts,
@@ -266,10 +267,15 @@ async function ensureAndroidDevice({ adb, emulator, root }) {
 }
 
 function readAppIdentity() {
-  const { status, stdout, stderr } = run("pnpm exec expo config --type public --json", [], {
+  const result = spawnPackageBinSync("expo", ["config", "--type", "public", "--json"], {
     cwd: MOBILE_ROOT,
-    shell: true,
+    from: MOBILE_ROOT,
+    encoding: "utf8",
+    windowsHide: true,
   });
+  const status = result.status ?? 1;
+  const stdout = result.stdout ?? "";
+  const stderr = result.stderr ?? "";
   try {
     const config = JSON.parse(stdout.slice(stdout.indexOf("{")));
     const packageName = config.android.package;
@@ -428,10 +434,11 @@ function androidEnv(serial, root) {
   return env;
 }
 
-function runStep(command, cwd, env) {
-  console.log(`[android] ${command} (in ${cwd})`);
-  const { status } = spawnSync(command, { cwd, stdio: "inherit", shell: true, env });
-  if (status !== 0) fail(`Failed: ${command}`);
+function runStep(command, args, cwd, env) {
+  const label = [command, ...args].join(" ");
+  console.log(`[android] ${label} (in ${cwd})`);
+  const { status } = spawnProcessSync(command, args, { cwd, stdio: "inherit", env });
+  if (status !== 0) fail(`Failed: ${label}`);
 }
 
 function mirrorRepository() {
@@ -503,13 +510,17 @@ function buildFromShortPath(adb, serial, root) {
     pnpm_config_confirm_modules_purge: "false",
   };
   const mobile = path.join(SHORT_BUILD_ROOT, "apps", "mobile");
-  runStep("pnpm install --frozen-lockfile --filter mobile...", SHORT_BUILD_ROOT, env);
-  runStep("pnpm exec expo prebuild --platform android --clean --no-install", mobile, { ...env, CI: "1" });
+  runStep("pnpm", ["install", "--frozen-lockfile", "--filter", "mobile..."], SHORT_BUILD_ROOT, env);
+  runStep("pnpm", ["exec", "expo", "prebuild", "--platform", "android", "--clean", "--no-install"], mobile, {
+    ...env,
+    CI: "1",
+  });
 
   const android = path.join(mobile, "android");
   const abi = run(adb, ["-s", serial, "shell", "getprop", "ro.product.cpu.abi"]).stdout.trim();
   runStep(
-    `.\\gradlew.bat app:assembleDebug -x lint -x test --configure-on-demand --build-cache -PreactNativeArchitectures=${abi}`,
+    path.join(android, "gradlew.bat"),
+    ["app:assembleDebug", "-x", "lint", "-x", "test", "--configure-on-demand", "--build-cache", `-PreactNativeArchitectures=${abi}`],
     android,
     { ...env, NODE_ENV: "development" },
   );
@@ -524,12 +535,16 @@ function buildNative(adb, serial, root, packageName) {
   assertNativeProjectMatches(packageName);
   const env = androidEnv(serial, root);
   if (!existsSync(path.join(MOBILE_ROOT, "android"))) {
-    runStep("pnpm exec expo prebuild --platform android --no-install", MOBILE_ROOT, { ...env, CI: "1" });
+    runStep("pnpm", ["exec", "expo", "prebuild", "--platform", "android", "--no-install"], MOBILE_ROOT, {
+      ...env,
+      CI: "1",
+    });
   }
   const android = path.join(MOBILE_ROOT, "android");
   const abi = run(adb, ["-s", serial, "shell", "getprop", "ro.product.cpu.abi"]).stdout.trim();
   runStep(
-    `./gradlew app:assembleDebug -x lint -x test --configure-on-demand --build-cache -PreactNativeArchitectures=${abi}`,
+    path.join(android, "gradlew"),
+    ["app:assembleDebug", "-x", "lint", "-x", "test", "--configure-on-demand", "--build-cache", `-PreactNativeArchitectures=${abi}`],
     android,
     { ...env, NODE_ENV: "development" },
   );
@@ -546,12 +561,13 @@ async function waitForOurMetro() {
 }
 
 function startMetro(serial, root) {
-  const command = `pnpm exec expo start --dev-client --port ${METRO_PORT}${isEmulatorSerial(serial) ? " --localhost" : ""}`;
-  console.log(`[android] ${command} (ANDROID_SERIAL=${serial})`);
-  return spawn(command, {
+  const args = ["start", "--dev-client", "--port", String(METRO_PORT)];
+  if (isEmulatorSerial(serial)) args.push("--localhost");
+  console.log(`[android] expo ${args.join(" ")} (ANDROID_SERIAL=${serial})`);
+  return spawnPackageBin("expo", args, {
     cwd: MOBILE_ROOT,
+    from: MOBILE_ROOT,
     stdio: "inherit",
-    shell: true,
     env: androidEnv(serial, root),
   });
 }

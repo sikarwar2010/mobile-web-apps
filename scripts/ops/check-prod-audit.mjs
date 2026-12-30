@@ -3,13 +3,12 @@
  * Fails on high/critical findings except documented Prisma and Expo transitives
  * that cannot be upgraded without a major bump of those toolchains.
  */
-import { spawnSync } from "node:child_process"
+import { spawnProcessSync } from "../../apps/mobile/scripts/run-process.mjs"
 
 const ALLOWED_HIGH = new Set(["deepmerge-ts", "decode-uri-component"])
 
-const result = spawnSync("pnpm", ["audit", "--prod", "--json"], {
+const result = spawnProcessSync("pnpm", ["audit", "--prod", "--json"], {
   encoding: "utf8",
-  shell: true,
 })
 
 const raw = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim()
