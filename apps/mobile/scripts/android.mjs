@@ -7,7 +7,7 @@
  *   --build / --rebuild   rebuild and reinstall after a native dependency or app.config.ts change
  *   --ensure-only         boot, unlock, verify/install the client, reverse ports; do not start Metro
  *
- * When this app's Metro already runs (`pnpm dev`), an emulator opens the app from it and no second Metro starts.
+ * When this app's Metro already runs (`pnpm dev`), this script opens the app from it and does not start a second Metro.
  *
  * Expo CLI waits only for the boot animation. After a reboot the user is still
  * RUNNING_LOCKED, so opening exp+mobile:// fails with "Activity not started, unable to resolve Intent".
@@ -37,7 +37,7 @@ import {
   shouldRebuildClient,
   wantsForcedRebuild,
 } from "./android-client.mjs";
-import { classifyMetroOwner, metroPackagerUrl, pickLanHost, reversePorts } from "./android-metro.mjs";
+import { metroPackagerUrl, metroPort, metroPortBusyMessage, pickLanHost, probeMetroOwner, reversePorts } from "./android-metro.mjs";
 import { MOBILE_ROOT, REPO_ROOT, SHORT_BUILD_ROOT } from "./android-paths.mjs";
 import { javaMajorVersion, resolveSdkRoot, sdkExecutable } from "./android-sdk.mjs";
 import { spawnPackageBin, spawnPackageBinSync, spawnProcessSync } from "./run-process.mjs";
@@ -48,7 +48,7 @@ const BOOT_TIMEOUT_MS = 180_000;
 const UNLOCK_TIMEOUT_MS = 300_000;
 const METRO_READY_TIMEOUT_MS = 120_000;
 const POLL_MS = 2_000;
-const METRO_PORT = Number.parseInt(process.env.EXPO_METRO_PORT ?? "8081", 10) || 8081;
+const METRO_PORT = metroPort(process.env, process.argv.slice(2));
 
 function fail(message) {
   console.error(`[android] ${message}`);
@@ -409,32 +409,13 @@ function assertNativeProjectMatches(packageName) {
 }
 
 async function metroOwner() {
-  const urls = [`http://127.0.0.1:${METRO_PORT}/status`, `http://localhost:${METRO_PORT}/status`];
-  let lastError;
-  for (const url of urls) {
-    try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
-      const projectRoot = decodeURI(response.headers.get("X-React-Native-Project-Root") ?? "");
-      return classifyMetroOwner({ reachable: true, projectRoot, mobileRoot: MOBILE_ROOT });
-    } catch (error) {
-      lastError = error;
-      const cause = error instanceof Error ? error.cause : undefined;
-      if (cause && typeof cause === "object" && "code" in cause && cause.code === "ECONNREFUSED") continue;
-    }
-  }
-  if (lastError instanceof Error && lastError.name === "TimeoutError") return "busy";
-  const cause = lastError instanceof Error ? lastError.cause : undefined;
-  if (cause && typeof cause === "object" && "code" in cause && cause.code === "ECONNREFUSED") return "free";
-  return "free";
+  return probeMetroOwner({ port: METRO_PORT, mobileRoot: MOBILE_ROOT });
 }
 
 async function assertMetroPortAvailable() {
   const owner = await metroOwner();
   if (owner === "ours" || owner === "free") return owner;
-  fail(
-    `Port ${METRO_PORT} is used by ${owner === "busy" ? "a program that does not answer, probably a busy Metro" : "another program or project"}. ` +
-      "Stop it, or set EXPO_METRO_PORT to a free port, then retry.",
-  );
+  fail(metroPortBusyMessage(METRO_PORT, owner));
 }
 
 function packagerUrlFor(serial) {
@@ -633,6 +614,15 @@ function startMetro(serial, root) {
   });
 }
 
+async function startMetroUnlessOwned(serial, root) {
+  const owner = await assertMetroPortAvailable();
+  if (owner === "ours") {
+    console.log(`[android] Metro already runs on port ${METRO_PORT}. Its logs appear in the terminal where Expo runs.`);
+    return null;
+  }
+  return startMetro(serial, root);
+}
+
 const ensureOnly = process.argv.includes("--ensure-only");
 const forceRebuild = wantsForcedRebuild(process.argv);
 const tools = requireSdk();
@@ -675,19 +665,17 @@ prepareMetro(tools.adb, serial);
 
 if (ensureOnly) {
   const owner = await metroOwner();
-  if (owner === "ours" && isEmulatorSerial(serial)) openDevelopmentClient(tools.adb, serial, app);
+  if (owner === "ours") openDevelopmentClient(tools.adb, serial, app);
   console.log(`[android] Device ready (${serial}). Development client installed and unlocked.`);
   process.exit(0);
 }
 
-const owner = await assertMetroPortAvailable();
-if (owner === "ours") {
+const metro = await startMetroUnlessOwned(serial, tools.root);
+if (!metro) {
   openDevelopmentClient(tools.adb, serial, app);
-  console.log(`[android] Metro already runs on port ${METRO_PORT}. Its logs appear in the terminal where Expo runs.`);
   process.exit(0);
 }
 
-const metro = startMetro(serial, tools.root);
 metro.on("exit", (code, signal) => {
   if (signal) {
     process.kill(process.pid, signal);
