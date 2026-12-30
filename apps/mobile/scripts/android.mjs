@@ -48,7 +48,7 @@ const BOOT_TIMEOUT_MS = 180_000;
 const UNLOCK_TIMEOUT_MS = 300_000;
 const METRO_READY_TIMEOUT_MS = 120_000;
 const POLL_MS = 2_000;
-const METRO_PORT = metroPort();
+const METRO_PORT = metroPort(process.env, process.argv.slice(2));
 
 function fail(message) {
   console.error(`[android] ${message}`);

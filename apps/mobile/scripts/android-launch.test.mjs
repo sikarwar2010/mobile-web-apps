@@ -27,6 +27,7 @@ import {
   metroExpoStartArgs,
   metroPackagerEnv,
   metroPackagerUrl,
+  metroPort,
   metroStdinAction,
   probeMetroOwner,
   reversePorts,
@@ -416,6 +417,17 @@ describe("reversePorts", () => {
   });
 });
 
+describe("metroPort", () => {
+  it("prefers CLI port flags over EXPO_METRO_PORT", () => {
+    assert.equal(metroPort({ EXPO_METRO_PORT: "8081" }, ["--port", "9000"]), 9000);
+    assert.equal(metroPort({ EXPO_METRO_PORT: "8081" }, ["--port=9000"]), 9000);
+    assert.equal(metroPort({ EXPO_METRO_PORT: "8081" }, ["-p", "9000"]), 9000);
+    assert.equal(metroPort({ EXPO_METRO_PORT: "8081" }, ["-p=9000"]), 9000);
+    assert.equal(metroPort({ EXPO_METRO_PORT: "9000" }, ["--clear"]), 9000);
+    assert.equal(metroPort({}, []), 8081);
+  });
+});
+
 describe("metroExpoStartArgs", () => {
   it("starts a development-client bundler and drops Android open flags", () => {
     assert.deepEqual(metroExpoStartArgs(["--android", "-a", "--clear", "--android=true"], 8081), [
@@ -424,6 +436,22 @@ describe("metroExpoStartArgs", () => {
       "--port",
       "8081",
       "--clear",
+    ]);
+  });
+
+  it("replaces space and equals port flags with the resolved port", () => {
+    assert.deepEqual(metroExpoStartArgs(["--port", "9000", "--clear"], 9000), [
+      "start",
+      "--dev-client",
+      "--port",
+      "9000",
+      "--clear",
+    ]);
+    assert.deepEqual(metroExpoStartArgs(["--port=9000"], 9000), [
+      "start",
+      "--dev-client",
+      "--port",
+      "9000",
     ]);
   });
 });

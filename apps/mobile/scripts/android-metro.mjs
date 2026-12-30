@@ -5,8 +5,38 @@ export const API_PORT = 4000;
 export const DEFAULT_METRO_PORT = 8081;
 const METRO_STATUS_TIMEOUT_MS = 10_000;
 
-export function metroPort(env = process.env) {
-  return Number.parseInt(env.EXPO_METRO_PORT ?? String(DEFAULT_METRO_PORT), 10) || DEFAULT_METRO_PORT;
+function parsePort(value) {
+  const port = Number.parseInt(String(value ?? ""), 10);
+  return Number.isInteger(port) && port > 0 && port <= 65535 ? port : null;
+}
+
+/** CLI `--port` / `-p` wins over EXPO_METRO_PORT so probe, Expo, and Android agree. */
+export function metroCliPort(argv = []) {
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === "--port" || arg === "-p") {
+      const parsed = parsePort(argv[index + 1]);
+      if (parsed) return parsed;
+      continue;
+    }
+    if (typeof arg === "string" && arg.startsWith("--port=")) {
+      const parsed = parsePort(arg.slice("--port=".length));
+      if (parsed) return parsed;
+    }
+    if (typeof arg === "string" && arg.startsWith("-p=") && arg.length > 3) {
+      const parsed = parsePort(arg.slice(3));
+      if (parsed) return parsed;
+    }
+  }
+  return null;
+}
+
+export function metroPort(env = process.env, argv = []) {
+  return metroCliPort(argv) ?? parsePort(env.EXPO_METRO_PORT) ?? DEFAULT_METRO_PORT;
+}
+
+function isPortFlag(arg) {
+  return arg === "--port" || arg === "-p" || arg.startsWith("--port=") || arg.startsWith("-p=");
 }
 
 export function metroPortBusyMessage(port, owner) {
@@ -19,14 +49,20 @@ export function metroPortBusyMessage(port, owner) {
 /** Drop Expo flags that would open Android before the verified client path. */
 export function metroExpoStartArgs(extraArgs, port) {
   const filtered = [];
-  for (const arg of extraArgs) {
+  for (let index = 0; index < extraArgs.length; index += 1) {
+    const arg = extraArgs[index];
     if (arg === "--android" || arg === "-a" || arg.startsWith("--android=")) continue;
+    if (arg === "--port" || arg === "-p") {
+      index += 1;
+      continue;
+    }
+    if (isPortFlag(arg)) continue;
     filtered.push(arg);
   }
 
   const args = ["start"];
   if (!filtered.includes("--dev-client") && !filtered.includes("-d")) args.push("--dev-client");
-  if (!filtered.includes("--port") && !filtered.includes("-p")) args.push("--port", String(port));
+  args.push("--port", String(port));
   args.push(...filtered);
   return args;
 }

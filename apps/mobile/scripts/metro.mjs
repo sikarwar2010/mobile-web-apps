@@ -20,7 +20,7 @@ import { spawnProcess } from "./run-process.mjs";
 const METRO_READY_TIMEOUT_MS = 120_000;
 const REUSE_POLL_MS = 2_000;
 const extraArgs = process.argv.slice(2);
-const port = metroPort();
+const port = metroPort(process.env, extraArgs);
 const expoStart = path.join(import.meta.dirname, "metro-expo-start.mjs");
 const androidLaunch = path.join(import.meta.dirname, "android.mjs");
 
@@ -79,7 +79,7 @@ async function launchAndroidFromMetro() {
       const child = spawnProcess(process.execPath, [androidLaunch, "--ensure-only"], {
         cwd: MOBILE_ROOT,
         stdio: "inherit",
-        env: process.env,
+        env: { ...process.env, EXPO_METRO_PORT: String(port) },
         forwardSignals: false,
       });
       androidChild = child;
@@ -172,7 +172,10 @@ function startOwnedMetro() {
 }
 
 async function reuseOwnedMetro() {
-  log(`Reusing this project's Metro on port ${port}. Press a to open Android after the device is ready.`);
+  log(
+    `Reusing this project's Metro on port ${port}. Press a to open Android after the device is ready. ` +
+      "Expo shortcuts such as r, j, m, and c belong in the terminal that started Metro.",
+  );
   while (!shuttingDown) {
     const owner = await currentOwner();
     if (owner === "ours") {
