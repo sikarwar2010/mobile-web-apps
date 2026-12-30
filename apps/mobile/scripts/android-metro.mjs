@@ -1,6 +1,51 @@
+import net from "node:net";
 import path from "node:path";
 
 export const API_PORT = 4000;
+export const DEFAULT_METRO_PORT = 8081;
+const METRO_STATUS_TIMEOUT_MS = 10_000;
+
+export function metroPort(env = process.env) {
+  return Number.parseInt(env.EXPO_METRO_PORT ?? String(DEFAULT_METRO_PORT), 10) || DEFAULT_METRO_PORT;
+}
+
+export function metroPortBusyMessage(port, owner) {
+  return (
+    `Port ${port} is used by ${owner === "busy" ? "a program that does not answer, probably a busy Metro" : "another program or project"}. ` +
+    "Stop it, or set EXPO_METRO_PORT to a free port, then retry."
+  );
+}
+
+/** Drop Expo flags that would open Android before the verified client path. */
+export function metroExpoStartArgs(extraArgs, port) {
+  const filtered = [];
+  for (const arg of extraArgs) {
+    if (arg === "--android" || arg === "-a" || arg.startsWith("--android=")) continue;
+    filtered.push(arg);
+  }
+
+  const args = ["start"];
+  if (!filtered.includes("--dev-client") && !filtered.includes("-d")) args.push("--dev-client");
+  if (!filtered.includes("--port") && !filtered.includes("-p")) args.push("--port", String(port));
+  args.push(...filtered);
+  return args;
+}
+
+export function metroStdinAction(key) {
+  if (key === "a" || key === "A") return "android";
+  if (key === "\u0003" || key === "\u0004") return "interrupt";
+  return "forward";
+}
+
+/** Emulators reach Metro through adb reverse. Physical devices keep Expo LAN selection. */
+export function metroPackagerEnv(env = process.env) {
+  const serial = env.ANDROID_SERIAL?.trim() ?? "";
+  if (!serial.startsWith("emulator-")) return { ...env };
+  return {
+    ...env,
+    REACT_NATIVE_PACKAGER_HOSTNAME: env.REACT_NATIVE_PACKAGER_HOSTNAME?.trim() || "localhost",
+  };
+}
 
 export function metroPackagerUrl({ emulator, metroPort, lanHost }) {
   if (emulator) return `http://localhost:${metroPort}`;
@@ -22,6 +67,66 @@ export function classifyMetroOwner({ reachable, projectRoot, mobileRoot }) {
   if (!reachable) return "free";
   if (projectRoot && path.relative(mobileRoot, projectRoot) === "") return "ours";
   return "foreign";
+}
+
+function connectionRefused(error) {
+  const cause = error instanceof Error ? error.cause : undefined;
+  const code =
+    (cause && typeof cause === "object" && "code" in cause && cause.code) ||
+    (error && typeof error === "object" && "code" in error && error.code);
+  return code === "ECONNREFUSED" || code === "EHOSTUNREACH" || code === "ENETUNREACH";
+}
+
+function timedOut(error) {
+  return error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+}
+
+function portAcceptsConnections(port, host, timeoutMs) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ port, host });
+    const finish = (listening) => {
+      socket.removeAllListeners();
+      socket.destroy();
+      resolve(listening);
+    };
+    socket.setTimeout(timeoutMs);
+    socket.once("connect", () => finish(true));
+    socket.once("timeout", () => finish(true));
+    socket.once("error", () => finish(false));
+  });
+}
+
+/**
+ * Probe Metro on 8081 (or EXPO_METRO_PORT).
+ * Reuse only this project's bundler. A hung listener is "busy", not a free port.
+ */
+export async function probeMetroOwner({
+  port = metroPort(),
+  mobileRoot,
+  fetchImpl = fetch,
+  timeoutMs = METRO_STATUS_TIMEOUT_MS,
+} = {}) {
+  const hosts = ["127.0.0.1", "localhost"];
+  let listening = false;
+  for (const host of hosts) {
+    if (await portAcceptsConnections(port, host, Math.min(timeoutMs, 1_000))) {
+      listening = true;
+      break;
+    }
+  }
+  if (!listening) return "free";
+
+  for (const host of hosts) {
+    try {
+      const response = await fetchImpl(`http://${host}:${port}/status`, { signal: AbortSignal.timeout(timeoutMs) });
+      const projectRoot = decodeURI(response.headers.get("X-React-Native-Project-Root") ?? "");
+      return classifyMetroOwner({ reachable: true, projectRoot, mobileRoot });
+    } catch (error) {
+      if (connectionRefused(error)) continue;
+      if (timedOut(error)) return "busy";
+    }
+  }
+  return "busy";
 }
 
 /** Prefer a non-internal IPv4 address that is not a Docker, WSL, or VPN adapter. */

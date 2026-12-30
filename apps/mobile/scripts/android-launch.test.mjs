@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -21,7 +22,15 @@ import {
   shouldRebuildClient,
   wantsForcedRebuild,
 } from "./android-client.mjs";
-import { classifyMetroOwner, metroPackagerUrl, reversePorts } from "./android-metro.mjs";
+import {
+  classifyMetroOwner,
+  metroExpoStartArgs,
+  metroPackagerEnv,
+  metroPackagerUrl,
+  metroStdinAction,
+  probeMetroOwner,
+  reversePorts,
+} from "./android-metro.mjs";
 import { javaMajorVersion, resolveSdkRoot } from "./android-sdk.mjs";
 
 describe("resolveSdkRoot", () => {
@@ -404,5 +413,82 @@ describe("reversePorts", () => {
       metro: [8081, 8082, 19000, 19001],
       api: 4000,
     });
+  });
+});
+
+describe("metroExpoStartArgs", () => {
+  it("starts a development-client bundler and drops Android open flags", () => {
+    assert.deepEqual(metroExpoStartArgs(["--android", "-a", "--clear", "--android=true"], 8081), [
+      "start",
+      "--dev-client",
+      "--port",
+      "8081",
+      "--clear",
+    ]);
+  });
+});
+
+describe("metroStdinAction", () => {
+  it("maps a to the verified Android launcher and forwards other Expo keys", () => {
+    assert.equal(metroStdinAction("a"), "android");
+    assert.equal(metroStdinAction("A"), "android");
+    assert.equal(metroStdinAction("r"), "forward");
+    assert.equal(metroStdinAction("j"), "forward");
+    assert.equal(metroStdinAction("m"), "forward");
+    assert.equal(metroStdinAction("c"), "forward");
+    assert.equal(metroStdinAction("\u0003"), "interrupt");
+  });
+});
+
+describe("metroPackagerEnv", () => {
+  it("pins emulator Metro to localhost and leaves physical devices on LAN selection", () => {
+    assert.equal(
+      metroPackagerEnv({ ANDROID_SERIAL: "emulator-5554" }).REACT_NATIVE_PACKAGER_HOSTNAME,
+      "localhost",
+    );
+    assert.equal(metroPackagerEnv({ ANDROID_SERIAL: "FA8251" }).REACT_NATIVE_PACKAGER_HOSTNAME, undefined);
+  });
+});
+
+describe("probeMetroOwner", () => {
+  it("classifies this project, a foreign owner, a hung listener, and a free port", async () => {
+    const mobileRoot = path.resolve("/repo/apps/mobile");
+
+    const ours = createServer((request, response) => {
+      response.setHeader("X-React-Native-Project-Root", encodeURI(mobileRoot));
+      response.end("packager-status:running");
+    });
+    const foreign = createServer((request, response) => {
+      response.setHeader("X-React-Native-Project-Root", encodeURI("/repo/apps/other"));
+      response.end("packager-status:running");
+    });
+    const hung = createServer(() => {});
+
+    const listen = (server) =>
+      new Promise((resolve) => {
+        server.listen(0, "127.0.0.1", () => resolve(server.address().port));
+      });
+    const close = (server) =>
+      new Promise((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      });
+
+    const oursPort = await listen(ours);
+    const foreignPort = await listen(foreign);
+    const hungPort = await listen(hung);
+    const free = createServer();
+    const freePort = await listen(free);
+    await close(free);
+    try {
+      assert.equal(await probeMetroOwner({ port: oursPort, mobileRoot, timeoutMs: 500 }), "ours");
+      assert.equal(await probeMetroOwner({ port: foreignPort, mobileRoot, timeoutMs: 500 }), "foreign");
+      assert.equal(await probeMetroOwner({ port: hungPort, mobileRoot, timeoutMs: 300 }), "busy");
+      assert.equal(await probeMetroOwner({ port: freePort, mobileRoot, timeoutMs: 300 }), "free");
+    } finally {
+      await close(ours);
+      await close(foreign);
+      hung.closeAllConnections?.();
+      await close(hung);
+    }
   });
 });
