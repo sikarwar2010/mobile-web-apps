@@ -63,6 +63,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ...config,
     name: displayName(appEnv),
     slug: "mobile",
+    owner: "sikarwar2010",
     // Native only: react-native-maps has no web build. The web product is apps/web (Next.js).
     platforms: ["ios", "android"],
     version: "1.0.0",

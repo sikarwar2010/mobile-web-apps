@@ -1,0 +1,71 @@
+name: EAS Android preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eas-android-preview-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PNPM_VERSION: "12.28.0"
+
+jobs:
+  preview:
+    name: Verify ownership and start Android preview APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: EAS / Checkout
+        uses: actions/checkout@v7
+
+      - name: EAS / Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+
+      - name: EAS / Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - name: EAS / Require EXPO_TOKEN
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${EXPO_TOKEN}" ]; then
+            echo "GitHub secret EXPO_TOKEN is missing. Create a personal access token on the sikarwar2010 Expo account and store it as EXPO_TOKEN." >&2
+            exit 1
+          fi
+          echo "EXPO_TOKEN is present."
+
+      - name: EAS / Setup Expo and EAS CLI
+        uses: expo/expo-github-action@v9
+        with:
+          eas-version: latest
+          packager: pnpm
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: EAS / Install
+        run: pnpm install --frozen-lockfile
+
+      - name: EAS / Verify Expo account and project
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          pnpm eas:verify:remote
+          eas whoami --non-interactive
+          eas project:info --non-interactive
+
+      - name: EAS / Start Android preview APK
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: eas build --platform android --profile preview --non-interactive --no-wait

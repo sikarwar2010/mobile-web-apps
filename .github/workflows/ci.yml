@@ -127,6 +127,9 @@ jobs:
       - name: CI / Mobile typecheck
         run: pnpm --filter mobile typecheck
 
+      - name: CI / EAS project config
+        run: pnpm --filter mobile eas:verify
+
       - name: CI / Prisma migrate deploy
         run: pnpm db:deploy
 

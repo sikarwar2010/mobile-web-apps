@@ -37,7 +37,9 @@ Local Expo / Metro should use a Clerk **development** publishable key (`pk_test_
 | `preview`     | `preview`       | staging/preview Nest (HTTPS) | staging / `pk_test_…` |
 | `production`  | `production`    | production Nest HTTPS        | `pk_live_…`           |
 
-One-time: from `apps/mobile`, run `eas init` (project was not linked yet), then set the three `EXPO_PUBLIC_*` names in each EAS environment. Preview must not use the production API URL unless product explicitly chooses that (document if you do).
+The Expo project is pinned in `apps/mobile/app.config.ts` as `@sikarwar2010/mobile` with project ID `63ac0139-08a9-4ca8-b5e0-d0640a496c57`. Keep `owner` and `extra.eas.projectId` in that file; do not add a second Expo config at the repo root. Transfer `@sdvedutech/mobile` to `sikarwar2010` in the Expo dashboard before remote EAS commands can succeed. Before a cloud build, run `pnpm mobile:eas:verify` and, when signed in, `pnpm mobile:eas:verify:remote`. Set the three `EXPO_PUBLIC_*` names in each EAS environment. Preview must not use the production API URL unless product explicitly chooses that (document if you do).
+
+Cloud builds authenticate with `eas login` locally or with the `EXPO_TOKEN` secret in GitHub Actions. Create the token on the **sikarwar2010** Expo account. Store it as a Windows User environment variable and as the GitHub Actions secret `EXPO_TOKEN`. Never commit the token value.
 
 #### Production / release builds
 
@@ -150,6 +152,8 @@ pnpm dev:mobile                # Metro only
 pnpm mobile:clear              # Metro only, with an empty cache
 pnpm mobile:ios                # iOS development build (macOS only; other systems print the EAS command)
 pnpm mobile:doctor             # Expo Doctor: dependency and config problems
+pnpm mobile:eas:verify         # Check owner, project ID, and package IDs
+pnpm mobile:eas:verify:remote  # Also require eas whoami and eas project:info
 pnpm mobile:lint
 pnpm mobile:typecheck
 pnpm mobile:test

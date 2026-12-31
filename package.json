@@ -13,6 +13,8 @@
     "mobile:ios": "pnpm --filter mobile ios",
     "mobile:clear": "pnpm --filter mobile start:clear",
     "mobile:doctor": "pnpm --filter mobile expo:doctor",
+    "mobile:eas:verify": "pnpm --filter mobile eas:verify",
+    "mobile:eas:verify:remote": "pnpm --filter mobile eas:verify:remote",
     "mobile:lint": "turbo lint --filter=mobile",
     "mobile:typecheck": "turbo typecheck --filter=mobile",
     "mobile:test": "turbo test --filter=mobile",
