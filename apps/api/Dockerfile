@@ -55,6 +55,7 @@ ENV DIRECT_URL=postgresql://postgres:postgres@localhost:5432/survey?schema=publi
 # Root scripts/ are outside turbo prune out/full — copy from prepare (full tree).
 COPY --from=prepare /app/scripts/docker/resolve-database-url.mjs /tmp/resolve-database-url.mjs
 COPY --from=prepare /app/scripts/docker/resolve-redis-url.mjs /tmp/resolve-redis-url.mjs
+COPY --from=prepare /app/scripts/docker/resolve-clerk-publishable-key.mjs /tmp/resolve-clerk-publishable-key.mjs
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
   pnpm --filter api deploy --prod --legacy /deploy \
   && mkdir -p /deploy/apps/api /deploy/packages/database/src /deploy/scripts/docker \
@@ -63,10 +64,12 @@ RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
   && cp /app/apps/api/docker-entrypoint.migrate.sh /deploy/apps/api/docker-entrypoint.migrate.sh \
   && cp /tmp/resolve-database-url.mjs /deploy/scripts/docker/resolve-database-url.mjs \
   && cp /tmp/resolve-redis-url.mjs /deploy/scripts/docker/resolve-redis-url.mjs \
+  && cp /tmp/resolve-clerk-publishable-key.mjs /deploy/scripts/docker/resolve-clerk-publishable-key.mjs \
   && test -f /app/apps/api/docker-entrypoint.sh \
   && test -f /app/apps/api/docker-entrypoint.migrate.sh \
   && test -f /deploy/scripts/docker/resolve-database-url.mjs \
   && test -f /deploy/scripts/docker/resolve-redis-url.mjs \
+  && test -f /deploy/scripts/docker/resolve-clerk-publishable-key.mjs \
   && test -f /app/packages/database/prisma/schema.prisma \
   && test -d /app/packages/database/prisma/migrations \
   && test -f /app/packages/database/prisma.config.ts \
@@ -105,6 +108,7 @@ RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
   && test -x /deploy/apps/api/docker-entrypoint.migrate.sh \
   && test -f /deploy/scripts/docker/resolve-database-url.mjs \
   && test -f /deploy/scripts/docker/resolve-redis-url.mjs \
+  && test -f /deploy/scripts/docker/resolve-clerk-publishable-key.mjs \
   && test -f /deploy/packages/database/prisma/schema.prisma \
   && test -d /deploy/packages/database/prisma/migrations \
   && test -f /deploy/packages/database/prisma.config.ts \
@@ -115,7 +119,9 @@ RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
   && POSTGRES_PASSWORD=build-check POSTGRES_HOST=localhost \
   node /deploy/scripts/docker/resolve-database-url.mjs >/dev/null \
   && REDIS_PASSWORD=build-check REDIS_HOST=localhost \
-  node /deploy/scripts/docker/resolve-redis-url.mjs >/dev/null
+  node /deploy/scripts/docker/resolve-redis-url.mjs >/dev/null \
+  && NODE_ENV=production CLERK_PUBLISHABLE_KEY=pk_live_ci NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_ci \
+  node /deploy/scripts/docker/resolve-clerk-publishable-key.mjs >/dev/null
 
 FROM node:${NODE_VERSION}-bookworm-slim AS runner
 WORKDIR /app

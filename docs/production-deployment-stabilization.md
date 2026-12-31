@@ -6,11 +6,15 @@ This document records the 31 December 2026 production-stabilization work for the
 
 Observed public endpoints at the start of this work:
 
-| Endpoint                                  | Result   |
-| ----------------------------------------- | -------- |
-| `https://survey.ringerlabs.com/healthz`   | HTTP 200 |
-| `https://api.survey.ringerlabs.com/live`  | HTTP 500 |
-| `https://api.survey.ringerlabs.com/ready` | HTTP 500 |
+| Endpoint                                  | Result at start of Clerk-injection follow-up |
+| ----------------------------------------- | -------------------------------------------- |
+| `https://survey.ringerlabs.com/healthz`   | HTTP 200                                     |
+| `https://api.survey.ringerlabs.com/live`  | Traefik `404 page not found`                 |
+| `https://api.survey.ringerlabs.com/ready` | Traefik `404 page not found`                 |
+
+A Traefik 404 on the API host is consistent with an API container that never becomes healthy. Production recovery is still undeclared until the VPS is inspected after redeploy.
+
+Re-checked from this workspace on 31 December 2026 evening: web `/healthz` still HTTP 200; API `/live` and `/ready` still Traefik 404. The API TLS certificate is untrusted from this machine. These public probes do not replace Dokploy container inspection.
 
 ## 1. Root cause analysis
 
@@ -24,9 +28,13 @@ Production API validation requires `CLERK_PUBLISHABLE_KEY`. The gitignored fallb
 
 The unhealthy API blocked a fresh web start through `depends_on: api: service_healthy`. Auth and JWT verification were working as designed; they were not disabled.
 
-Flow that must stay intact:
+The later nested Compose fallback (`${CLERK_PUBLISHABLE_KEY:-${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:?…}}`) is not sufficient by itself. Production still had competing sources: Dokploy Environment, Compose interpolation, `env_file`, and an optional `.env.production`. A stale container, a missing Dokploy key, or a leftover fallback file can still deliver an empty value.
 
-Dokploy Environment → Compose interpolation → container environment → Nest `validateEnv` → Clerk JWT verification.
+The permanent injection path is:
+
+Dokploy Environment → Dokploy `.env` → Compose interpolation → container environment → API entrypoint Clerk resolver → Nest `validateEnv` → Clerk JWT verification.
+
+The API entrypoint copies `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` onto `CLERK_PUBLISHABLE_KEY` only when the API name is empty, then fails closed unless both names resolve to the same `pk_live_` value. Diagnostics report `SET`/`EMPTY`/`UNSET` and key kind only. Nest `validateEnv` is unchanged and still requires `CLERK_PUBLISHABLE_KEY`.
 
 ### Redis URL encoding
 
@@ -55,11 +63,13 @@ Do not reinitialize an existing production database to silence them.
 ## 2. Files modified
 
 - `apps/api/src/config/env.validation.spec.ts` — production Clerk validation tests
-- `apps/api/docker-entrypoint.sh`, `apps/worker/docker-entrypoint.sh` — resolve encoded `REDIS_URL`
-- `apps/api/Dockerfile`, `apps/worker/Dockerfile` — vendor `resolve-redis-url.mjs`
+- `apps/api/docker-entrypoint.sh`, `apps/worker/docker-entrypoint.sh` — resolve encoded `REDIS_URL`; API also resolves the Clerk publishable key
+- `apps/api/Dockerfile`, `apps/worker/Dockerfile` — vendor URL resolvers; API also vendors `resolve-clerk-publishable-key.mjs`
 - `scripts/docker/resolve-redis-url.mjs` — Redis URL resolver
-- `scripts/ops/validate-dokploy-env.mjs` — fail-closed preflight
-- `docker-compose.dokploy.yml` — Clerk fail-closed wiring, Redis policy, domains, env_file order, Swarm keys removed
+- `scripts/docker/resolve-clerk-publishable-key.mjs` — presence-only Clerk publishable-key resolver
+- `scripts/ops/validate-dokploy-env.mjs` — fail-closed preflight plus `--report-presence`
+- `scripts/docker/resolve-clerk-publishable-key.test.mjs`, `scripts/ops/validate-dokploy-env.test.mjs`, `scripts/ops/compose-clerk-interpolation.test.mjs` — injection regression tests
+- `docker-compose.dokploy.yml` — Dokploy `.env` is the only default `env_file`; Clerk keys remain fail-closed
 - `deploy/env/dokploy.compose.env.example` and related env examples
 - `.github/workflows/ci.yml` — production-shaped env preflight and Compose config
 - `.gitleaks.toml`, `scripts/ops/scan-secrets.mjs` — CI fake-key allowlists
@@ -69,7 +79,7 @@ Nest `validateEnv` still requires `CLERK_PUBLISHABLE_KEY` in production and does
 
 ## 3. Required Dokploy environment variables
 
-Paste `deploy/env/dokploy.compose.env.example` into Dokploy Environment and replace every `REPLACE_ME`. Names only:
+Paste `deploy/env/dokploy.compose.env.example` into Dokploy Environment and replace every `REPLACE_ME`. Turn **Create .env file** on. Dokploy Environment is the production source of truth. Names only:
 
 - Infra: `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, optional `POSTGRES_USER`, `POSTGRES_DB`, `MINIO_BUCKET`, `REDIS_MAXMEMORY`
 - Domains: `WEB_HOST=survey.ringerlabs.com`, `API_HOST=api.survey.ringerlabs.com`, `APP_URL=https://survey.ringerlabs.com`, `API_URL=https://api.survey.ringerlabs.com`, `NEXT_PUBLIC_API_URL=https://api.survey.ringerlabs.com`, `CORS_ORIGIN=https://survey.ringerlabs.com`
@@ -112,8 +122,23 @@ Preflight on the Dokploy host, from the Compose project directory:
 
 ```bash
 node ./scripts/ops/validate-dokploy-env.mjs --env-file .env
+node ./scripts/ops/validate-dokploy-env.mjs --env-file .env --report-presence
 docker compose -f docker-compose.dokploy.yml config --quiet
 ```
+
+Presence-only container check (never prints secret values):
+
+```bash
+git rev-parse HEAD
+git log -1 --oneline
+docker compose -f docker-compose.dokploy.yml ps -a
+docker compose -f docker-compose.dokploy.yml images
+docker inspect --format '{{.Name}} {{.Image}} {{.State.Status}} {{.State.Health.Status}}' $(docker compose -f docker-compose.dokploy.yml ps -aq)
+docker compose -f docker-compose.dokploy.yml exec api node --input-type=module -e 'import fs from "node:fs"; const env=Object.fromEntries(fs.readFileSync("/proc/1/environ","utf8").split("\0").filter(Boolean).map(line=>{const i=line.indexOf("="); return [line.slice(0,i), line.slice(i+1)]})); for (const k of ["CLERK_PUBLISHABLE_KEY","NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY","CLERK_SECRET_KEY"]) { const v=env[k]; if (v===undefined) console.log(k+" UNSET"); else if (String(v).trim()==="") console.log(k+" EMPTY"); else console.log(k+" SET len="+String(v).length); }'
+docker compose -f docker-compose.dokploy.yml logs --tail=200 api
+```
+
+`docker compose exec` shows the create-time container environment. `/proc/1/environ` is the Node process environment after the Clerk resolver. Print names and presence only.
 
 ## 5. Database migration verification
 
@@ -179,21 +204,25 @@ Local results on 31 December 2026:
 
 - `pnpm lint` passed
 - `pnpm typecheck` passed
-- `pnpm test` passed (API: 97 suites, 580 tests)
+- `pnpm test` passed (API: 97 suites, 580 tests; ops Clerk regression: 16/16)
 - Prisma schema validate and client generate passed
-- `node ./scripts/ops/validate-dokploy-env.mjs` passed with CI-only fakes
-- `docker compose -f docker-compose.dokploy.yml config` passed with CI-only fakes
-- `pnpm verify:secrets` passed on the tracked tree
+- `node ./scripts/ops/validate-dokploy-env.mjs --env-file` passed with CI-only fakes, including `--report-presence`
+- Isolated `docker compose --env-file` for `docker-compose.dokploy.yml config --quiet` passed with CI-only fakes
+- `pnpm verify:secrets` passed on the tracked tree (1120 files)
+- API image `api-survey-api:clerk-env-check` built; missing publishable key exited 1 with `UNSET` diagnostics and no secret values
+- Copy path: empty `CLERK_PUBLISHABLE_KEY` plus `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` started Nest; `/live` returned 200; `/proc/1/environ` showed both publishable names `SET` and equal
+- Matching keys: Nest started; `/live` returned 200; both publishable names `SET` and equal
+- Mismatched publishable names exited 1 with no secret values in logs
 
 GitHub Actions results are pending a push of this commit.
 
 ## 9. Production deployment instructions
 
 1. Apply the host Redis sysctl and confirm it survives reboot.
-2. Repair Dokploy Environment from the example. Add `CLERK_PUBLISHABLE_KEY`. Remove in-compose `REDIS_URL` / `DATABASE_URL` / `DIRECT_URL`.
-3. Run the preflight script against the Dokploy `.env`.
+2. Repair Dokploy Environment from the example. Set both `CLERK_PUBLISHABLE_KEY` and `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` to the same `pk_live_` value. Turn **Create .env file** on. Remove in-compose `REDIS_URL` / `DATABASE_URL` / `DIRECT_URL`. Do not keep a leftover `.env.production` as a competing source.
+3. Run the preflight script against the Dokploy `.env`, including `--report-presence`.
 4. Take a backup (`BACKUP_ROOT=/backups scripts/backup/all.sh`) and copy it off the server.
-5. Redeploy the Compose app in Dokploy so images rebuild from the updated Dockerfiles.
+5. Redeploy the Compose app in Dokploy so images rebuild from the updated Dockerfiles and containers are recreated. If an Environment-only change does not recreate containers, add `--force-recreate`.
 6. Confirm migrate and minio-init exit 0, then API, worker, and web health.
 7. Confirm Traefik certificates and Clerk sign-in on `https://survey.ringerlabs.com`.
 8. Do not start an EAS production mobile build until API `/ready` is healthy. Keep Expo owner `sikarwar2010`, project `53453590-e236-449b-bb48-4a79c575ed2d`, package `com.ringerlabs.surveymobile`, scheme `surveyapp`, API `https://api.survey.ringerlabs.com`. Preserve existing Android signing credentials.

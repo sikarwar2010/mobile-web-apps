@@ -1,0 +1,105 @@
+import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
+import { mkdtempSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import path from "node:path"
+import { describe, it } from "node:test"
+import { fileURLToPath } from "node:url"
+
+const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "validate-dokploy-env.mjs")
+
+const completeEnv = {
+  POSTGRES_PASSWORD: "ci-postgres-password",
+  REDIS_PASSWORD: "ci-redis-password",
+  MINIO_ROOT_USER: "ci-minio",
+  MINIO_ROOT_PASSWORD: "ci-minio-password",
+  CLERK_SECRET_KEY: "sk_live_ci_aaaaaaaaaaaaaaaa",
+  CLERK_PUBLISHABLE_KEY: "pk_live_ci_aaaaaaaaaaaaaaaa",
+  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_live_ci_aaaaaaaaaaaaaaaa",
+  CLERK_AUTHORIZED_PARTIES: "https://survey.ringerlabs.com",
+  CLERK_WEBHOOK_SIGNING_SECRET: "whsec_ci_not_a_real_value",
+  CORS_ORIGIN: "https://survey.ringerlabs.com",
+  APP_URL: "https://survey.ringerlabs.com",
+  API_URL: "https://api.survey.ringerlabs.com",
+  NEXT_PUBLIC_API_URL: "https://api.survey.ringerlabs.com",
+  WEB_HOST: "survey.ringerlabs.com",
+  API_HOST: "api.survey.ringerlabs.com",
+  PHOTO_ACCESS_TOKEN_SECRET: "ci-photo-access-secret",
+  METRICS_BEARER_TOKEN: "ci-metrics-token",
+  DEMAND_NOTICE_PRINT_SECRET: "ci-print-secret",
+}
+
+function writeEnvFile(overrides = {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), "dokploy-env-"))
+  const file = path.join(dir, ".env")
+  const merged = { ...completeEnv, ...overrides }
+  const lines = Object.entries(merged)
+    .filter(([, value]) => value !== undefined)
+    .map(([key, value]) => `${key}=${value ?? ""}`)
+  writeFileSync(file, `${lines.join("\n")}\n`)
+  return file
+}
+
+function runPreflight(args, extraEnv = {}) {
+  const env = { ...process.env, ...extraEnv }
+  for (const key of Object.keys(completeEnv)) {
+    delete env[key]
+  }
+  return spawnSync(process.execPath, [script, ...args], {
+    encoding: "utf8",
+    env,
+  })
+}
+
+describe("validate-dokploy-env", () => {
+  it("accepts a complete production env file", () => {
+    const result = runPreflight(["--env-file", writeEnvFile()])
+    assert.equal(result.status, 0, result.stderr)
+    assert.match(result.stdout, /required production variables are present/)
+  })
+
+  it("rejects a missing CLERK_PUBLISHABLE_KEY", () => {
+    const result = runPreflight(["--env-file", writeEnvFile({ CLERK_PUBLISHABLE_KEY: undefined })], {
+      CLERK_PUBLISHABLE_KEY: "pk_live_ci_aaaaaaaaaaaaaaaa",
+    })
+    assert.notEqual(result.status, 0)
+    assert.match(result.stderr, /CLERK_PUBLISHABLE_KEY is missing or empty/)
+  })
+
+  it("rejects an empty CLERK_PUBLISHABLE_KEY", () => {
+    const result = runPreflight(["--env-file", writeEnvFile({ CLERK_PUBLISHABLE_KEY: "" })])
+    assert.notEqual(result.status, 0)
+    assert.match(result.stderr, /CLERK_PUBLISHABLE_KEY is missing or empty/)
+  })
+
+  it("rejects mismatched publishable keys", () => {
+    const result = runPreflight([
+      "--env-file",
+      writeEnvFile({ NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_live_ci_bbbbbbbbbbbbbbbb" }),
+    ])
+    assert.notEqual(result.status, 0)
+    assert.match(result.stderr, /must match/)
+  })
+
+  it("rejects pk_test_ publishable keys in production", () => {
+    const result = runPreflight([
+      "--env-file",
+      writeEnvFile({
+        CLERK_PUBLISHABLE_KEY: "pk_test_ci_aaaaaaaaaaaaaaaa",
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_ci_aaaaaaaaaaaaaaaa",
+      }),
+    ])
+    assert.notEqual(result.status, 0)
+    assert.match(result.stderr, /pk_live_/)
+  })
+
+  it("reports presence without printing secret values", () => {
+    const secret = "pk_live_ci_aaaaaaaaaaaaaaaa"
+    const result = runPreflight(["--env-file", writeEnvFile(), "--report-presence"])
+    assert.equal(result.status, 0, result.stderr)
+    assert.match(result.stdout, /CLERK_PUBLISHABLE_KEY SET/)
+    assert.match(result.stdout, /NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY SET/)
+    assert.doesNotMatch(result.stdout, new RegExp(secret))
+    assert.doesNotMatch(result.stderr, new RegExp(secret))
+  })
+})

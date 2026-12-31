@@ -6,6 +6,7 @@
  * Usage:
  *   node ./scripts/ops/validate-dokploy-env.mjs
  *   node ./scripts/ops/validate-dokploy-env.mjs --env-file .env
+ *   node ./scripts/ops/validate-dokploy-env.mjs --env-file .env --report-presence
  */
 import fs from "node:fs"
 import path from "node:path"
@@ -78,8 +79,11 @@ function clerkKind(value) {
 const args = process.argv.slice(2)
 const fileFlag = args.indexOf("--env-file")
 const envFile = fileFlag >= 0 ? args[fileFlag + 1] : ""
+const reportPresence = args.includes("--report-presence")
 
-const merged = { ...process.env }
+// `--env-file` is the Dokploy `.env` source of truth. Do not fill missing names
+// from the operator shell, or a leftover process env can hide an empty file key.
+const merged = envFile ? {} : { ...process.env }
 if (envFile) {
   const resolved = path.resolve(envFile)
   if (!fs.existsSync(resolved)) {
@@ -90,6 +94,13 @@ if (envFile) {
 }
 
 const errors = []
+
+if (reportPresence) {
+  for (const key of REQUIRED) {
+    const value = merged[key]
+    console.log(`${key} ${isBlank(value) ? "EMPTY" : "SET"}`)
+  }
+}
 
 for (const key of REQUIRED) {
   const value = merged[key]

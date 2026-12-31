@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# API runtime entrypoint: resolve DATABASE_URL and REDIS_URL, then exec CMD.
+# API runtime entrypoint: resolve DATABASE_URL, REDIS_URL, and Clerk publishable key, then exec CMD.
 set -Eeuo pipefail
 
 RESOLVE_URL_JS="${RESOLVE_URL_JS:-/app/scripts/docker/resolve-database-url.mjs}"
 RESOLVE_REDIS_JS="${RESOLVE_REDIS_JS:-/app/scripts/docker/resolve-redis-url.mjs}"
+RESOLVE_CLERK_JS="${RESOLVE_CLERK_JS:-/app/scripts/docker/resolve-clerk-publishable-key.mjs}"
 
 if [ ! -f "$RESOLVE_URL_JS" ]; then
   echo "Missing URL resolver: $RESOLVE_URL_JS (rebuild the api image)" >&2
@@ -12,6 +13,11 @@ fi
 
 if [ ! -f "$RESOLVE_REDIS_JS" ]; then
   echo "Missing Redis URL resolver: $RESOLVE_REDIS_JS (rebuild the api image)" >&2
+  exit 1
+fi
+
+if [ ! -f "$RESOLVE_CLERK_JS" ]; then
+  echo "Missing Clerk publishable-key resolver: $RESOLVE_CLERK_JS (rebuild the api image)" >&2
   exit 1
 fi
 
@@ -37,5 +43,17 @@ if [ -z "$built_redis" ]; then
 fi
 
 export REDIS_URL="$built_redis"
+
+built_clerk="$(node "$RESOLVE_CLERK_JS")" || {
+  echo "Failed to resolve CLERK_PUBLISHABLE_KEY from Dokploy Environment" >&2
+  exit 1
+}
+if [ -z "$built_clerk" ]; then
+  echo "Clerk publishable-key resolver returned an empty CLERK_PUBLISHABLE_KEY" >&2
+  exit 1
+fi
+
+export CLERK_PUBLISHABLE_KEY="$built_clerk"
+export NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="$built_clerk"
 
 exec "$@"

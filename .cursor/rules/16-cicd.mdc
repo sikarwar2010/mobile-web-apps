@@ -27,7 +27,8 @@ Pipeline:
 10. `pnpm build`
 11. Docker smoke build for api, web, worker (`PNPM_VERSION=12.28.0` build-arg)
 12. Production-shaped Dokploy env preflight (`scripts/ops/validate-dokploy-env.mjs`) with CI-only fakes, then `docker compose` config for `docker-compose.yml` and `docker-compose.dokploy.yml`
-13. Container `/live` `/healthz` smoke checks and artifact upload
+13. Clerk env injection regression (`pnpm test:ops`)
+14. Container `/live` `/healthz` smoke checks and artifact upload
 
 Test env uses placeholder Clerk/storage credentials — never production secrets.
 

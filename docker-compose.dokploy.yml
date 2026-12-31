@@ -8,9 +8,9 @@
 # wrong: recreate as Docker Compose using THIS file. See docs/deployment.md.
 #
 # Secrets: paste into Dokploy Environment UI. Dokploy writes them to `.env` next to this
-# compose file (interpolation + container injection via env_file below). Optional
-# `.env.production` / DOKPLOY_ENV_FILE is a local/offline fallback (required=false).
-# Later env_file entries override earlier ones, so Dokploy `.env` is listed last.
+# compose file (interpolation + container injection via env_file below).
+# Dokploy Environment / `.env` is the production source of truth.
+# DOKPLOY_ENV_FILE is an explicit offline override only — do not silently load `.env.production`.
 # See docs/deployment.md and docs/production-deployment-stabilization.md.
 #
 # Required secrets (no insecure defaults): POSTGRES_PASSWORD, REDIS_PASSWORD,
@@ -54,11 +54,9 @@ x-redis-app-env: &redis-app-env
   # Optional: only needed for external Redis (host != redis). Leave empty for in-compose Redis.
   REDIS_URL: ${REDIS_URL:-}
 
-# Fallback first, Dokploy `.env` last so live UI values win.
+# Dokploy Environment is written to `.env`. Offline deploys may set DOKPLOY_ENV_FILE.
 x-dokploy-env-files: &dokploy-env-files
-  - path: ${DOKPLOY_ENV_FILE:-.env.production}
-    required: false
-  - path: .env
+  - path: ${DOKPLOY_ENV_FILE:-.env}
     required: false
 
 services:
