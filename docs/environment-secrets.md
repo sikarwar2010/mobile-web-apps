@@ -58,7 +58,7 @@ Authenticate local CLI with `eas login` or a Windows user `EXPO_TOKEN`. GitHub A
 
 Removing a value from a later commit does not revoke it. If a real key was committed, pushed, or included in a rejected GitHub push, rotate it at the issuer:
 
-- Clerk Dashboard: roll `CLERK_SECRET_KEY` and webhook signing secrets; update Dokploy and local gitignored files.
+- Clerk Dashboard: roll `CLERK_SECRET_KEY` and, if webhooks are enabled, the webhook signing secret; update Dokploy and local gitignored files.
 - Google Cloud Console: rotate Maps keys and apply HTTP-referrer / Android / iOS restrictions.
 - Expo: revoke a leaked `EXPO_TOKEN`.
 - GitHub: revoke a leaked personal access token.

@@ -89,6 +89,18 @@ export class UserUpsertService {
           warnings: ["Clerk email is not verified — the pending account was not linked"],
         }
       }
+      if (this.isLiveClerkIdentityConflict(realClerkId, existing)) {
+        this.logger.warn(
+          `Skipping upsert for ${email}: live clerkUserId ${existing.clerkUserId} already owns this email`
+        )
+        return {
+          action: "skipped",
+          userId: existing.id,
+          clerkUserId: existing.clerkUserId,
+          email: existing.email,
+          warnings: ["Email is already linked to a different Clerk account — profile was not merged"],
+        }
+      }
     }
     const fullName = this.pickNonEmpty(input.fullName, existing?.fullName) ?? email.split("@")[0] ?? "User"
     const phone = this.pickOptionalPhone(input.phone, existing?.phone)
@@ -182,6 +194,14 @@ export class UserUpsertService {
       if (existing && input.actor && !canManageUser(input.actor, existing)) {
         return { status: "error", action, message: OUT_OF_SCOPE, warnings }
       }
+      if (existing && this.isLiveClerkIdentityConflict(realClerkId, existing)) {
+        return {
+          status: "error",
+          action,
+          message: "Email is already linked to a different Clerk account",
+          warnings,
+        }
+      }
 
       if (!realClerkId) {
         warnings.push("No Clerk id — will use pending: placeholder until first sign-in")
@@ -229,6 +249,11 @@ export class UserUpsertService {
       isPendingClerkUserId(existing.clerkUserId) &&
       input.emailVerified !== true
     )
+  }
+
+  /** Email may claim only a pending: placeholder. A live Clerk id is never overwritten by address match. */
+  private isLiveClerkIdentityConflict(realClerkId: string | null, existing: ExistingUser): boolean {
+    return realClerkId !== null && existing.clerkUserId !== realClerkId && !isPendingClerkUserId(existing.clerkUserId)
   }
 
   private async findExisting(clerkUserId: string | null, email: string): Promise<ExistingUser | null> {

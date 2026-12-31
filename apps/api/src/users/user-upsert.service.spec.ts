@@ -191,6 +191,29 @@ describe("UserUpsertService", () => {
     expect(users.get("u-2")).toEqual(pending)
   })
 
+  it("does not merge a live Clerk identity that already owns the email", async () => {
+    users.set("u-live", {
+      id: "u-live",
+      clerkUserId: "user_original",
+      email: "shared@example.com",
+      fullName: "Original",
+      phone: null,
+      isActive: true,
+    })
+
+    const result = await service.upsert({
+      clerkUserId: "user_other",
+      email: "shared@example.com",
+      fullName: "Other Name",
+      source: "clerk-sync",
+      emailVerified: true,
+    })
+
+    expect(result.action).toBe("skipped")
+    expect(users.get("u-live")?.clerkUserId).toBe("user_original")
+    expect(users.get("u-live")?.fullName).toBe("Original")
+  })
+
   it("does not overwrite fullName with blank values", async () => {
     users.set("u-3", {
       id: "u-3",

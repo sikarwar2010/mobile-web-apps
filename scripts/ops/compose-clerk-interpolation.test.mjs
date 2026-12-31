@@ -120,4 +120,15 @@ describe("docker-compose.dokploy.yml Clerk injection", () => {
     assert.notEqual(result.status, 0)
     assert.match(`${result.stderr}\n${result.stdout}`, /CLERK_PUBLISHABLE_KEY|NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY/)
   })
+
+  it("succeeds when the optional webhook signing secret is unset", () => {
+    const result = composeConfig(
+      writeEnvFile({
+        CLERK_PUBLISHABLE_KEY: livePublishable,
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: livePublishable,
+        CLERK_WEBHOOK_SIGNING_SECRET: undefined,
+      })
+    )
+    assert.equal(result.status, 0, result.stderr)
+  })
 })

@@ -66,9 +66,4 @@ if [ "${CLERK_WEBHOOK_SIGNING_SECRET+x}" = "x" ]; then
 fi
 echo "CLERK_WEBHOOK_SIGNING_SECRET ${webhook_presence}" >&2
 
-if [ "${NODE_ENV:-}" = "production" ] && [ "$webhook_presence" != "SET" ]; then
-  echo "CLERK_WEBHOOK_SIGNING_SECRET is required when production" >&2
-  exit 1
-fi
-
 exec "$@"

@@ -44,6 +44,7 @@ describe("UsersService.remove (lifecycle)", () => {
     fullName: "User Two",
     phone: null,
     isActive: true,
+    updatedAt: new Date("2026-01-01T00:00:00.000Z"),
     tenantRoles: [
       {
         id: "tr2",
@@ -81,6 +82,7 @@ describe("UsersService.remove (lifecycle)", () => {
   const prisma = {
     db: {
       securityAudit: { create: jest.fn() },
+      notification: { createMany: jest.fn() },
     },
   }
 
@@ -106,6 +108,7 @@ describe("UsersService.remove (lifecycle)", () => {
     usersRepository.hardDelete.mockResolvedValue(targetUser as never)
     usersRepository.deactivateIdentity.mockResolvedValue("deactivated" as never)
     prisma.db.securityAudit.create.mockResolvedValue({} as never)
+    prisma.db.notification.createMany.mockResolvedValue({ count: 1 } as never)
   })
 
   it("forbids deleting yourself", async () => {

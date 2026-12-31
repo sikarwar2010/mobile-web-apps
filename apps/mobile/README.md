@@ -70,17 +70,17 @@ Never put API secrets, Clerk secret keys, database URLs, or AWS credentials in t
 ## Auth & onboarding
 
 1. Sign up / sign in with Clerk (email + password with email verification, or **Continue with Google** browser OAuth). Use **Forgot password?** on the sign-in screen to reset via email code.
-2. Nest upserts the user on the first authenticated API call and assigns `PENDING_APPROVAL` (or bootstrap `ADMIN`).
+2. Nest upserts the user on the first authenticated API call and assigns `PENDING_APPROVAL`. First sign-in never grants ADMIN. Bootstrap admins come from `BOOTSTRAP_ADMIN_CLERK_USER_IDS` or `pnpm admin:promote`.
 3. Until an admin assigns a working role (web **User onboard**), the app shows **Access pending**. Use **Refresh status** after onboarding.
 4. Disabled accounts (`isActive: false`) show **Account disabled** and must sign out.
 
 ### Surveyor vs admin
 
-| Who                                                                                                                     | After first mobile login                                                                                                                               |
-| ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Bootstrap admin (Clerk ID in `BOOTSTRAP_ADMIN_CLERK_USER_IDS`, or first signed-in user when no admin has logged in yet) | Nest promotes to **ADMIN** → **ready** → **Admin dashboard** (`/(app)/admin`)                                                                          |
-| Surveyor / Field supervisor / QC supervisor (after web onboarding)                                                      | Nest assigns working role + permissions → **ready** → **Survey dashboard** (`/(app)/survey`)                                                           |
-| Typical new user                                                                                                        | Nest assigns **PENDING_APPROVAL** (no permissions) → **Access pending** until a web admin assigns **SURVEYOR** (with ULB/ward) or another working role |
+| Who                                                                                    | After first mobile login                                                                                                                               |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Bootstrap admin (Clerk ID in `BOOTSTRAP_ADMIN_CLERK_USER_IDS` or `pnpm admin:promote`) | Nest promotes to **ADMIN** → **ready** → **Admin dashboard** (`/(app)/admin`)                                                                          |
+| Surveyor / Field supervisor / QC supervisor (after web onboarding)                     | Nest assigns working role + permissions → **ready** → **Survey dashboard** (`/(app)/survey`)                                                           |
+| Typical new user                                                                       | Nest assigns **PENDING_APPROVAL** (no permissions) → **Access pending** until a web admin assigns **SURVEYOR** (with ULB/ward) or another working role |
 
 Mobile never auto-assigns SURVEYOR. Role and geography are granted only via the web admin.
 

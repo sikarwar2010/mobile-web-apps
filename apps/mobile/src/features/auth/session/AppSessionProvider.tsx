@@ -249,9 +249,12 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
     if (!isLoaded) {
       return
     }
-    setApiTokenGetter(async () => {
+    setApiTokenGetter(async (options) => {
       try {
-        return await getTokenWithTimeout(() => getTokenRef.current(), GET_TOKEN_TIMEOUT_MS)
+        return await getTokenWithTimeout(
+          () => getTokenRef.current(options?.skipCache ? { skipCache: true } : undefined),
+          GET_TOKEN_TIMEOUT_MS
+        )
       } catch {
         return null
       }

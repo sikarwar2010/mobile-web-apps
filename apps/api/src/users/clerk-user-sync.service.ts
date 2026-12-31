@@ -34,6 +34,21 @@ export class ClerkUserSyncService {
    *   belongs to another Clerk instance and nobody is deactivated.
    */
   async syncFromClerk(actorClerkUserId: string): Promise<ClerkSyncSummary> {
+    return this.runSync({ actorClerkUserId, requireActorInList: true })
+  }
+
+  /**
+   * Periodic reconcile. Uses the same abort-before-deactivate rules as admin sync.
+   * An empty Clerk list, a failed walk, or a 429 never deactivates local accounts.
+   */
+  async reconcileFromClerk(): Promise<ClerkSyncSummary> {
+    return this.runSync({ actorClerkUserId: null, requireActorInList: false })
+  }
+
+  private async runSync(options: {
+    actorClerkUserId: string | null
+    requireActorInList: boolean
+  }): Promise<ClerkSyncSummary> {
     const secretKey = this.configService.get<string>("CLERK_SECRET_KEY")
     if (!secretKey) {
       throw new BadRequestException("CLERK_SECRET_KEY is not configured")
@@ -65,6 +80,27 @@ export class ClerkUserSyncService {
         for (const clerkUser of users) {
           summary.totalFetched += 1
           seenClerkIds.add(clerkUser.id)
+
+          if (clerkUser.banned) {
+            const local = await this.prisma.db.user.findUnique({
+              where: { clerkUserId: clerkUser.id },
+              select: { id: true, email: true, fullName: true, clerkUserId: true, isActive: true },
+            })
+            if (local?.isActive) {
+              const action = await this.usersRepository.deactivateIdentity({
+                userId: local.id,
+                email: local.email,
+                fullName: local.fullName,
+                clerkUserId: local.clerkUserId,
+                actorId: null,
+                source: "clerk-sync.banned",
+              })
+              if (action === "deactivated") summary.deactivated += 1
+            } else {
+              summary.skipped += 1
+            }
+            continue
+          }
 
           const email =
             clerkUser.emailAddresses.find(e => e.id === clerkUser.primaryEmailAddressId)?.emailAddress ??
@@ -105,16 +141,39 @@ export class ClerkUserSyncService {
         offset += users.length
         if (users.length < limit) break
       }
+      if (Number.isFinite(totalCount) && summary.totalFetched < totalCount) {
+        this.logger.warn(
+          `Clerk sync walk incomplete fetched=${summary.totalFetched} totalCount=${totalCount} — deactivation skipped`
+        )
+        summary.errors.push({
+          message: "No local deactivations applied: the Clerk user list walk was incomplete.",
+        })
+        return summary
+      }
       for (const portalUserId of await this.listPortalClerkUserIds()) seenClerkIds.add(portalUserId)
       walkComplete = true
     } catch (err) {
       const message = err instanceof Error ? err.message : "Clerk list failed"
-      this.logger.warn(`Clerk sync aborted before deactivation: ${message}`)
+      const status = typeof err === "object" && err !== null && "status" in err ? Number(err.status) : undefined
+      this.logger.warn(`Clerk sync aborted before deactivation status=${status ?? "unknown"}: ${message}`)
       summary.errors.push({ message: `Sync aborted — no local deactivations applied (${message})` })
       return summary
     }
 
-    if (walkComplete && !seenClerkIds.has(actorClerkUserId)) {
+    if (walkComplete && summary.totalFetched === 0) {
+      this.logger.error("Clerk sync: Clerk user list is empty — deactivation skipped")
+      summary.errors.push({
+        message: "No local deactivations applied: the Clerk user list is empty.",
+      })
+      return summary
+    }
+
+    if (
+      walkComplete &&
+      options.requireActorInList &&
+      options.actorClerkUserId &&
+      !seenClerkIds.has(options.actorClerkUserId)
+    ) {
       this.logger.error("Clerk sync: signed-in admin is missing from the Clerk user list — deactivation skipped")
       summary.errors.push({
         message:

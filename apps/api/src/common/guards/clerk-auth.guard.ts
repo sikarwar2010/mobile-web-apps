@@ -2,12 +2,13 @@ import { TokenVerificationError } from "@clerk/backend/errors"
 import { CanActivate, ExecutionContext, Injectable, Logger, UnauthorizedException } from "@nestjs/common"
 import { ConfigService } from "@nestjs/config"
 import { Reflector } from "@nestjs/core"
-import { PrismaService } from "../../prisma/prisma.service.js"
-import { isPendingClerkUserId, normalizeEmail } from "../../users/pending-clerk-id.util.js"
+import {
+  classifyClerkBackendError,
+  ClerkIdentityService,
+  type LocalUserRecord,
+} from "../../users/clerk-identity.service.js"
 import { IS_PUBLIC_KEY } from "../decorators/public.decorator.js"
 import type { AuthenticatedUser } from "../interfaces/authenticated-user.interface.js"
-import { RoleProvisioningService } from "../services/role-provisioning.service.js"
-import { TenantScopeService } from "../services/tenant-scope.service.js"
 import { resolveClerkEmailVerification } from "./clerk-email-verification.js"
 import {
   classifyTokenVerificationError,
@@ -47,15 +48,7 @@ export function shouldSyncClerkProfile(input: {
   return input.nowMs - input.lastLoginAt.getTime() >= input.ttlMs
 }
 
-type LocalUserRecord = {
-  id: string
-  clerkUserId: string
-  email: string
-  fullName: string
-  phone: string | null
-  isActive: boolean
-  lastLoginAt?: Date | null
-}
+const DISABLED_MESSAGE = "Your account has been disabled. Please contact the system administrator."
 
 /** Decode JWT payload claims for safe failure logs only. Never trust for authorization. */
 function peekSessionTokenClaims(token: string): SessionTokenDiagnostics {
@@ -84,9 +77,7 @@ export class ClerkAuthGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly configService: ConfigService,
-    private readonly prisma: PrismaService,
-    private readonly tenantScopeService: TenantScopeService,
-    private readonly roleProvisioning: RoleProvisioningService
+    private readonly identity: ClerkIdentityService
   ) {
     this.instances = clerkInstances(this.configService)
     this.logger.log(`Clerk JWT instances: ${this.instances.map(instance => instance.name).join(", ") || "none"}`)
@@ -122,7 +113,7 @@ export class ClerkAuthGuard implements CanActivate {
       const fromBearer = token.startsWith("dev:") ? token.slice(4).trim() : token === "dev" ? fromHeader : undefined
       const resolvedDevUserId = (fromBearer || fromHeader)?.trim()
       if (resolvedDevUserId) {
-        request.user = await this.resolveLocalUser({
+        request.user = await this.identity.resolveLocalUser({
           clerkUserId: resolvedDevUserId,
           email: `${resolvedDevUserId}@dev.local`,
           fullName: "Dev User",
@@ -188,9 +179,9 @@ export class ClerkAuthGuard implements CanActivate {
       throw new UnauthorizedException(unauthorizedMessageForVerifyKind(lastVerifyKind))
     }
 
-    const preview = await this.prisma.db.user.findUnique({ where: { clerkUserId } })
+    const preview = await this.identity.findByClerkUserId(clerkUserId)
     if (preview && !preview.isActive) {
-      throw new UnauthorizedException("Your account has been disabled. Please contact the system administrator.")
+      throw new UnauthorizedException(DISABLED_MESSAGE)
     }
     const syncProfile = shouldSyncClerkProfile({
       isActive: preview?.isActive ?? false,
@@ -203,6 +194,9 @@ export class ClerkAuthGuard implements CanActivate {
     if (syncProfile) {
       try {
         const clerkUser = await clerkClientFor(matched.secretKey).users.getUser(clerkUserId)
+        if (clerkUser.banned) {
+          await this.rejectConfirmedClerkAbsence(preview, clerkUserId, "clerk.banned")
+        }
         const verification = resolveClerkEmailVerification(clerkUser)
         email = verification.email
         emailVerified = verification.verified
@@ -217,11 +211,19 @@ export class ClerkAuthGuard implements CanActivate {
         phone = clerkUser.primaryPhoneNumber?.phoneNumber ?? null
         profileFetched = Boolean(email)
       } catch (err) {
-        this.logger.warn(`Failed to fetch Clerk user ${clerkUserId} (${matched.name}): ${String(err)}`)
+        if (err instanceof UnauthorizedException) {
+          throw err
+        }
+        const kind = classifyClerkBackendError(err)
+        this.logger.warn(`Failed to fetch Clerk user ${clerkUserId} (${matched.name}) kind=${kind}: ${String(err)}`)
+        if (kind === "not_found") {
+          await this.rejectConfirmedClerkAbsence(preview, clerkUserId, "clerk.user.missing")
+        }
+        // 429 / 5xx / network: keep a local active account; first login cannot create without a profile.
       }
     }
 
-    request.user = await this.resolveLocalUser({
+    request.user = await this.identity.resolveLocalUser({
       clerkUserId,
       email,
       fullName,
@@ -236,159 +238,15 @@ export class ClerkAuthGuard implements CanActivate {
     return true
   }
 
-  private async resolveLocalUser(input: {
-    clerkUserId: string
-    email: string
-    fullName: string
-    phone: string | null
-    profileFetched: boolean
-    emailVerified?: boolean
-    /** Log-safe Clerk verification summary (status, strategy, providers). Never tokens. */
-    verificationDetail?: string
-    /** False skips the lastLoginAt write when the Clerk profile is still inside the sync TTL. */
-    touchLogin?: boolean
-    /** Already loaded row. `null` means the lookup ran and found nobody. */
-    existing?: LocalUserRecord | null
-    /** Which Clerk instance verified the token. Portal sessions never qualify for first-sign-in ADMIN. */
-    clerkInstance?: ClerkInstance["name"]
-  }): Promise<AuthenticatedUser> {
-    const now = new Date()
-    const touchLogin = input.touchLogin !== false
-    const verifiedClerkUserId = input.clerkUserId
-    let existing =
-      input.existing !== undefined
-        ? input.existing
-        : await this.prisma.db.user.findUnique({
-            where: { clerkUserId: verifiedClerkUserId },
-          })
-
-    const normalizedEmail = input.profileFetched && input.email ? normalizeEmail(input.email) : (existing?.email ?? "")
-
-    // Email is a reconciliation key only after Clerk verified the address for this session.
-    // Identity always ends as User.clerkUserId === verified JWT sub (never return another clerkUserId).
-    if (!existing && normalizedEmail) {
-      const byEmail = await this.prisma.db.user.findUnique({ where: { email: normalizedEmail } })
-      if (byEmail) {
-        if (!byEmail.isActive) {
-          throw new UnauthorizedException("Your account has been disabled. Please contact the system administrator.")
-        }
-
-        const emailVerified = Boolean(input.emailVerified)
-        const pendingAccount = isPendingClerkUserId(byEmail.clerkUserId)
-
-        // A pending account already carries the role an admin granted to this address, so it needs the
-        // same proof of ownership as any other rebind.
-        if (pendingAccount && !emailVerified) {
-          this.logger.warn(
-            `Refusing pending account claim without verified email: verified=${verifiedClerkUserId} ` +
-              `databaseUserId=${byEmail.id} ${input.verificationDetail ?? ""}`
-          )
-          throw new UnauthorizedException("Verify your email address before you sign in, then try again.")
-        }
-
-        if (emailVerified && byEmail.clerkUserId !== verifiedClerkUserId) {
-          const previousClerkUserId = byEmail.clerkUserId
-          existing = await this.prisma.db.user.update({
-            where: { id: byEmail.id },
-            data: {
-              clerkUserId: verifiedClerkUserId,
-              ...(input.profileFetched
-                ? {
-                    email: normalizedEmail,
-                    fullName: input.fullName !== "User" ? input.fullName : (byEmail.fullName ?? input.fullName),
-                    phone: input.phone ?? byEmail.phone,
-                  }
-                : {}),
-              lastLoginAt: now,
-            },
-          })
-          this.logger.log(
-            `Rebound user ${byEmail.id} clerkUserId ${previousClerkUserId} → ${verifiedClerkUserId} ` +
-              `via=${isPendingClerkUserId(previousClerkUserId) ? "pending" : "verified-email"} lookup=clerkUserId`
-          )
-        } else if (byEmail.clerkUserId !== verifiedClerkUserId) {
-          this.logger.warn(
-            `Refusing email adoption without verified email: verified=${verifiedClerkUserId} ` +
-              `existing=${byEmail.clerkUserId} databaseUserId=${byEmail.id} lookup=clerkUserId ` +
-              (input.verificationDetail ?? "")
-          )
-          throw new UnauthorizedException(
-            "This email is already linked to a different Clerk account. Sign in with the original account or contact an administrator."
-          )
-        } else {
-          existing = byEmail
-        }
-      }
+  private async rejectConfirmedClerkAbsence(
+    preview: LocalUserRecord | null,
+    clerkUserId: string,
+    source: string
+  ): Promise<never> {
+    if (preview?.isActive) {
+      await this.identity.deactivateConfirmedClerkAbsence(preview, source)
     }
-
-    // Never invent a placeholder @clerk.local row when Clerk profile fetch failed — retry instead.
-    if (!existing && !input.profileFetched) {
-      this.logger.warn(`Refusing JIT create without Clerk profile for ${verifiedClerkUserId}`)
-      throw new UnauthorizedException("Unable to resolve your account profile. Please try again.")
-    }
-
-    const email =
-      input.profileFetched && input.email
-        ? normalizeEmail(input.email)
-        : (existing?.email ?? `${verifiedClerkUserId}@clerk.local`)
-    const fullName =
-      input.profileFetched && input.fullName !== "User" ? input.fullName : (existing?.fullName ?? input.fullName)
-
-    const skipLoginWrite = !touchLogin && !input.profileFetched && existing
-    const user = existing
-      ? skipLoginWrite
-        ? existing
-        : await this.prisma.db.user.update({
-            where: { id: existing.id },
-            data: {
-              ...(input.profileFetched
-                ? {
-                    email,
-                    fullName,
-                    phone: input.phone ?? undefined,
-                  }
-                : {}),
-              lastLoginAt: now,
-            },
-          })
-      : await this.prisma.db.user.create({
-          data: {
-            clerkUserId: verifiedClerkUserId,
-            email,
-            fullName,
-            phone: input.phone,
-            lastLoginAt: now,
-          },
-        })
-
-    if (user.clerkUserId !== verifiedClerkUserId) {
-      this.logger.warn(
-        `Identity invariant failed: verified=${verifiedClerkUserId} profile=${user.clerkUserId} lookup=clerkUserId`
-      )
-      throw new UnauthorizedException("Unable to resolve your account profile. Please try again.")
-    }
-
-    if (!user.isActive) {
-      throw new UnauthorizedException("Your account has been disabled. Please contact the system administrator.")
-    }
-
-    const bootstrapped = await this.roleProvisioning.ensureBootstrapAdmin(user.id, user.clerkUserId, {
-      allowFirstSignInAdmin: input.clerkInstance !== "portal",
-    })
-    if (!bootstrapped) {
-      await this.roleProvisioning.ensurePendingApproval(user.id)
-    }
-    const ctx = await this.tenantScopeService.loadUserContext(user.id)
-
-    return {
-      id: user.id,
-      clerkUserId: user.clerkUserId,
-      email: user.email,
-      fullName: user.fullName,
-      phone: user.phone,
-      isActive: user.isActive,
-      permissions: ctx.permissions,
-      tenantRoles: ctx.tenantRoles,
-    }
+    this.logger.warn(`Clerk identity unavailable clerkUserId=${clerkUserId} source=${source}`)
+    throw new UnauthorizedException(DISABLED_MESSAGE)
   }
 }

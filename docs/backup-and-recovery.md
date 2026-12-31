@@ -25,7 +25,7 @@ Never run `prisma migrate reset`, `docker compose down -v`, or `docker volume pr
 
 ## What a backup does not replace
 
-- Clerk users and sessions live in Clerk. Restore the application database, then confirm webhook delivery.
+- Clerk users and sessions live in Clerk. Restore the application database, then run admin Clerk sync or wait for the periodic reconcile. Webhook delivery is optional.
 - Google Maps keys, ULB API keys, and HMAC secrets live in the secret store. See [credential rotation](credential-rotation.md).
 - Git history is not a backup of survey data.
 

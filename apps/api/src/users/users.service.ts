@@ -140,16 +140,12 @@ export class UsersService {
   async sync(user: AuthenticatedUser, dto: SyncUserDto) {
     this.logger.log(`User sync ${user.clerkUserId}`)
     const patch: {
-      fullName?: string
-      phone?: string
       requestedRole?: string
     } = {}
 
-    if (dto.fullName !== undefined) {
-      patch.fullName = dto.fullName
-    }
-    if (dto.phone !== undefined) {
-      patch.phone = dto.phone
+    // Clerk remains authoritative for name, email, and phone. Clients may only record signup intent.
+    if (dto.fullName !== undefined || dto.phone !== undefined) {
+      this.logger.log(`User sync ignored client identity fields for ${user.clerkUserId}`)
     }
 
     // Signup intent only while waiting for Admin onboarding. Never overwrite after a working role.
@@ -161,6 +157,9 @@ export class UsersService {
       }
     }
 
+    if (Object.keys(patch).length === 0) {
+      return this.usersRepository.findById(user.id)
+    }
     return this.usersRepository.update(user.id, patch)
   }
 
@@ -200,6 +199,32 @@ export class UsersService {
     if (id !== actor.id && !canManageUser(actor, target)) {
       throw new ForbiddenException("Cannot modify a user who holds roles outside your tenant scope")
     }
+
+    if (dto.isActive === false) {
+      const action = await this.usersRepository.deactivateIdentity({
+        userId: target.id,
+        email: target.email,
+        fullName: target.fullName,
+        clerkUserId: target.clerkUserId,
+        actorId: actor.id,
+        source: "admin.patch.suspend",
+      })
+      if (action === "deactivated") {
+        await this.notifyUserAccountEvent({
+          userId: target.id,
+          type: "USER_SUSPENDED",
+          eventId: `user-suspended:${target.id}:${target.updatedAt.toISOString()}`,
+          message: "Your account has been disabled. Please contact the system administrator.",
+        })
+      }
+      const rest = { ...dto }
+      delete rest.isActive
+      if (Object.keys(rest).length === 0) {
+        return this.usersRepository.findById(id)
+      }
+      return this.usersRepository.update(id, rest)
+    }
+
     return this.usersRepository.update(id, dto)
   }
 
@@ -252,6 +277,7 @@ export class UsersService {
       this.logger.log(
         `Role assignment user=${dto.userId} role=${role.name} allotments=${allotments.length} by=${actor.id}`
       )
+      await this.notifyRoleChange(target, role.name, created[0]?.id ?? dto.userId)
       return created.length === 1 ? created[0] : created
     }
 
@@ -331,6 +357,9 @@ export class UsersService {
       audit: { roleId: dto.roleId, roleName: role.name, ...geo },
     })
     this.logger.log(`Role assignment user=${dto.userId} role=${role.name} by=${actor.id}`)
+    if (created) {
+      await this.notifyRoleChange(target, role.name, created.id)
+    }
     return created
   }
 
@@ -398,7 +427,7 @@ export class UsersService {
     const pendingClerk = isPendingClerkUserId(user.clerkUserId)
 
     if (hasHistory) {
-      await this.usersRepository.deactivateIdentity({
+      const action = await this.usersRepository.deactivateIdentity({
         userId: user.id,
         email: user.email,
         fullName: user.fullName,
@@ -406,6 +435,14 @@ export class UsersService {
         actorId: actor.id,
         source: "admin.delete.history_retained",
       })
+      if (action === "deactivated") {
+        await this.notifyUserAccountEvent({
+          userId: user.id,
+          type: "USER_SUSPENDED",
+          eventId: `user-suspended:${user.id}:${user.updatedAt.toISOString()}`,
+          message: "Your account has been disabled. Please contact the system administrator.",
+        })
+      }
       this.logger.log(`User deactivated (history retained) ${id} by ${actor.id}: ${reasons.join(", ")}`)
 
       if (!pendingClerk) {
@@ -562,6 +599,54 @@ export class UsersService {
       if (geo.stateId && ulb.district.stateId !== geo.stateId) {
         throw new ForbiddenException("districtId does not belong to stateId")
       }
+    }
+  }
+
+  private async notifyRoleChange(
+    target: { id: string; tenantRoles: Array<{ isActive: boolean; role: { name: string } }> },
+    roleName: string,
+    assignmentId: string
+  ): Promise<void> {
+    const previous = target.tenantRoles.filter(row => row.isActive).map(row => row.role.name)
+    const wasPending = previous.length === 0 || previous.every(name => name === "PENDING_APPROVAL")
+    if (wasPending && roleName !== "PENDING_APPROVAL") {
+      await this.notifyUserAccountEvent({
+        userId: target.id,
+        type: "USER_APPROVED",
+        eventId: `user-approved:${assignmentId}`,
+        message: "Your account has been approved. You can start using the application.",
+      })
+    }
+    await this.notifyUserAccountEvent({
+      userId: target.id,
+      type: "USER_ROLE_ASSIGNED",
+      eventId: `user-role:${assignmentId}`,
+      message: `Your role was updated to ${roleName}.`,
+    })
+  }
+
+  private async notifyUserAccountEvent(input: {
+    userId: string
+    type: string
+    eventId: string
+    message: string
+  }): Promise<void> {
+    try {
+      await this.prisma.db.notification.createMany({
+        data: [
+          {
+            userId: input.userId,
+            type: input.type,
+            surveyId: null,
+            message: input.message,
+            eventId: input.eventId,
+          },
+        ],
+        skipDuplicates: true,
+      })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      this.logger.warn(`Account notification skipped userId=${input.userId} type=${input.type}: ${message}`)
     }
   }
 }

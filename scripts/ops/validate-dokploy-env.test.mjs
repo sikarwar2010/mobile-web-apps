@@ -17,7 +17,6 @@ const completeEnv = {
   CLERK_PUBLISHABLE_KEY: "pk_live_ci_aaaaaaaaaaaaaaaa",
   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_live_ci_aaaaaaaaaaaaaaaa",
   CLERK_AUTHORIZED_PARTIES: "https://survey.ringerlabs.com",
-  CLERK_WEBHOOK_SIGNING_SECRET: "whsec_ci_not_a_real_value",
   CORS_ORIGIN: "https://survey.ringerlabs.com",
   APP_URL: "https://survey.ringerlabs.com",
   API_URL: "https://api.survey.ringerlabs.com",
@@ -93,17 +92,24 @@ describe("validate-dokploy-env", () => {
     assert.match(result.stderr, /pk_live_/)
   })
 
-  it("reports a missing webhook secret together with other missing Clerk keys", () => {
+  it("accepts a complete production env file without a webhook secret", () => {
+    const result = runPreflight(["--env-file", writeEnvFile({ CLERK_WEBHOOK_SIGNING_SECRET: undefined })])
+    assert.equal(result.status, 0, result.stderr)
+  })
+
+  it("reports every missing production Clerk key in one error", () => {
     const result = runPreflight([
       "--env-file",
       writeEnvFile({
+        CLERK_SECRET_KEY: undefined,
         CLERK_PUBLISHABLE_KEY: "",
-        CLERK_WEBHOOK_SIGNING_SECRET: undefined,
+        CLERK_AUTHORIZED_PARTIES: undefined,
       }),
     ])
     assert.notEqual(result.status, 0)
+    assert.match(result.stderr, /CLERK_SECRET_KEY is missing or empty/)
     assert.match(result.stderr, /CLERK_PUBLISHABLE_KEY is missing or empty/)
-    assert.match(result.stderr, /CLERK_WEBHOOK_SIGNING_SECRET is missing or empty/)
+    assert.match(result.stderr, /CLERK_AUTHORIZED_PARTIES is missing or empty/)
   })
 
   it("reports presence without printing secret values", () => {

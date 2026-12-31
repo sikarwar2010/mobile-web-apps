@@ -5,7 +5,7 @@
                  ├── HTTPS ──► api (Nest) ─┼── Redis 8         BullMQ queues, rate limits
  web (Next.js) ──┘      ▲                  └── MinIO or S3     photos, exports
                         │                            ▲
-      Clerk ────────────┘ session tokens, webhooks   │
+      Clerk ────────────┘ session tokens             │
                                 worker (Nest) ───────┘ exports, PDFs, photo copies
 ```
 
@@ -17,10 +17,10 @@
 
 1. Clerk signs the user in and issues a session token. The browser and phone send it as `Authorization: Bearer`.
 2. `ClerkAuthGuard` verifies the signature, expiry and, when the token has one, the authorized party. `PORTAL_CLERK_SECRET_KEY` adds a second Clerk instance for the Etah portal.
-3. The first verified request creates the user with the `PENDING_APPROVAL` role, which has no permissions. An existing account is linked by email only when Clerk has verified that email.
+3. The first verified request creates the user with the `PENDING_APPROVAL` role, which has no permissions. A `pending:` placeholder is claimed only when Clerk has verified that email. A live Clerk id is never rebound from email alone.
 4. An administrator assigns the working role and area.
 
-`BOOTSTRAP_ADMIN_CLERK_USER_IDS` names the first administrators. Outside production, the first person to sign in also becomes an administrator if there is none. `ALLOW_DEV_AUTH=true` lets local scripts sign in as any user; the API ignores it when `NODE_ENV=production`.
+`BOOTSTRAP_ADMIN_CLERK_USER_IDS` or `pnpm admin:promote` names the first administrators. First sign-in never grants ADMIN. `ALLOW_DEV_AUTH=true` lets local scripts sign in as any user; the API ignores it when `NODE_ENV=production`. Clerk webhooks are optional. See [Clerk authentication architecture](clerk-authentication-architecture.md).
 
 ## Access control
 

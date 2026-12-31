@@ -31,12 +31,12 @@ Do not paste ULB keys into tickets, screenshots, or this repository.
 
 ## Photo, print, and metrics secrets
 
-| Secret                              | Used by                         | Rotate by                                                                                                 |
-| ----------------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `PHOTO_ACCESS_TOKEN_SECRET`         | HMAC Excel photo links          | Set a new value on API and worker, then redeploy. Old Excel links stop working.                           |
-| `DEMAND_NOTICE_PRINT_SECRET`        | Demand-notice print tokens      | Same value on API and worker. Rotate both together.                                                       |
-| `METRICS_BEARER_TOKEN`              | Prometheus scrape of `/metrics` | Update the API, worker, and the Prometheus `credentials_file`. Public Traefik already refuses `/metrics`. |
-| `CLERK_SECRET_KEY` / webhook secret | Session verification            | Rotate in the Clerk Dashboard, then update Dokploy. Keep `PORTAL_CLERK_SECRET_KEY` distinct.              |
+| Secret                                       | Used by                         | Rotate by                                                                                                           |
+| -------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `PHOTO_ACCESS_TOKEN_SECRET`                  | HMAC Excel photo links          | Set a new value on API and worker, then redeploy. Old Excel links stop working.                                     |
+| `DEMAND_NOTICE_PRINT_SECRET`                 | Demand-notice print tokens      | Same value on API and worker. Rotate both together.                                                                 |
+| `METRICS_BEARER_TOKEN`                       | Prometheus scrape of `/metrics` | Update the API, worker, and the Prometheus `credentials_file`. Public Traefik already refuses `/metrics`.           |
+| `CLERK_SECRET_KEY` / optional webhook secret | Session verification            | Rotate in the Clerk Dashboard, then update Dokploy. Keep `PORTAL_CLERK_SECRET_KEY` distinct. Webhooks are optional. |
 
 ## Historical logs
 

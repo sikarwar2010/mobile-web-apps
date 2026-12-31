@@ -61,7 +61,7 @@ docker compose -f docker-compose.dokploy.yml logs --tail=200 api
 
 1. Set `BOOTSTRAP_ADMIN_CLERK_USER_IDS` to your Clerk user id before the first deploy. In production this list (or `pnpm admin:promote`) is the only way to get the first administrator: signing in first does not grant it.
 2. Load the catalogs once, from a machine that can reach the database: `SEED_DEMO=false DATABASE_URL=... pnpm db:seed`.
-3. In Clerk, add a webhook for `user.created`, `user.updated` and `user.deleted` to `https://<api>/webhooks/clerk` and set `CLERK_WEBHOOK_SIGNING_SECRET`.
+3. Clerk webhooks are optional. If you keep them, add `user.created`, `user.updated` and `user.deleted` to `https://<api>/webhooks/clerk` and set `CLERK_WEBHOOK_SIGNING_SECRET`. Unsigned webhook traffic is still rejected.
 4. Sign in with the bootstrap account and check that you see the administration menu.
 
 ## Upgrades

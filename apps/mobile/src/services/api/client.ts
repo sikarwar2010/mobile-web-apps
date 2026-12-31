@@ -25,7 +25,7 @@ function normalizeApiErrors(errors: unknown[] | null | undefined): string[] | nu
   return messages.length > 0 ? messages : null
 }
 
-type TokenGetter = () => Promise<string | null>
+type TokenGetter = (options?: { skipCache?: boolean }) => Promise<string | null>
 
 let tokenGetter: TokenGetter | null = null
 
@@ -75,7 +75,11 @@ export function getApiErrorMessage(error: unknown, fallback = "Something went wr
   return fallback
 }
 
-async function buildHeaders(init?: HeadersInit, body?: RequestInit["body"]): Promise<Headers> {
+async function buildHeaders(
+  init?: HeadersInit,
+  body?: RequestInit["body"],
+  options?: { skipCache?: boolean }
+): Promise<Headers> {
   const headers = new Headers(init)
   // Multipart bodies need the runtime-generated boundary header.
   if (!headers.has("Content-Type") && !(body instanceof FormData)) {
@@ -85,12 +89,16 @@ async function buildHeaders(init?: HeadersInit, body?: RequestInit["body"]): Pro
   if (!headers.has("X-Request-Id")) headers.set("X-Request-Id", randomUUID())
   // Prefer an explicit Authorization header (one-token profile loads) over a second getToken().
   if (!headers.has("Authorization") && tokenGetter) {
-    const token = await tokenGetter()
+    const token = await tokenGetter(options?.skipCache ? { skipCache: true } : undefined)
     if (token) {
       headers.set("Authorization", `Bearer ${token}`)
     }
   }
   return headers
+}
+
+function isDisabledAccountMessage(message: string): boolean {
+  return /disabled/i.test(message)
 }
 
 function resolveUrl(path: string): string {
@@ -184,14 +192,34 @@ export async function apiRequest<T>(
   if (callerSignal?.aborted) controller.abort()
   else callerSignal?.addEventListener("abort", onCallerAbort)
 
-  try {
-    const headers = await buildHeaders(init.headers, init.body)
+  const send = async (skipCache: boolean) => {
+    const headers = await buildHeaders(init.headers, init.body, { skipCache })
+    if (skipCache && tokenGetter) {
+      const token = await tokenGetter({ skipCache: true })
+      if (token) headers.set("Authorization", `Bearer ${token}`)
+    }
     const response = await fetchImpl(resolveUrl(path), {
       ...init,
       headers,
       signal: controller.signal,
     })
-    return await parseEnvelope<T>(response)
+    return parseEnvelope<T>(response)
+  }
+
+  try {
+    try {
+      return await send(false)
+    } catch (error) {
+      if (
+        isApiClientError(error) &&
+        error.statusCode === 401 &&
+        !isDisabledAccountMessage(error.message) &&
+        tokenGetter
+      ) {
+        return await send(true)
+      }
+      throw error
+    }
   } catch (error) {
     // A body cut off by the timeout surfaces as a parse error, so the timeout is checked first.
     if (isApiClientError(error) && !(timedOut && error.kind === "parse")) {

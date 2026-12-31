@@ -52,18 +52,22 @@ export async function ensureAccessBootstrap(
   const failed: Array<{ clerkUserId: string; reason: string }> = []
 
   for (const clerkUserId of adminClerkUserIds) {
-    const user = await db.user.upsert({
-      where: { clerkUserId },
-      create: {
-        clerkUserId,
-        email: `${clerkUserId}@clerk.local`,
-        fullName: "Bootstrap Admin",
-        isActive: true,
-      },
-      update: {
-        isActive: true,
-      },
-    })
+    const existing = await db.user.findUnique({ where: { clerkUserId } })
+    if (existing && !existing.isActive) {
+      failed.push({ clerkUserId, reason: "local account is suspended" })
+      continue
+    }
+
+    const user =
+      existing ??
+      (await db.user.create({
+        data: {
+          clerkUserId,
+          email: `${clerkUserId}@clerk.local`,
+          fullName: "Bootstrap Admin",
+          isActive: true,
+        },
+      }))
 
     const result = await promoteUserToAdmin(db, user.id)
     if (result.status === "admin-role-not-found") {

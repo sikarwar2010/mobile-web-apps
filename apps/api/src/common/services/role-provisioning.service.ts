@@ -1,42 +1,25 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { ConfigService } from "@nestjs/config"
 import { promoteUserToAdmin } from "@workspace/database"
+import { prismaErrorCode } from "../utils/prisma-error.util.js"
 import { PrismaService } from "../../prisma/prisma.service.js"
 
 /**
- * Bootstraps ADMIN when:
- * - clerkUserId is listed in BOOTSTRAP_ADMIN_CLERK_USER_IDS, or
- * - no ADMIN has ever signed in (first real login becomes admin). Never in production, where anyone who can
- *   reach the sign-up page could otherwise claim the platform before its owner does.
- * Otherwise the caller assigns PENDING_APPROVAL.
+ * Bootstraps ADMIN when clerkUserId is listed in BOOTSTRAP_ADMIN_CLERK_USER_IDS.
+ * First sign-in never grants ADMIN. Otherwise the caller assigns PENDING_APPROVAL.
  */
 @Injectable()
 export class RoleProvisioningService {
   private readonly logger = new Logger(RoleProvisioningService.name)
-  /** Avoid counting signed-in admins on every survey request once one exists. */
-  private signedInAdminCachedUntil = 0
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService
   ) {}
 
-  /**
-   * @param options.allowFirstSignInAdmin false for sessions from the public portal Clerk instance:
-   *   anyone can sign up there, so "first signed-in user becomes ADMIN" must never apply to it.
-   */
-  async ensureBootstrapAdmin(
-    userId: string,
-    clerkUserId: string,
-    options: { allowFirstSignInAdmin?: boolean } = {}
-  ): Promise<boolean> {
+  async ensureBootstrapAdmin(userId: string, clerkUserId: string): Promise<boolean> {
     const bootstrapIds = this.parseBootstrapIds()
-    const listed = bootstrapIds.has(clerkUserId)
-    const isProduction = this.configService.get<string>("NODE_ENV") === "production"
-    const firstSignInEligible = !isProduction && options.allowFirstSignInAdmin !== false
-    const allowFirstAdmin = listed || !firstSignInEligible ? false : await this.hasNoSignedInAdmin()
-
-    if (!listed && !allowFirstAdmin) {
+    if (!bootstrapIds.has(clerkUserId)) {
       return false
     }
 
@@ -47,18 +30,14 @@ export class RoleProvisioningService {
     }
 
     if (result.status === "promoted") {
-      this.logger.log(
-        listed
-          ? `Bootstrapped ADMIN for configured clerkUserId=${clerkUserId}`
-          : `Bootstrapped first signed-in ADMIN for clerkUserId=${clerkUserId}`
-      )
+      this.logger.log(`Bootstrapped ADMIN for configured clerkUserId=${clerkUserId}`)
     }
     return true
   }
 
   /**
    * Assigns PENDING_APPROVAL when the user has no active tenant roles
-   * (and was not bootstrapped as ADMIN).
+   * (and was not bootstrapped as ADMIN). Concurrent first login reloads the winner.
    */
   async ensurePendingApproval(userId: string): Promise<boolean> {
     const existing = await this.prisma.db.userTenantRole.findFirst({
@@ -78,42 +57,47 @@ export class RoleProvisioningService {
       return false
     }
 
-    await this.prisma.db.userTenantRole.create({
-      data: {
-        userId,
-        roleId: pendingRole.id,
-        assignedBy: userId,
-        stateId: null,
-        districtId: null,
-        ulbId: null,
-        wardId: null,
-        isActive: true,
-      },
+    try {
+      await this.prisma.db.userTenantRole.create({
+        data: {
+          userId,
+          roleId: pendingRole.id,
+          assignedBy: userId,
+          stateId: null,
+          districtId: null,
+          ulbId: null,
+          wardId: null,
+          isActive: true,
+        },
+      })
+    } catch (err) {
+      if (prismaErrorCode(err) !== "P2002") {
+        throw err
+      }
+      const winner = await this.prisma.db.userTenantRole.findFirst({
+        where: { userId, isActive: true },
+        select: { id: true },
+      })
+      if (winner) {
+        return false
+      }
+      throw err
+    }
+
+    const pendingRows = await this.prisma.db.userTenantRole.findMany({
+      where: { userId, isActive: true, roleId: pendingRole.id },
+      orderBy: { assignedAt: "asc" },
+      select: { id: true },
     })
+    if (pendingRows.length > 1) {
+      const extras = pendingRows.slice(1).map(row => row.id)
+      await this.prisma.db.userTenantRole.updateMany({
+        where: { id: { in: extras } },
+        data: { isActive: false, deactivatedAt: new Date(), deactivatedBy: userId },
+      })
+    }
 
     this.logger.log(`Assigned PENDING_APPROVAL for userId=${userId}`)
-    return true
-  }
-
-  /**
-   * True only on a fresh installation. Deactivated ADMIN assignments count too: otherwise demoting the
-   * last ADMIN would hand the platform to whoever sends the next request. Recover a locked-out system
-   * with BOOTSTRAP_ADMIN_CLERK_USER_IDS or `pnpm admin:promote`.
-   */
-  private async hasNoSignedInAdmin(): Promise<boolean> {
-    if (Date.now() < this.signedInAdminCachedUntil) {
-      return false
-    }
-    const signedInAdmins = await this.prisma.db.userTenantRole.count({
-      where: {
-        role: { name: "ADMIN" },
-        user: { lastLoginAt: { not: null } },
-      },
-    })
-    if (signedInAdmins > 0) {
-      this.signedInAdminCachedUntil = Date.now() + 60_000
-      return false
-    }
     return true
   }
 

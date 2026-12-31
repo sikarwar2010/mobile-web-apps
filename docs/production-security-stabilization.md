@@ -43,7 +43,7 @@ The previous pin was Next.js `16.4.5`, which is inside the affected `>=16.0.0 <=
 
 ### Clerk production boot
 
-Compose already fail-closes missing Clerk interpolation, including `CLERK_WEBHOOK_SIGNING_SECRET`. Nest `validateEnv` previously treated the webhook secret and `CLERK_AUTHORIZED_PARTIES` as optional. Production logs that still say a Clerk key is missing remain consistent with stale Dokploy env, stale containers, or an older compose file. Nest now requires those production keys together. Containers skip leftover `.env.production` / `.env.local` when `SKIP_ENV_FILES=1`.
+Compose fail-closes missing Clerk interpolation for `CLERK_SECRET_KEY`, publishable keys, and `CLERK_AUTHORIZED_PARTIES`. `CLERK_WEBHOOK_SIGNING_SECRET` is optional: production starts without it, and `POST /webhooks/clerk` still rejects unsigned traffic. Nest `validateEnv` requires the production Clerk keys together. Containers skip leftover `.env.production` / `.env.local` when `SKIP_ENV_FILES=1`.
 
 ### API public 404
 
@@ -104,7 +104,8 @@ Nest mutation controllers were audited. Global guards remain Clerk JWT, permissi
 Paste `deploy/env/dokploy.compose.env.example`. Required names are unchanged from the previous stabilization, and production now also fail-closes without:
 
 - `CLERK_AUTHORIZED_PARTIES=https://survey.ringerlabs.com`
-- `CLERK_WEBHOOK_SIGNING_SECRET` from the production Clerk webhook
+
+`CLERK_WEBHOOK_SIGNING_SECRET` is optional.
 
 `CLERK_PUBLISHABLE_KEY` and `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` must be the same `pk_live_` value from the production Clerk instance whose Frontend API is `https://clerk.survey.ringerlabs.com`. The Expo production publishable key must match.
 
@@ -150,6 +151,8 @@ GitHub Actions results are pending a push of this commit. CI now also checks con
 - Container valid Clerk webhook returned 201; invalid signature returned 400
 - API image start without `CLERK_WEBHOOK_SIGNING_SECRET` exited 1 and printed `UNSET` only
 
+That webhook-secret boot requirement was later removed. Current repository behavior starts production without `CLERK_WEBHOOK_SIGNING_SECRET`. Unsigned `POST /webhooks/clerk` still returns 400. See [Clerk authentication architecture](clerk-authentication-architecture.md).
+
 ## 9. Health-check results
 
 Public probes after the repository work, before any redeploy:
@@ -164,7 +167,7 @@ These results do not replace Dokploy container inspection. Do not declare the AP
 
 Hostinger / Dokploy operator work, not done in this cycle:
 
-1. Repair Dokploy Environment from the example. Set matching `pk_live_` publishable keys, `CLERK_AUTHORIZED_PARTIES`, and `CLERK_WEBHOOK_SIGNING_SECRET`. Turn **Create .env file** on. Remove leftover `.env.production`.
+1. Repair Dokploy Environment from the example. Set matching `pk_live_` publishable keys and `CLERK_AUTHORIZED_PARTIES`. A webhook signing secret is optional. Turn **Create .env file** on. Remove leftover `.env.production`.
 2. Run the preflight script, including `--report-presence`. Confirm webhook secret presence as `SET`/`EMPTY`/`UNSET` only.
 3. Inspect Traefik and container logs for the API 404. Confirm Traefik access-log redaction and that the Traefik dashboard is not publicly exposed.
 4. Confirm host Traefik provides the `web` and `websecure` entrypoints used by the new HTTP redirect routers.

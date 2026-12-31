@@ -79,6 +79,7 @@ describe("UsersService.sync (requestedRole)", () => {
     usersRepository.update.mockImplementation((_id: string, data: Record<string, unknown>) =>
       Promise.resolve({ id: _id, ...data })
     )
+    usersRepository.findById.mockImplementation((id: string) => Promise.resolve({ id }))
     service = new UsersService(
       usersRepository as never,
       prisma as never,
@@ -102,19 +103,17 @@ describe("UsersService.sync (requestedRole)", () => {
     await service.sync(user, { fullName: "Pending User", requestedRole: "FIELD_SUPERVISOR" })
 
     expect(usersRepository.update).toHaveBeenCalledWith("user-pending", {
-      fullName: "Pending User",
       requestedRole: "FIELD_SUPERVISOR",
     })
+    expect(usersRepository.update.mock.calls[0]?.[1]).not.toHaveProperty("fullName")
   })
 
   it("ignores requestedRole once the user is onboarded", async () => {
     const user = surveyorUser()
     await service.sync(user, { requestedRole: "FIELD_SUPERVISOR", fullName: "Active Surveyor" })
 
-    expect(usersRepository.update).toHaveBeenCalledWith("user-surveyor", {
-      fullName: "Active Surveyor",
-    })
-    expect(usersRepository.update.mock.calls[0]?.[1]).not.toHaveProperty("requestedRole")
+    expect(usersRepository.update).not.toHaveBeenCalled()
+    expect(usersRepository.findById).toHaveBeenCalledWith("user-surveyor")
   })
 
   it("allows requestedRole when there are no active tenant roles yet", async () => {

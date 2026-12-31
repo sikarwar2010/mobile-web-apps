@@ -18,6 +18,13 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  if (process.env.NODE_ENV === "production") {
+    const publishableKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.trim() ?? ""
+    if (!publishableKey.startsWith("pk_live_")) {
+      throw new Error("Production web requires a pk_live_ Clerk publishable key")
+    }
+  }
+
   return (
     <ClerkProvider
       signInUrl="/sign-in"

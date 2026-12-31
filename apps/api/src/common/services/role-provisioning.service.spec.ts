@@ -97,30 +97,24 @@ describe("RoleProvisioningService", () => {
     return { service, userTenantRole, role }
   }
 
-  it("returns false when clerk id is not in bootstrap list and a signed-in admin exists", async () => {
+  it("returns false when clerk id is not in bootstrap list even if no admin has signed in", async () => {
     const { service, userTenantRole } = createService({
       bootstrapIds: "user_other",
-      signedInAdminCount: 1,
+      signedInAdminCount: 0,
     })
     await expect(service.ensureBootstrapAdmin(userId, clerkUserId)).resolves.toBe(false)
     expect(userTenantRole.create).not.toHaveBeenCalled()
-    await expect(service.ensureBootstrapAdmin(userId, clerkUserId)).resolves.toBe(false)
-    expect(userTenantRole.count).toHaveBeenCalledTimes(1)
+    expect(userTenantRole.count).not.toHaveBeenCalled()
   })
 
-  it("promotes first signed-in user when no signed-in admin exists", async () => {
+  it("never promotes the first signed-in user outside production", async () => {
     const { service, userTenantRole } = createService({
-      bootstrapIds: "user_other",
       roles: { ADMIN: { id: "role-admin" } },
       existing: [],
       signedInAdminCount: 0,
     })
-    await expect(service.ensureBootstrapAdmin(userId, clerkUserId)).resolves.toBe(true)
-    expect(userTenantRole.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ userId, roleId: "role-admin", isActive: true }),
-      })
-    )
+    await expect(service.ensureBootstrapAdmin(userId, clerkUserId)).resolves.toBe(false)
+    expect(userTenantRole.create).not.toHaveBeenCalled()
   })
 
   it("never promotes the first signed-in user in production", async () => {
@@ -151,9 +145,7 @@ describe("RoleProvisioningService", () => {
       existing: [],
       signedInAdminCount: 0,
     })
-    await expect(service.ensureBootstrapAdmin(userId, clerkUserId, { allowFirstSignInAdmin: false })).resolves.toBe(
-      false
-    )
+    await expect(service.ensureBootstrapAdmin(userId, clerkUserId)).resolves.toBe(false)
     expect(userTenantRole.create).not.toHaveBeenCalled()
     expect(userTenantRole.count).not.toHaveBeenCalled()
   })

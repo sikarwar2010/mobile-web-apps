@@ -165,6 +165,9 @@ export async function syncSurvey(
     return { status: "synced", surveyId, record: await api.getRecord(surveyId), submitted }
   } catch (error) {
     const failure = api.describe(error)
+    if (failure.statusCode === 401 && /disabled/i.test(failure.message)) {
+      return block("failed", failure.message)
+    }
     if (failure.retryable || failure.statusCode === 401) {
       return { status: "retry", surveyId, message: failure.message }
     }

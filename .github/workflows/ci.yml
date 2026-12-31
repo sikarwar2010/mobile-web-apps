@@ -177,6 +177,9 @@ jobs:
           sudo sh -c 'printf "127.0.0.1 fonts.googleapis.com\n127.0.0.1 fonts.gstatic.com\n" >> /etc/hosts'
 
       - name: CI / Build
+        env:
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_live_ci_aaaaaaaaaaaaaaaa
+          CLERK_PUBLISHABLE_KEY: pk_live_ci_aaaaaaaaaaaaaaaa
         run: pnpm build
 
       - name: CI / Docker smoke API
@@ -192,7 +195,7 @@ jobs:
             -f apps/web/Dockerfile \
             --build-arg PNPM_VERSION=${{ env.PNPM_VERSION }} \
             --build-arg NEXT_PUBLIC_API_URL=http://localhost:4000 \
-            --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_Y2kuY2xlcmsuYWNjb3VudHMuZGV2JA== \
+            --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_ci_aaaaaaaaaaaaaaaa \
             --build-arg NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in \
             --build-arg NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up \
             --build-arg NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL=/dashboard \
@@ -220,7 +223,6 @@ jobs:
           CLERK_PUBLISHABLE_KEY: pk_live_ci
           NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_live_ci
           CLERK_AUTHORIZED_PARTIES: https://survey.ringerlabs.com
-          CLERK_WEBHOOK_SIGNING_SECRET: whsec_ci_not_a_real_value
           CORS_ORIGIN: https://survey.ringerlabs.com
           APP_URL: https://survey.ringerlabs.com
           API_URL: https://api.survey.ringerlabs.com
@@ -242,7 +244,6 @@ jobs:
           CLERK_PUBLISHABLE_KEY: pk_live_ci
           NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_live_ci
           CLERK_AUTHORIZED_PARTIES: https://survey.ringerlabs.com
-          CLERK_WEBHOOK_SIGNING_SECRET: whsec_ci_not_a_real_value
           CORS_ORIGIN: https://survey.ringerlabs.com
           APP_URL: https://survey.ringerlabs.com
           API_URL: https://api.survey.ringerlabs.com
@@ -270,7 +271,6 @@ jobs:
             -e CLERK_PUBLISHABLE_KEY=pk_live_ci \
             -e NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_ci \
             -e CLERK_AUTHORIZED_PARTIES=http://localhost:3000 \
-            -e CLERK_WEBHOOK_SIGNING_SECRET=whsec_Y2ktd2ViaG9vay1zZWNyZXQtMzItYnl0ZXMh \
             -e SKIP_ENV_FILES=1 \
             -e STORAGE_PROVIDER=s3 \
             -e AWS_REGION=ap-south-1 \
@@ -284,8 +284,8 @@ jobs:
             api-survey-api:ci
           docker run -d --name ci-web --add-host=host.docker.internal:host-gateway \
             -e NEXT_PUBLIC_API_URL=http://localhost:4000 \
-            -e NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_Y2kuY2xlcmsuYWNjb3VudHMuZGV2JA== \
-            -e CLERK_PUBLISHABLE_KEY=pk_test_Y2kuY2xlcmsuYWNjb3VudHMuZGV2JA== \
+            -e NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_ci_aaaaaaaaaaaaaaaa \
+            -e CLERK_PUBLISHABLE_KEY=pk_live_ci_aaaaaaaaaaaaaaaa \
             -e CLERK_SECRET_KEY=sk_test_ci \
             -e SKIP_ENV_FILES=1 \
             -p 3000:3000 \
@@ -340,34 +340,6 @@ jobs:
             -H 'svix-signature: v1,AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' \
             --data '{"type":"user.created","data":{"id":"user_ci_invalid"}}')"
           test "$INVALID_WEBHOOK_STATUS" = "400"
-          export CLERK_WEBHOOK_SIGNING_SECRET=whsec_Y2ktd2ViaG9vay1zZWNyZXQtMzItYnl0ZXMh
-          VALID_WEBHOOK_STATUS="$(node --input-type=module -e '
-            import { createHmac } from "node:crypto";
-            const secret = process.env.CLERK_WEBHOOK_SIGNING_SECRET;
-            const body = JSON.stringify({
-              type: "user.created",
-              data: {
-                id: "user_ci_webhook",
-                email_addresses: [{ email_address: "ci-webhook@example.test" }],
-              },
-            });
-            const id = "msg_ci_valid";
-            const timestamp = String(Math.floor(Date.now() / 1000));
-            const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
-            const signature = createHmac("sha256", key).update(`${id}.${timestamp}.${body}`).digest("base64");
-            const response = await fetch("http://127.0.0.1:4000/webhooks/clerk", {
-              method: "POST",
-              headers: {
-                "content-type": "application/json",
-                "svix-id": id,
-                "svix-timestamp": timestamp,
-                "svix-signature": `v1,${signature}`,
-              },
-              body,
-            });
-            process.stdout.write(String(response.status));
-          ')"
-          test "$VALID_WEBHOOK_STATUS" = "200" -o "$VALID_WEBHOOK_STATUS" = "201"
           docker rm -f ci-api ci-web ci-worker
           exit 0
 

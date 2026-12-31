@@ -17,6 +17,7 @@ import {
   updateSurveyRental,
   uploadSurveyPhoto,
 } from "@/services/api/surveys"
+import { useAppSession } from "@/features/auth/session/AppSessionProvider"
 import { useAuth } from "@clerk/expo"
 import { useQueryClient } from "@tanstack/react-query"
 import {
@@ -85,6 +86,7 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
   const { entries, pendingFieldIds } = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const online = useOnline()
   const { userId: owner } = useAuth()
+  const { state: sessionState, refresh: refreshSession } = useAppSession()
   const queryClient = useQueryClient()
   const invalidateLists = useInvalidateSurveyLists()
   const [syncingIds, setSyncingIds] = useState<ReadonlySet<string>>(new Set())
@@ -115,6 +117,9 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
         await store.load()
         setSyncingIds((prev) => new Set(prev).add(surveyId))
         try {
+          if (sessionState.status === "disabled") {
+            return { status: "blocked" as const, surveyId, message: sessionState.message }
+          }
           const result = await syncSurvey(
             surveyId,
             api,
@@ -143,6 +148,9 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
             setLastSyncedAt(Date.now())
             invalidateLists()
           }
+          if (result.status === "blocked" && /disabled/i.test(result.message)) {
+            void refreshSession()
+          }
           return result
         } finally {
           await store.refreshPendingFields()
@@ -157,7 +165,7 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
       inFlight.current.set(surveyId, run)
       return run
     },
-    [store, userId, owner, queryClient, invalidateLists]
+    [store, userId, owner, queryClient, invalidateLists, sessionState, refreshSession]
   )
 
   useEffect(() => {
@@ -168,6 +176,10 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
     (manual = false): Promise<void> => {
       if (running.current) return running.current
       const run = (async () => {
+        await refreshSession()
+        if (sessionState.status === "disabled") {
+          return
+        }
         await store.load()
         await store.refreshPendingFields()
         const snapshot = store.getSnapshot()
@@ -188,7 +200,7 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
       run.then(done, done)
       return run
     },
-    [store, syncOne]
+    [store, syncOne, sessionState.status, refreshSession]
   )
 
   const schedule = useCallback(

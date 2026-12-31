@@ -83,14 +83,14 @@ Paste `deploy/env/dokploy.compose.env.example` into Dokploy Environment and repl
 
 - Infra: `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, optional `POSTGRES_USER`, `POSTGRES_DB`, `MINIO_BUCKET`, `REDIS_MAXMEMORY`
 - Domains: `WEB_HOST=survey.ringerlabs.com`, `API_HOST=api.survey.ringerlabs.com`, `APP_URL=https://survey.ringerlabs.com`, `API_URL=https://api.survey.ringerlabs.com`, `NEXT_PUBLIC_API_URL=https://api.survey.ringerlabs.com`, `CORS_ORIGIN=https://survey.ringerlabs.com`
-- Clerk: `CLERK_SECRET_KEY`, `CLERK_PUBLISHABLE_KEY`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_AUTHORIZED_PARTIES=https://survey.ringerlabs.com`, `CLERK_WEBHOOK_SIGNING_SECRET`
+- Clerk: `CLERK_SECRET_KEY`, `CLERK_PUBLISHABLE_KEY`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_AUTHORIZED_PARTIES=https://survey.ringerlabs.com`. `CLERK_WEBHOOK_SIGNING_SECRET` is optional.
 - HMAC: `DEMAND_NOTICE_PRINT_SECRET`, `PHOTO_ACCESS_TOKEN_SECRET`, `METRICS_BEARER_TOKEN`
 
 `CLERK_PUBLISHABLE_KEY` must equal `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and the Expo production publishable key. Use matching `pk_live_` / `sk_live_` credentials from the production Clerk instance whose Frontend API is `https://clerk.survey.ringerlabs.com`.
 
 Do **not** set `REDIS_URL`, and do **not** set `DATABASE_URL` / `DIRECT_URL`, for the built-in Compose services.
 
-Clerk webhook: `POST https://api.survey.ringerlabs.com/webhooks/clerk`.
+Clerk webhook (optional): `POST https://api.survey.ringerlabs.com/webhooks/clerk`. Production starts without this secret.
 
 ## 4. Hostinger SSH commands
 

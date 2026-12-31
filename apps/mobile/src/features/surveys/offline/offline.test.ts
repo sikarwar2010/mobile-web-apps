@@ -338,6 +338,18 @@ describe("syncSurvey", () => {
     assert.equal(h.get("s1").issue, null)
   })
 
+  it("stops sync and keeps drafts when the account is disabled", async () => {
+    const h = harness(full, survey())
+    h.fail.set(
+      "getRecord",
+      () => new Failure(401, false, "Your account has been disabled. Please contact the system administrator.")
+    )
+    const result = await h.run()
+    assert.equal(result.status, "blocked")
+    assert.ok(h.get("s1").children.length + h.get("s1").photos.length > 0 || h.get("s1").submitQueuedAt)
+    assert.match(h.get("s1").issue?.message ?? "", /disabled/i)
+  })
+
   it("sends an owner added while a photo was uploading", async () => {
     const h = harness({ ...emptyEntry("s1"), photos: [photo] }, survey())
     const upload = h.api.uploadPhoto

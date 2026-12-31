@@ -108,14 +108,21 @@ export class EnvironmentVariables {
   CLERK_AUTHORIZED_PARTIES?: string
 
   /**
-   * Svix signing secret for POST /webhooks/clerk.
-   * Production boot requires this value. The webhook handler still verifies
-   * signatures and rejects requests when the secret is missing.
+   * Optional Svix signing secret for POST /webhooks/clerk.
+   * The webhook handler still verifies signatures and rejects requests when the secret is missing.
    */
   @IsOptional()
   @Transform(emptyToUndefined)
   @IsString()
   CLERK_WEBHOOK_SIGNING_SECRET?: string
+
+  /** Periodic Clerk user reconcile interval in ms. Default 6h. `0` disables the scheduler. */
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  CLERK_RECONCILE_INTERVAL_MS?: number
 
   /** Second Clerk instance for portal.nppetah.in (own keys, not satellite). */
   @IsOptional()
@@ -306,7 +313,6 @@ export function validateEnv(config: Record<string, unknown>) {
         "CLERK_SECRET_KEY",
         "CLERK_PUBLISHABLE_KEY",
         "CLERK_AUTHORIZED_PARTIES",
-        "CLERK_WEBHOOK_SIGNING_SECRET",
         "PHOTO_ACCESS_TOKEN_SECRET",
         "METRICS_BEARER_TOKEN",
       ],
