@@ -33,6 +33,26 @@ import {
   reversePorts,
 } from "./android-metro.mjs";
 import { javaMajorVersion, resolveSdkRoot } from "./android-sdk.mjs";
+import { resolveExecutable } from "./run-process.mjs";
+
+describe("resolveExecutable", () => {
+  it("prefers a Windows PATHEXT launcher over an extensionless Unix shim", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "run-process-"));
+    writeFileSync(path.join(dir, "pnpm"), "#!/usr/bin/env node\n");
+    writeFileSync(path.join(dir, "pnpm.CMD"), "@echo off\n");
+
+    const resolved = resolveExecutable("pnpm", {
+      cwd: dir,
+      platform: "win32",
+      env: {
+        PATH: dir,
+        PATHEXT: ".COM;.EXE;.BAT;.CMD",
+      },
+    });
+
+    assert.equal(resolved.toLowerCase(), path.join(dir, "pnpm.CMD").toLowerCase());
+  });
+});
 
 describe("resolveSdkRoot", () => {
   it("prefers ANDROID_HOME, then ANDROID_SDK_ROOT", () => {

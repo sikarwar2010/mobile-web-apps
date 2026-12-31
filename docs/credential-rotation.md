@@ -11,8 +11,8 @@ The live browser key that once lived in source is still unrotated until Google C
 1. Open [Google Cloud Console → APIs & Services → Credentials](https://console.cloud.google.com/apis/credentials).
 2. Create three restricted keys, or rotate the existing key and then split it:
    - **Web:** `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`. Application restriction: HTTP referrers for the admin origins (`https://admin.example.com/*` and local `http://localhost:3000/*` only in a non-production project). API restriction: Maps JavaScript API and the Static Maps API used by demand notices.
-   - **Android:** `EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_API_KEY`. Application restriction: Android apps. Package name `com.sdvedutech.surveymobile` plus the SHA-1 of the signing certificate used for that build (debug, preview, and production certificates if they differ). API restriction: Maps SDK for Android.
-   - **iOS:** `EXPO_PUBLIC_GOOGLE_MAPS_IOS_API_KEY`. Application restriction: iOS apps. Bundle ID `com.sdvedutech.surveymobile`. API restriction: Maps SDK for iOS.
+   - **Android:** `EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_API_KEY`. Application restriction: Android apps. Package name `com.ringerlabs.surveymobile` plus the SHA-1 of the signing certificate used for that build (debug, preview, and production certificates if they differ). API restriction: Maps SDK for Android.
+   - **iOS:** `EXPO_PUBLIC_GOOGLE_MAPS_IOS_API_KEY`. Application restriction: iOS apps. Bundle ID `com.ringerlabs.surveymobile`. API restriction: Maps SDK for iOS.
 3. Put the new values only in the matching environment (Dokploy, EAS, local `.env.development` / `apps/mobile/.env`). Rebuild web and mobile so the public keys are compiled in.
 4. Confirm the old key is unused, then delete or disable it in Google Cloud Console.
 

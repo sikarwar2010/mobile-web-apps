@@ -161,7 +161,7 @@ The app targets Android and iOS only. `react-native-maps` has no web build, and 
 
 ### Development build
 
-The app contains native modules that Expo Go does not have (Clerk, maps), so it always runs in its own development build, `com.sdvedutech.surveymobile`. Expo Go is not used.
+The app contains native modules that Expo Go does not have (Clerk, maps), so it always runs in its own development build, `com.ringerlabs.surveymobile`. Expo Go is not used.
 
 `pnpm mobile:android` is the supported Android command after a Windows restart. It finds the SDK, starts ADB if needed, boots an emulator when none is connected, waits until Android finishes Direct Boot unlock, then checks that the installed APK still handles `exp+mobile://expo-development-client/` and `surveyapp://sso-callback`. It rebuilds only when the package is missing, those intents do not resolve, native inputs changed, or you pass `--rebuild`. Later runs skip Gradle.
 

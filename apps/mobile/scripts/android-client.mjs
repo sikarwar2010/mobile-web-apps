@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
-export const ANDROID_PACKAGE = "com.sdvedutech.surveymobile";
+export const ANDROID_PACKAGE = "com.ringerlabs.surveymobile";
 export const CLERK_SCHEME = "surveyapp";
 
 const NATIVE_ENV_KEYS = [

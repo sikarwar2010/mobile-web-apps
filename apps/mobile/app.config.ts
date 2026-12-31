@@ -71,7 +71,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     scheme: "surveyapp",
     userInterfaceStyle: "automatic",
     ios: {
-      bundleIdentifier: "com.sdvedutech.surveymobile",
+      bundleIdentifier: "com.ringerlabs.surveymobile",
       config: {
         googleMapsApiKey: googleMapsIosApiKey || undefined,
       },
@@ -86,7 +86,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         : {}),
     },
     android: {
-      package: "com.sdvedutech.surveymobile",
+      package: "com.ringerlabs.surveymobile",
       config: {
         googleMaps: {
           apiKey: googleMapsAndroidApiKey || undefined,

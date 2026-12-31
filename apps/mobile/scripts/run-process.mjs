@@ -31,7 +31,9 @@ function pathEntries(env) {
 function windowsExtensions(env, command) {
   if (path.extname(command)) return [""];
   const pathext = env.PATHEXT ?? env.Pathext ?? ".COM;.EXE;.BAT;.CMD";
-  return ["", ...pathext.split(";").filter(Boolean)];
+  // Match Windows command lookup: PATHEXT first. Node's Corepack install also
+  // ships an extensionless Unix `pnpm` shim that CreateProcess cannot run.
+  return [...pathext.split(";").filter(Boolean), ""];
 }
 
 function candidatePaths(command, { cwd, env, platform }) {
