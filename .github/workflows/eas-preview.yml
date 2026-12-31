@@ -18,6 +18,8 @@ jobs:
     name: Verify ownership and start Android preview APK
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
     steps:
       - name: EAS / Checkout
         uses: actions/checkout@v7
@@ -34,8 +36,6 @@ jobs:
           cache: pnpm
 
       - name: EAS / Require EXPO_TOKEN
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           set -euo pipefail
           if [ -z "${EXPO_TOKEN}" ]; then
@@ -49,21 +49,17 @@ jobs:
         with:
           eas-version: "28.5.0"
           packager: pnpm
-          token: ${{ secrets.EXPO_TOKEN }}
+          token: ${{ env.EXPO_TOKEN }}
 
       - name: EAS / Install
         run: pnpm install --frozen-lockfile
 
       - name: EAS / Verify Expo account and project
         working-directory: apps/mobile
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           set -euo pipefail
           pnpm eas:verify:remote
 
       - name: EAS / Start Android preview APK
         working-directory: apps/mobile
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: eas build --platform android --profile preview --non-interactive --no-wait
