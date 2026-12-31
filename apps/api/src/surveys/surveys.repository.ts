@@ -8,7 +8,11 @@ import { buildTenantWhere, isGeoInScope, resolveTenantScope } from "../common/ut
 import { PrismaService } from "../prisma/prisma.service.js"
 import type { CreateSurveyDto, SurveyQueryDto, UpdateSurveyDto } from "./dto/survey.dto.js"
 import type { FieldMetricsScope, SurveyorInfo, WardInfo } from "./field-metrics.js"
+import { diffSurveyFields } from "./survey-audit-diff.js"
+import { eventTypeForAction, type AuditSource } from "./survey-audit-events.js"
 import { createSurveyAuditRow } from "./survey-audit-write.js"
+import { completeIdleOrOpenSessions, recordEditSessionDiff } from "./survey-edit-session.js"
+import { fanOutSurveyNotifications } from "../notifications/notification-fanout.js"
 
 const surveyInclude = {
   floors: { orderBy: { position: "asc" as const } },
@@ -278,7 +282,8 @@ export class SurveysRepository {
 
   async createWithAudit(
     data: CreateSurveyDto & { createdById: string; assignedToId?: string; assignedAt?: Date },
-    changedBy: string
+    changedBy: string,
+    actor?: { fullName?: string | null; role?: string | null; source?: AuditSource }
   ) {
     return this.prisma.db.$transaction(async tx => {
       const survey = await tx.survey.create({
@@ -294,8 +299,13 @@ export class SurveysRepository {
       await createSurveyAuditRow(tx, {
         surveyId: survey.id,
         action: "CREATED",
+        eventType: eventTypeForAction("CREATED"),
+        source: actor?.source ?? "SYSTEM",
+        newStatus: "DRAFT",
         newValue: { surveyStatus: "DRAFT", propertyId: survey.propertyId },
         changedBy,
+        actorDisplayName: actor?.fullName ?? null,
+        actorRole: actor?.role ?? null,
       })
       return survey
     })
@@ -314,8 +324,9 @@ export class SurveysRepository {
   }
 
   /**
-   * Patch fields, bump `serverVersion`, optionally move DRAFT → IN_PROGRESS, and write audit rows
-   * in one transaction. A stale version loses with count 0.
+   * Patch fields, bump `serverVersion`, optionally move DRAFT → IN_PROGRESS.
+   * Autosave does not write a business UPDATED row; diffs merge into the edit session.
+   * A stale version loses with count 0.
    */
   async updateWithConcurrency(params: {
     id: string
@@ -324,9 +335,35 @@ export class SurveysRepository {
     changedBy: string
     fromStatus: SurveyStatus
     nextStatus?: SurveyStatus
+    previous: Record<string, unknown>
+    operationId?: string | null
+    source?: AuditSource
+    user?: AuthenticatedUser
   }) {
-    const { capturedAt, ...rest } = params.data
+    const { capturedAt, operationId: _operationId, source: _source, ...rest } = params.data
+    void _operationId
+    void _source
+    const patch: Record<string, unknown> = { ...rest }
+    if (capturedAt !== undefined) patch.capturedAt = capturedAt
+    const changes = diffSurveyFields(params.previous, patch)
+    if (changes.length === 0 && !params.nextStatus) {
+      return this.prisma.db.survey.findFirst({
+        where: { id: params.id, deletedAt: null },
+        include: surveyInclude,
+      })
+    }
+
     return this.prisma.db.$transaction(async tx => {
+      if (params.user) {
+        await completeIdleOrOpenSessions(tx, {
+          surveyId: params.id,
+          user: params.user,
+          surveyStatus: params.fromStatus,
+          exceptOperationId: params.operationId ?? undefined,
+          idleOnly: true,
+        })
+      }
+
       const updated = await tx.survey.updateMany({
         where: {
           id: params.id,
@@ -345,19 +382,28 @@ export class SurveysRepository {
         return null
       }
 
-      await createSurveyAuditRow(tx, {
-        surveyId: params.id,
-        action: "UPDATED",
-        newValue: { serverVersion: params.expectedVersion + 1 },
-        changedBy: params.changedBy,
-      })
+      if (params.operationId && changes.length > 0) {
+        await recordEditSessionDiff(tx, {
+          surveyId: params.id,
+          actorId: params.changedBy,
+          operationId: params.operationId,
+          source: params.source ?? "SYSTEM",
+          previous: params.previous,
+          patch,
+        })
+      }
       if (params.nextStatus) {
         await createSurveyAuditRow(tx, {
           surveyId: params.id,
           action: "STATUS_IN_PROGRESS",
+          eventType: null,
+          source: params.source ?? "SYSTEM",
+          previousStatus: params.fromStatus,
+          newStatus: params.nextStatus,
           oldValue: { surveyStatus: params.fromStatus },
           newValue: { surveyStatus: params.nextStatus },
           changedBy: params.changedBy,
+          actorDisplayName: params.user?.fullName ?? null,
         })
       }
 
@@ -451,6 +497,9 @@ export class SurveysRepository {
     createQcRemarks?: QcRemarkInput[]
     /** Mark every open QC remark resolved (correction resubmitted). */
     resolveOpenQcRemarks?: boolean
+    actorDisplayName?: string | null
+    actorRole?: string | null
+    source?: AuditSource
   }) {
     return this.prisma.db.$transaction(async tx => {
       const updated = await tx.survey.updateMany({
@@ -492,12 +541,28 @@ export class SurveysRepository {
         include: surveyInclude,
       })
 
-      await createSurveyAuditRow(tx, {
+      const eventType = eventTypeForAction(params.action, params.from)
+      const audit = await createSurveyAuditRow(tx, {
         surveyId: params.id,
         action: params.action,
+        eventType,
+        source: params.source ?? "SYSTEM",
+        previousStatus: params.from,
+        newStatus: params.to,
         oldValue: { surveyStatus: params.from },
         newValue: params.auditNew ?? { surveyStatus: params.to },
         changedBy: params.changedBy,
+        actorDisplayName: params.actorDisplayName ?? null,
+        actorRole: params.actorRole ?? null,
+        details: remarksFromAudit(params.auditNew),
+      })
+      await fanOutSurveyNotifications(tx, {
+        surveyId: params.id,
+        action: params.action,
+        eventType,
+        eventId: audit.id,
+        actorId: params.changedBy,
+        remarks: remarksFromAudit(params.auditNew),
       })
 
       return { current: survey, survey }
@@ -518,6 +583,11 @@ export class SurveysRepository {
       actorRole: true,
       details: true,
       sourceEventId: true,
+      eventType: true,
+      source: true,
+      operationId: true,
+      previousStatus: true,
+      newStatus: true,
       changer: { select: { id: true, fullName: true, email: true } },
     } as const
     const preMigration = {
@@ -702,15 +772,30 @@ export class SurveysRepository {
         include: surveyInclude,
       })
 
-      await createSurveyAuditRow(tx, {
+      const audit = await createSurveyAuditRow(tx, {
         surveyId: params.id,
         action: "SURVEY_ASSIGNED",
+        eventType: null,
+        source: "SYSTEM",
         oldValue: { assignedToId: params.previousAssigneeId },
         newValue: { assignedToId: params.assigneeId },
         changedBy: params.changedBy,
+      })
+      await fanOutSurveyNotifications(tx, {
+        surveyId: params.id,
+        action: "SURVEY_ASSIGNED",
+        eventType: "SURVEY_ASSIGNED",
+        eventId: audit.id,
+        actorId: params.changedBy,
       })
 
       return survey
     })
   }
+}
+
+function remarksFromAudit(value: unknown): string | null {
+  if (!value || typeof value !== "object" || !("qcRemarks" in value)) return null
+  const remarks = (value as { qcRemarks?: unknown }).qcRemarks
+  return typeof remarks === "string" && remarks.trim() ? remarks : null
 }

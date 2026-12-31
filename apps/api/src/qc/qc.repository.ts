@@ -38,7 +38,8 @@ import {
 import { buildTenantWhere, resolveTenantScope } from "../common/utils/tenant-scope.util.js"
 import { resolveWardIdAliases } from "../common/utils/ward-survey-alias.util.js"
 import { PrismaService } from "../prisma/prisma.service.js"
-import { createSurveyAuditRow } from "../surveys/survey-audit-write.js"
+import { fanOutSurveyNotifications } from "../notifications/notification-fanout.js"
+import { actorRoleFromUser, createSurveyAuditRow } from "../surveys/survey-audit-write.js"
 import { SurveysService } from "../surveys/surveys.service.js"
 import type { QcFiltersDto } from "./dto/qc-filters.dto.js"
 import type { QcRegistryQueryDto } from "./dto/qc-registry.dto.js"
@@ -749,7 +750,9 @@ export class QcRepository {
     })
   }
 
-  async qcCorrectSurvey(id: string, patch: QcSurveyCorrectionDto, changedBy: string) {
+  async qcCorrectSurvey(id: string, patch: QcSurveyCorrectionDto, userOrId: AuthenticatedUser | string) {
+    const user = typeof userOrId === "string" ? null : userOrId
+    const changedBy = typeof userOrId === "string" ? userOrId : userOrId.id
     const existing = await this.prisma.db.survey.findFirst({
       where: { id, deletedAt: null },
       include: {
@@ -1170,9 +1173,13 @@ export class QcRepository {
           })
         }
 
-        await createSurveyAuditRow(tx, {
+        const audit = await createSurveyAuditRow(tx, {
           surveyId: id,
           action: "survey.qc_corrected",
+          eventType: "QC_REVIEWED",
+          source: "WEB",
+          previousStatus: existing.surveyStatus,
+          newStatus: existing.surveyStatus,
           oldValue: oldValue,
           newValue: {
             propertyId: nextPropertyId,
@@ -1184,6 +1191,15 @@ export class QcRepository {
             swappedWithSurveyId: swapPeer?.id ?? null,
           } as Prisma.InputJsonValue,
           changedBy,
+          actorDisplayName: user?.fullName ?? null,
+          actorRole: user ? actorRoleFromUser(user.tenantRoles) : null,
+        })
+        await fanOutSurveyNotifications(tx, {
+          surveyId: id,
+          action: "survey.qc_corrected",
+          eventType: "QC_REVIEWED",
+          eventId: audit.id,
+          actorId: changedBy,
         })
 
         return tx.survey.findFirstOrThrow({

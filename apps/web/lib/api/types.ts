@@ -693,12 +693,20 @@ export interface SurveyDetails {
 }
 
 export interface SurveyAuditHistoryItem {
+  id?: string
   propertyId: string
   when: string
   action: string
+  eventType?: string | null
   actor: string
   role?: string
+  source?: string | null
   details?: string
+  previousStatus?: string | null
+  newStatus?: string | null
+  reason?: string | null
+  groupedCount?: number
+  groupedEntries?: SurveyAuditHistoryItem[]
 }
 
 export interface QcSurveyFloorEditable {
@@ -951,11 +959,13 @@ export interface NotificationItem {
   id: string
   type: string
   message: string
-  surveyId: string
+  surveyId: string | null
   propertyId: string
-  surveyStatus: string
-  changedBy: { id: string; fullName: string; email: string }
+  surveyStatus: string | null
+  createdAt?: string
   changedAt: string
+  readAt?: string | null
+  isRead?: boolean
   isOwnSurvey: boolean
 }
 

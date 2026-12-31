@@ -6,9 +6,11 @@ import { RequirePermission } from "../common/decorators/require-permission.decor
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
 import {
   AssignSurveyDto,
+  AuditHistoryQueryDto,
   BulkExportSurveysDto,
   BulkRejectSurveysDto,
   BulkSurveyIdsDto,
+  CompleteEditSessionDto,
   CreateSurveyDto,
   FieldMetricsQueryDto,
   RejectSurveyDto,
@@ -106,8 +108,22 @@ export class SurveysController {
   @Get(":id/audit-history")
   @RequirePermission(PERMISSIONS.SURVEY_VIEW)
   @ApiOperation({ summary: "Survey audit history (alias)" })
-  auditHistory(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
+  auditHistory(@Param("id") id: string, @Query() query: AuditHistoryQueryDto, @CurrentUser() user: AuthenticatedUser) {
+    if (query.page || query.eventType) {
+      return this.surveysService.getAuditHistoryPage(id, user, query)
+    }
     return this.surveysService.getAuditHistory(id, user)
+  }
+
+  @Post(":id/edit-sessions/complete")
+  @RequirePermission(PERMISSIONS.SURVEY_UPDATE)
+  @ApiOperation({ summary: "Complete an editing session and write one SURVEY_UPDATED event" })
+  completeEditSession(
+    @Param("id") id: string,
+    @Body() dto: CompleteEditSessionDto,
+    @CurrentUser() user: AuthenticatedUser
+  ) {
+    return this.surveysService.completeEditSession(id, dto, user)
   }
 
   @Post()

@@ -1,6 +1,7 @@
 "use client"
 
 import type { QcSurveyFloorEditable, QcSurveyRentalEditable } from "@/lib/api/types"
+import { useI18n } from "@/lib/i18n/i18n-provider"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@workspace/ui/components/select"
@@ -53,6 +54,7 @@ export function QcRentalEditor({
   floors?: Array<Pick<QcSurveyFloorEditable, "id" | "floorPosition">>
   onChange: (next: QcSurveyRentalEditable[]) => void
 }) {
+  const { t } = useI18n()
   const [editingIndex, setEditingIndex] = useState<number | null>(null)
   const [adding, setAdding] = useState(false)
   const [form, setForm] = useState<RentalForm>(emptyForm)
@@ -67,12 +69,12 @@ export function QcRentalEditor({
   const save = () => {
     const nameError = tenantNameError(form.tenantName)
     if (nameError) {
-      toast.error(nameError)
+      toast.error(t(nameError))
       return
     }
     const rentError = monthlyRentError(form.monthlyRent)
     if (rentError) {
-      toast.error(rentError)
+      toast.error(t(rentError))
       return
     }
     const next: QcSurveyRentalEditable = {
@@ -96,8 +98,8 @@ export function QcRentalEditor({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Tenant</TableHead>
-              <TableHead>Monthly rent</TableHead>
+              <TableHead>{t("Tenant / Renter")}</TableHead>
+              <TableHead>{t("Monthly Rent")}</TableHead>
               <TableHead>Portion</TableHead>
               <TableHead>Mobile</TableHead>
               {editMode ? <TableHead className="w-24">Actions</TableHead> : null}
@@ -108,7 +110,7 @@ export function QcRentalEditor({
               rentals.map((row, index) => (
                 <TableRow key={row.id ?? `new-${index}`}>
                   <TableCell>{row.tenantName}</TableCell>
-                  <TableCell>{row.monthlyRent ? `₹${row.monthlyRent}` : "Not disclosed"}</TableCell>
+                  <TableCell>{row.monthlyRent ? `₹${row.monthlyRent}` : t("Not disclosed")}</TableCell>
                   <TableCell>{row.rentedPortion ?? "—"}</TableCell>
                   <TableCell>{row.tenantMobile ?? "—"}</TableCell>
                   {editMode ? (
@@ -144,7 +146,7 @@ export function QcRentalEditor({
             ) : (
               <TableRow>
                 <TableCell colSpan={editMode ? 5 : 4} className="text-center text-muted-foreground">
-                  No tenant records.
+                  {t("No tenant records.")}
                 </TableCell>
               </TableRow>
             )}
@@ -161,14 +163,14 @@ export function QcRentalEditor({
       {editMode && (adding || editingIndex != null) ? (
         <div className="grid gap-3 sm:grid-cols-2">
           <Input
-            aria-label="Tenant name"
-            placeholder="Tenant name"
+            aria-label={t("Tenant Name")}
+            placeholder={t("Tenant Name")}
             value={form.tenantName}
             onChange={(e) => setForm({ ...form, tenantName: e.target.value })}
           />
           <Input
-            aria-label="Monthly rent"
-            placeholder="Monthly rent (INR)"
+            aria-label={t("Monthly Rent")}
+            placeholder={`${t("Monthly Rent")} (INR)`}
             value={form.monthlyRent}
             onChange={(e) => setForm({ ...form, monthlyRent: e.target.value })}
           />
@@ -214,7 +216,7 @@ export function QcRentalEditor({
           />
           <div className="flex gap-2 sm:col-span-2">
             <Button type="button" size="sm" onClick={save}>
-              Save tenant
+              {t("Save tenant")}
             </Button>
             <Button type="button" size="sm" variant="outline" onClick={cancel}>
               Cancel
@@ -234,7 +236,7 @@ export function QcRentalEditor({
           }}
         >
           <Plus className="size-3.5" />
-          Add tenant
+          {t("Add tenant")}
         </Button>
       ) : null}
     </div>

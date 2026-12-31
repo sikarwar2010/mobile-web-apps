@@ -83,7 +83,15 @@ describe("QcRepository.quarantineToZeroWard", () => {
       expect.any(String),
       expect.stringContaining("duplicate/quarantine"),
       "user-1",
-      expect.any(Date)
+      expect.any(Date),
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
     )
     expect(survey.propertyId).toBe("800726-001-00269-001-R")
   })

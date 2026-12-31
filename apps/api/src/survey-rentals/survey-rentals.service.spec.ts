@@ -44,6 +44,17 @@ describe("SurveyRentalsService", () => {
     })
   })
 
+  it("allows tenant details without monthly rent", async () => {
+    surveysService.assertEditableSurvey.mockResolvedValue({ id: "s1", occupancyStatus: "PARTIALLY_RENTED" })
+    repository.create.mockResolvedValue({ id: "r2", tenantName: "Sita", monthlyRent: null })
+    await expect(service.create({ surveyId: "s1", tenantName: "Sita" }, user)).resolves.toEqual({
+      id: "r2",
+      tenantName: "Sita",
+      monthlyRent: null,
+    })
+    expect(repository.create).toHaveBeenCalledWith({ surveyId: "s1", tenantName: "Sita" }, "user-1")
+  })
+
   it("rejects unauthorized survey access before writing", async () => {
     surveysService.assertEditableSurvey.mockRejectedValue(new ForbiddenException("not allowed"))
     await expect(service.create({ surveyId: "s1", tenantName: "Ravi" }, user)).rejects.toBeInstanceOf(

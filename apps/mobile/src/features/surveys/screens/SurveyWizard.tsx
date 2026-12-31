@@ -2,7 +2,8 @@ import { Button, ConfirmSheet, Notice, Screen, StatusView, Text } from "@/compon
 import { useI18n } from "@/lib/i18n"
 import { useOnline } from "@/lib/network/NetworkProvider"
 import { getApiErrorMessage } from "@/services/api/client"
-import { reopenSurvey } from "@/services/api/surveys"
+import { completeSurveyEditSession, reopenSurvey } from "@/services/api/surveys"
+import { clearEditSessionId, peekEditSessionId } from "../lib/edit-session"
 import { spacing } from "@/theme"
 import type { AuthenticatedProfile } from "@/types/user"
 import { useRouter } from "expo-router"
@@ -233,11 +234,25 @@ export function SurveyWizard({
     [saveAll, scrollToField]
   )
 
+  const finishEditSession = useCallback(async () => {
+    if (isLocal) return
+    const operationId = await peekEditSessionId(surveyId)
+    if (!operationId) return
+    try {
+      await completeSurveyEditSession(surveyId, operationId)
+      await clearEditSessionId(surveyId)
+    } catch {
+      // Session complete is best-effort; unsynced field data stays on device.
+    }
+  }, [isLocal, surveyId])
+
   const leave = useCallback(() => {
-    void saveAll().catch(() => undefined)
+    void saveAll()
+      .then(() => finishEditSession())
+      .catch(() => undefined)
     if (router.canGoBack()) router.back()
     else router.replace("/")
-  }, [router, saveAll])
+  }, [router, saveAll, finishEditSession])
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -303,6 +318,7 @@ export function SurveyWizard({
         return
       }
       const submitted = result?.status === "synced" && result.submitted
+      if (submitted) await finishEditSession()
       router.dismissTo({ pathname: "/(app)/survey", params: { [submitted ? "submitted" : "queued"]: surveyId } })
     } catch (error) {
       setConfirming(false)

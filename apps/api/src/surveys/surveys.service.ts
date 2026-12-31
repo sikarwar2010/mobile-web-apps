@@ -246,6 +246,7 @@ export class SurveysService {
     }
 
     const mappedAudits = audits.map(a => ({
+      id: "id" in a ? String((a as { id: string }).id) : undefined,
       action: a.action,
       changedAt: a.changedAt,
       changer: a.changer,
@@ -254,6 +255,12 @@ export class SurveysService {
       actorRole: "actorRole" in a ? ((a as { actorRole?: string | null }).actorRole ?? null) : null,
       details: "details" in a ? ((a as { details?: string | null }).details ?? null) : null,
       sourceEventId: "sourceEventId" in a ? ((a as { sourceEventId?: string | null }).sourceEventId ?? null) : null,
+      eventType: "eventType" in a ? ((a as { eventType?: string | null }).eventType ?? null) : null,
+      source: "source" in a ? ((a as { source?: string | null }).source ?? null) : null,
+      previousStatus: "previousStatus" in a ? ((a as { previousStatus?: string | null }).previousStatus ?? null) : null,
+      newStatus: "newStatus" in a ? ((a as { newStatus?: string | null }).newStatus ?? null) : null,
+      oldValue: "oldValue" in a ? (a as { oldValue?: unknown }).oldValue : null,
+      newValue: "newValue" in a ? (a as { newValue?: unknown }).newValue : null,
     }))
 
     const resolveActorName = await this.buildAuditActorNameResolver(legacyEvents)
@@ -264,7 +271,7 @@ export class SurveysService {
     const creatorName = createdByIsSystem ? null : (survey.createdBy?.fullName ?? null)
     const surveyorName = assignedToIsSystem ? creatorName : (survey.assignedTo?.fullName ?? creatorName)
 
-    return buildSurveyAuditHistoryFromSources({
+    const rows = buildSurveyAuditHistoryFromSources({
       propertyId: survey.propertyId,
       legacyEvents,
       audits: mappedAudits,
@@ -279,6 +286,55 @@ export class SurveysService {
         creatorName,
         surveyorName,
       },
+    })
+    return rows
+  }
+
+  async getAuditHistoryPage(
+    idOrPropertyId: string,
+    user: AuthenticatedUser,
+    query: { page?: number; limit?: number; eventType?: string }
+  ) {
+    const rows = await this.getAuditHistory(idOrPropertyId, user)
+    const filtered = query.eventType
+      ? rows.filter(row => row.eventType === query.eventType || row.action === query.eventType)
+      : rows
+    const page = query.page ?? 1
+    const limit = query.limit ?? 20
+    const start = (page - 1) * limit
+    return {
+      items: filtered.slice(start, start + limit),
+      meta: {
+        total: filtered.length,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(filtered.length / limit)),
+      },
+    }
+  }
+
+  async completeEditSession(id: string, dto: { operationId: string; source?: string }, user: AuthenticatedUser) {
+    const survey = await this.surveysRepository.findById(id, user)
+    const { completeEditSession } = await import("./survey-edit-session.js")
+    return this.prisma.db.$transaction(async tx => {
+      return completeEditSession(tx, {
+        surveyId: survey.id,
+        operationId: dto.operationId,
+        user,
+        source: dto.source === "MOBILE" || dto.source === "WEB" || dto.source === "IMPORT" ? dto.source : "SYSTEM",
+        surveyStatus: survey.surveyStatus,
+      })
+    })
+  }
+
+  async completeOpenEditSessions(id: string, user: AuthenticatedUser, surveyStatus: string) {
+    const { completeIdleOrOpenSessions } = await import("./survey-edit-session.js")
+    await this.prisma.db.$transaction(async tx => {
+      await completeIdleOrOpenSessions(tx, {
+        surveyId: id,
+        user,
+        surveyStatus,
+      })
     })
   }
 
@@ -352,7 +408,12 @@ export class SurveysService {
     try {
       const survey = await this.surveysRepository.createWithAudit(
         { ...dto, createdById: user.id, assignedToId: user.id, assignedAt: new Date() },
-        user.id
+        user.id,
+        {
+          fullName: user.fullName,
+          role: user.tenantRoles.find(role => role.isActive)?.roleName ?? null,
+          source: "SYSTEM",
+        }
       )
       this.logger.log(`Survey created ${survey.id} by ${user.id}`)
       return survey
@@ -412,7 +473,7 @@ export class SurveysService {
       propertyUse,
     })
     // The client must not choose propertyId. Write it only when the server can derive it.
-    const { propertyId: _clientPropertyId, ...dtoWithoutPropertyId } = dto
+    const { propertyId: _clientPropertyId, operationId, source, ...dtoWithoutPropertyId } = dto
     void _clientPropertyId
     const geographicWardNumber =
       savedWard && dto.wardId && !isZeroWardKind(savedWard.kind) ? (savedWard.wardNumber ?? "").trim() : ""
@@ -447,6 +508,10 @@ export class SurveysService {
         changedBy: user.id,
         fromStatus: survey.surveyStatus,
         nextStatus,
+        previous: survey,
+        operationId: operationId ?? null,
+        source: source ?? "WEB",
+        user,
       })
       if (!updated) {
         throw new ConflictException("Survey was updated by another request. Refresh and try again.")
@@ -538,6 +603,8 @@ export class SurveysService {
       })
     }
 
+    await this.completeOpenEditSessions(id, user, survey.surveyStatus)
+
     const { survey: updated } = await this.surveysRepository.transitionStatus({
       id,
       from: survey.surveyStatus,
@@ -551,6 +618,8 @@ export class SurveysService {
         qcStatus: "PENDING",
       },
       resolveOpenQcRemarks: survey.surveyStatus === "REOPENED",
+      actorDisplayName: user.fullName,
+      actorRole: user.tenantRoles.find(role => role.isActive)?.roleName ?? null,
     })
     this.logger.log(`Survey status SUBMITTED ${id}`)
     return updated
@@ -589,6 +658,8 @@ export class SurveysService {
         qcStatus: "APPROVED",
       },
       auditNew: { surveyStatus: "APPROVED", qcStatus: "APPROVED" },
+      actorDisplayName: user.fullName,
+      actorRole: user.tenantRoles.find(role => role.isActive)?.roleName ?? null,
     })
     this.logger.log(`Survey status APPROVED ${id}`)
     return updated
@@ -625,6 +696,8 @@ export class SurveysService {
         ...(dto.corrections?.length ? { corrections: correctionsAuditValue(dto.corrections) } : {}),
       },
       createQcRemarks: buildQcRemarkRows(dto),
+      actorDisplayName: user.fullName,
+      actorRole: user.tenantRoles.find(role => role.isActive)?.roleName ?? null,
     })
     this.logger.log(`Survey status REJECTED ${id}`)
     return updated
@@ -820,6 +893,8 @@ export class SurveysService {
       to: "REOPENED",
       changedBy: user.id,
       action: "REOPENED",
+      actorDisplayName: user.fullName,
+      actorRole: user.tenantRoles.find(role => role.isActive)?.roleName ?? null,
     })
     this.logger.log(`Survey status REOPENED ${id}`)
     return updated

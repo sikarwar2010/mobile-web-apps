@@ -44,6 +44,19 @@ yarn-error.log*
 !.env.development.example
 !.env.production.example
 
+# Android / iOS signing and store credentials
+*.jks
+*.keystore
+*.p12
+*.p8
+*.mobileprovision
+*.pem
+keystore.properties
+**/key.properties
+google-play-service-account.json
+credentials.json
+.eas/
+
 # Native Firebase / Google service configs (contain project-specific IDs; keep out of git)
 **/google-services.json
 **/GoogleService-Info.plist
@@ -68,6 +81,10 @@ next-env.d.ts
 infra/terraform/envs/**/terraform.tfvars
 !infra/terraform/envs/**/terraform.tfvars.example
 .terraform.lock.hcl
+
+# secret-scan artifacts (may contain redacted finding metadata)
+.gitleaks-report.json
+.gitleaks-c486.json
 
 # superpowers agent reports
 .superpowers/

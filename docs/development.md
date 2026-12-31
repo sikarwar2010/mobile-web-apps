@@ -21,7 +21,7 @@ Going through `turbo` generates the Prisma client and builds the shared packages
 
 ## Environment files
 
-The API, worker, web app and database scripts read env files from the repository root. For local work use `.env.development`; `.env.local` overrides it. No env file with real values belongs in Git.
+The API, worker, web app and database scripts read env files from the repository root. For local work use `.env.development`; `.env.local` overrides it. No env file with real values belongs in Git. Templates, EAS, Dokploy, and rotation are documented in [environment secrets](environment-secrets.md).
 
 | Template                                  | Copy to                            |
 | ----------------------------------------- | ---------------------------------- |

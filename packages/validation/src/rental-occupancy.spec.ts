@@ -52,6 +52,7 @@ describe("rental occupancy totals", () => {
 
   it("keeps missing monthly rent null on imported tenant rows", () => {
     expect(importedRentalFromRow({ "Tenant Name": "Ravi" })?.monthlyRent).toBeNull()
+    expect(importedRentalFromRow({ "किराएदार का नाम": "रवि", "मासिक किराया": "4500" })?.tenantName).toBe("रवि")
     expect(importedRentalsFromSurveyRow({ "Tenant Name": "A; B", "Monthly Rent": "6000; 4500" })).toHaveLength(2)
     expect(resolveImportedOccupancy("Not recorded", 1)).toBe("PARTIALLY_RENTED")
   })

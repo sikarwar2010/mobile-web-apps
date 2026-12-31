@@ -6,6 +6,7 @@ import { SurveyViewSkeleton } from "@/components/surveys/survey-view-skeleton"
 import { useSurveyAuditHistory, useSurveyDetails } from "@/hooks/use-api"
 import { getApiErrorMessage } from "@/lib/api/client"
 import { useAuthStore } from "@/stores/app-store"
+import { useState } from "react"
 
 /**
  * Pro Max read-only Survey View page composition.
@@ -14,9 +15,16 @@ import { useAuthStore } from "@/stores/app-store"
 export function SurveyViewPage({ propertyId }: { propertyId: string }) {
   const hasPermission = useAuthStore((s) => s.hasPermission)
   const canView = hasPermission("survey:view")
+  const [auditPage, setAuditPage] = useState(1)
+  const [auditEventType, setAuditEventType] = useState("")
 
   const detailsQuery = useSurveyDetails(propertyId, Boolean(canView))
-  const auditQuery = useSurveyAuditHistory(propertyId, Boolean(canView) && Boolean(propertyId))
+  const auditQuery = useSurveyAuditHistory(
+    propertyId,
+    Boolean(canView) && Boolean(propertyId),
+    auditPage,
+    auditEventType
+  )
 
   if (!canView) {
     return (
@@ -40,9 +48,17 @@ export function SurveyViewPage({ propertyId }: { propertyId: string }) {
   return (
     <SurveyViewContent
       survey={detailsQuery.data}
-      audits={auditQuery.data ?? []}
+      audits={auditQuery.data?.items ?? []}
       auditStatus={auditQuery.isLoading ? "loading" : auditQuery.isError ? "error" : "success"}
       auditErrorMessage={auditQuery.isError ? getApiErrorMessage(auditQuery.error) : null}
+      auditEventType={auditEventType}
+      auditPage={auditPage}
+      auditTotalPages={auditQuery.data?.meta.totalPages ?? 1}
+      onAuditEventTypeChange={(value) => {
+        setAuditEventType(value)
+        setAuditPage(1)
+      }}
+      onAuditPageChange={setAuditPage}
     />
   )
 }

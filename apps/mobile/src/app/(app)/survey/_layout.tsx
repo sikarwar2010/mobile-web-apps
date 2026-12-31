@@ -1,4 +1,5 @@
 import { Icon } from "@/components/ui"
+import { useUnreadNotificationCount } from "@/features/inbox/use-notifications"
 import { tabIcon, useTabBarOptions } from "@/components/ui/tab-options"
 import { WithProfile } from "@/features/auth/session/WithProfile"
 import { useOfflineReferenceData } from "@/features/surveys/hooks/queries"
@@ -15,6 +16,8 @@ export default function SurveyTabsLayout() {
   const { t } = useI18n()
   const tabBarOptions = useTabBarOptions()
   const router = useRouter()
+  const unread = useUnreadNotificationCount()
+  const unreadCount = unread.data ?? 0
   return (
     <WithProfile home="/(app)/survey">
       {(profile) => {
@@ -57,7 +60,14 @@ export default function SurveyTabsLayout() {
                 name="team"
                 options={{ title: t("Team"), tabBarIcon: tabIcon("groups"), ...supervisorOnly }}
               />
-              <Tabs.Screen name="inbox" options={{ title: t("Inbox"), tabBarIcon: tabIcon("inbox") }} />
+              <Tabs.Screen
+                name="inbox"
+                options={{
+                  title: t("Inbox"),
+                  tabBarIcon: tabIcon("inbox"),
+                  tabBarBadge: unreadCount > 0 ? unreadCount : undefined,
+                }}
+              />
               <Tabs.Screen name="profile" options={{ title: t("Profile"), tabBarIcon: tabIcon("person") }} />
             </Tabs>
           </>

@@ -15,6 +15,7 @@ export const EXPECTED_EAS_PROJECT_ID = "53453590-e236-449b-bb48-4a79c575ed2d";
 export const EXPECTED_ANDROID_PACKAGE = "com.ringerlabs.surveymobile";
 export const EXPECTED_IOS_BUNDLE = "com.ringerlabs.surveymobile";
 export const EXPECTED_SLUG = "mobile";
+export const EXPECTED_SCHEME = "surveyapp";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const MOBILE_ROOT = path.resolve(SCRIPT_DIR, "..");
@@ -47,6 +48,7 @@ export function readMobileAppConfig(mobileRoot = MOBILE_ROOT) {
     androidPackage: matchQuoted(source, "package"),
     iosBundle: matchQuoted(source, "bundleIdentifier"),
     projectId: matchQuoted(source, "projectId"),
+    scheme: matchQuoted(source, "scheme"),
   };
 }
 
@@ -77,6 +79,9 @@ export function collectConfigErrors({
   }
   if (config.slug !== EXPECTED_SLUG) {
     errors.push(`slug must be "${EXPECTED_SLUG}" (got "${config.slug || "unset"}").`);
+  }
+  if (config.scheme !== EXPECTED_SCHEME) {
+    errors.push(`scheme must be "${EXPECTED_SCHEME}" (got "${config.scheme || "unset"}").`);
   }
   if (config.androidPackage !== EXPECTED_ANDROID_PACKAGE) {
     errors.push(

@@ -259,6 +259,8 @@ export type SurveyPatch = Partial<Omit<SurveyEditableFields, DecimalField>> &
     /** Sent with plot/plinth square feet. Not an editable form field. */
     plotAreaSqMeter?: number | null
     plinthAreaSqMeter?: number | null
+    operationId?: string
+    source?: "MOBILE" | "WEB" | "IMPORT" | "SYSTEM"
   }
 
 export type CursorPage<T> = {

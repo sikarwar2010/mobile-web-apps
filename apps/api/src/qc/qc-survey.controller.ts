@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Param, Post } from "@nestjs/common"
+import { Body, Controller, Get, Param, Post, Query } from "@nestjs/common"
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger"
 import { PERMISSIONS } from "../common/constants/permissions.js"
 import { CurrentUser } from "../common/decorators/current-user.decorator.js"
 import { RequirePermission } from "../common/decorators/require-permission.decorator.js"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
+import { AuditHistoryQueryDto } from "../surveys/dto/survey.dto.js"
 import { QcSurveyActionDto } from "./dto/qc-survey-action.dto.js"
 import { QcService } from "./qc.service.js"
 
@@ -23,8 +24,12 @@ export class QcSurveyController {
   @Get("survey/:id/audit-history")
   @RequirePermission(PERMISSIONS.SURVEY_APPROVE)
   @ApiOperation({ summary: "QC Review Detail — audit history timeline" })
-  getAuditHistory(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
-    return this.qcService.getAuditHistory(id, user)
+  getAuditHistory(
+    @Param("id") id: string,
+    @Query() query: AuditHistoryQueryDto,
+    @CurrentUser() user: AuthenticatedUser
+  ) {
+    return this.qcService.getAuditHistory(id, user, query)
   }
 
   @Post("survey/:id/action")

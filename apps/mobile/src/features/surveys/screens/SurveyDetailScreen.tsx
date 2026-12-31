@@ -45,7 +45,7 @@ const HISTORY_LABELS: Record<string, string> = {
 }
 
 /** The history endpoint sends dates already formatted, and "—" where it has no value. */
-function filledText(value: string | null): string | undefined {
+function filledText(value: string | null | undefined): string | undefined {
   return value && value !== "—" ? value : undefined
 }
 
@@ -187,7 +187,7 @@ export function SurveyDetailScreen({ surveyId, profile }: { surveyId: string; pr
                   key={`${row.when}-${index}`}
                   title={t(HISTORY_LABELS[row.action] ?? row.action)}
                   subtitle={filledText(row.details)}
-                  meta={[row.actor, row.role, row.when].filter(filledText).join(" · ")}
+                  meta={[row.actor, row.role, row.source, row.when].filter(filledText).join(" · ")}
                 />
               ))}
             </ListGroup>

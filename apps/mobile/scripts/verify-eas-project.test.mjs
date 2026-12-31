@@ -22,6 +22,7 @@ function writeFixture({ owner = EXPECTED_EAS_OWNER, projectId = EXPECTED_EAS_PRO
 export default {
   slug: "mobile",
   owner: "${owner}",
+  scheme: "surveyapp",
   ios: { bundleIdentifier: "${EXPECTED_IOS_BUNDLE}" },
   android: { package: "${EXPECTED_ANDROID_PACKAGE}" },
   extra: { eas: { projectId: "${projectId}" } },

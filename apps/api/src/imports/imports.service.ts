@@ -70,6 +70,7 @@ import { isGeoInScope, resolveTenantScope, userHasAdminRole } from "../common/ut
 import { JobsService } from "../jobs/jobs.service.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import { StorageService } from "../storage/storage.service.js"
+import { fanOutSurveyNotifications } from "../notifications/notification-fanout.js"
 import { createSurveyAuditRow } from "../surveys/survey-audit-write.js"
 import {
   findWorkbookDuplicates,
@@ -739,16 +740,20 @@ export class ImportsService {
               await createSurveyAuditRow(tx, {
                 surveyId,
                 action: "IMPORT_UPDATED",
+                source: "IMPORT",
                 newValue: { propertyId: item.propertyId },
                 changedBy: user.id,
+                actorDisplayName: user.fullName,
               })
             } else {
               const createdSurvey = await tx.survey.create({ data: item.data })
               surveyId = createdSurvey.id
               created = true
-              await createSurveyAuditRow(tx, {
+              const audit = await createSurveyAuditRow(tx, {
                 surveyId,
                 action: "IMPORTED",
+                eventType: "SURVEY_IMPORTED",
+                source: "IMPORT",
                 newValue: {
                   propertyId: item.propertyId,
                   sheetPropertyId: item.sheetPropertyId,
@@ -756,6 +761,14 @@ export class ImportsService {
                   occurrence: item.occurrence,
                 },
                 changedBy: user.id,
+                actorDisplayName: user.fullName,
+              })
+              await fanOutSurveyNotifications(tx, {
+                surveyId,
+                action: "IMPORTED",
+                eventType: "SURVEY_IMPORTED",
+                eventId: audit.id,
+                actorId: user.id,
               })
             }
 

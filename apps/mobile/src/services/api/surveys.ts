@@ -73,8 +73,17 @@ export function createSurvey(input: CreateSurveyInput): Promise<SurveyRecord> {
   return apiPost("/surveys", input)
 }
 
-export function patchSurvey(id: string, patch: SurveyPatch): Promise<SurveyRecord> {
-  return apiPatch(`/surveys/${encodeURIComponent(id)}`, patch)
+export async function patchSurvey(id: string, patch: SurveyPatch): Promise<SurveyRecord> {
+  const { getOrCreateEditSessionId } = await import("@/features/surveys/lib/edit-session")
+  const operationId = patch.operationId ?? (await getOrCreateEditSessionId(id))
+  return apiPatch(`/surveys/${encodeURIComponent(id)}`, { ...patch, operationId, source: "MOBILE" })
+}
+
+export function completeSurveyEditSession(id: string, operationId: string): Promise<{ written: boolean }> {
+  return apiPost(`/surveys/${encodeURIComponent(id)}/edit-sessions/complete`, {
+    operationId,
+    source: "MOBILE",
+  })
 }
 
 export function submitSurvey(id: string): Promise<SurveyRecord> {
@@ -91,10 +100,15 @@ export type SurveyHistoryRow = {
   actor: string | null
   role: string | null
   details: string | null
+  source?: string | null
+  reason?: string | null
 }
 
-export function getSurveyAuditHistory(id: string): Promise<SurveyHistoryRow[]> {
-  return apiGet(`/surveys/${encodeURIComponent(id)}/audit-history`)
+export async function getSurveyAuditHistory(id: string): Promise<SurveyHistoryRow[]> {
+  const data = await apiGet<SurveyHistoryRow[] | { items: SurveyHistoryRow[] }>(
+    `/surveys/${encodeURIComponent(id)}/audit-history`
+  )
+  return Array.isArray(data) ? data : (data.items ?? [])
 }
 
 export function approveSurvey(id: string): Promise<SurveyRecord> {
@@ -172,16 +186,21 @@ export type CreateSurveyRentalInput = RentalWrite & {
   surveyId: string
 }
 
-export function createSurveyRental(input: CreateSurveyRentalInput): Promise<SurveyRental> {
-  return apiPost("/survey-rentals", input)
+export async function createSurveyRental(input: CreateSurveyRentalInput): Promise<SurveyRental> {
+  const { getOrCreateEditSessionId } = await import("@/features/surveys/lib/edit-session")
+  const operationId = await getOrCreateEditSessionId(input.surveyId)
+  return apiPost("/survey-rentals", { ...input, operationId })
 }
 
-export function updateSurveyRental(id: string, input: RentalWrite): Promise<SurveyRental> {
+export async function updateSurveyRental(id: string, input: RentalWrite): Promise<SurveyRental> {
   return apiPatch(`/survey-rentals/${encodeURIComponent(id)}`, input)
 }
 
-export function deleteSurveyRental(id: string): Promise<unknown> {
-  return apiDelete(`/survey-rentals/${encodeURIComponent(id)}`)
+export async function deleteSurveyRental(id: string, surveyId?: string): Promise<unknown> {
+  if (!surveyId) return apiDelete(`/survey-rentals/${encodeURIComponent(id)}`)
+  const { getOrCreateEditSessionId } = await import("@/features/surveys/lib/edit-session")
+  const operationId = await getOrCreateEditSessionId(surveyId)
+  return apiDelete(`/survey-rentals/${encodeURIComponent(id)}?operationId=${encodeURIComponent(operationId)}`)
 }
 
 export type UploadPhotoInput = {

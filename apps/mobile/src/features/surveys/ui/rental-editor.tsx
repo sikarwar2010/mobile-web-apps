@@ -107,7 +107,7 @@ export function RentalEditor({
   const saveDraft = async (id: string | null) => {
     const problem = validateDraft(draft)
     if (problem) {
-      setError(problem)
+      setError(t(problem))
       return
     }
     setBusy(true)

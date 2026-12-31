@@ -18,6 +18,7 @@ function expectedWhen(isoUtc: string): string {
     hour: "2-digit",
     minute: "2-digit",
     hour12: true,
+    timeZone: "Asia/Kolkata",
   })
 }
 
@@ -243,28 +244,54 @@ describe("survey audit history mapping", () => {
     expect(rows.some(r => r.actor === "Tarun sikarwar")).toBe(false)
   })
 
-  it("drops import seeds and uses lifecycle actors instead of importer name", () => {
+  it("shows imported surveys as a business event and hides import-retry noise", () => {
     const rows = buildSurveyAuditHistoryFromSources({
       propertyId: "PROP-1",
       legacyEvents: [],
       audits: [
         {
           action: "IMPORTED",
+          eventType: "SURVEY_IMPORTED",
           changedAt: new Date("2026-07-29T10:00:00.000Z"),
           changer: { fullName: "Migration Admin" },
         },
+        {
+          action: "IMPORT_UPDATED",
+          changedAt: new Date("2026-07-29T10:01:00.000Z"),
+          changer: { fullName: "Migration Admin" },
+        },
       ],
-      lifecycle: {
-        rowCreatedAt: new Date("2026-07-29T10:00:00.000Z"),
-        capturedAt: new Date("2026-05-30T10:00:00.000Z"),
-        submittedAt: new Date("2026-06-02T08:00:00.000Z"),
-        creatorName: "Surveyor One",
-        surveyorName: "Surveyor One",
-      },
     })
-    expect(rows.map(r => r.action)).toEqual(["Submitted", "Created"])
-    expect(rows.every(r => r.actor === "Surveyor One")).toBe(true)
-    expect(rows.some(r => r.actor === "Migration Admin")).toBe(false)
+    expect(rows.map(r => r.action)).toEqual(["Imported"])
+    expect(rows[0]?.actor).toBe("Migration Admin")
+  })
+
+  it("groups consecutive legacy UPDATED rows for the same actor", () => {
+    const rows = buildSurveyAuditHistoryFromSources({
+      propertyId: "PROP-1",
+      legacyEvents: [],
+      audits: [
+        {
+          action: "UPDATED",
+          changedAt: new Date("2026-07-29T10:00:00.000Z"),
+          changer: { fullName: "Surveyor One" },
+        },
+        {
+          action: "UPDATED",
+          changedAt: new Date("2026-07-29T10:02:00.000Z"),
+          changer: { fullName: "Surveyor One" },
+        },
+        {
+          action: "CREATED",
+          changedAt: new Date("2026-07-29T09:00:00.000Z"),
+          changer: { fullName: "Surveyor One" },
+        },
+      ],
+    })
+    const updated = rows.find(row => row.eventType === "SURVEY_UPDATED")
+    expect(updated?.groupedCount).toBe(2)
+    expect(updated?.groupedEntries).toHaveLength(2)
+    expect(rows.some(row => row.action === "Created")).toBe(true)
   })
 
   it("formats known Convex verbs", () => {

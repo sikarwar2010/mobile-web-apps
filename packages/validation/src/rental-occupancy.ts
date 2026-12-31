@@ -148,9 +148,9 @@ function firstImportValue(row: Record<string, string | undefined>, keys: string[
 
 /** Parse one optional rental row. Missing tenant name yields null so legacy workbooks stay valid. */
 export function importedRentalFromRow(row: Record<string, string | undefined>): ImportedRental | null {
-  const tenantName = firstImportValue(row, ["Tenant Name", "Tenant"])
+  const tenantName = firstImportValue(row, ["Tenant Name", "Tenant", "किराएदार का नाम", "किराएदार"])
   if (!tenantName) return null
-  const monthlyRaw = firstImportValue(row, ["Monthly Rent", "Rent"])
+  const monthlyRaw = firstImportValue(row, ["Monthly Rent", "Rent", "मासिक किराया"])
   return {
     tenantName,
     monthlyRent: monthlyRaw && monthlyRentError(monthlyRaw) === null ? monthlyRaw : null,
@@ -163,9 +163,9 @@ export function importedRentalFromRow(row: Record<string, string | undefined>): 
 
 /** Inline Surveys-sheet tenant columns. Semicolon-separated names support multiple tenants. */
 export function importedRentalsFromSurveyRow(row: Record<string, string | undefined>): ImportedRental[] {
-  const names = firstImportValue(row, ["Tenant Name", "Tenant Names", "Tenant"])
+  const names = firstImportValue(row, ["Tenant Name", "Tenant Names", "Tenant", "किराएदार का नाम", "किराएदार"])
   if (!names) return []
-  const rents = (firstImportValue(row, ["Monthly Rent"]) ?? "").split(";")
+  const rents = (firstImportValue(row, ["Monthly Rent", "मासिक किराया"]) ?? "").split(";")
   const portions = (firstImportValue(row, ["Rented Portion"]) ?? "").split(";")
   const mobiles = (firstImportValue(row, ["Tenant Mobile"]) ?? "").split(";")
   return names

@@ -525,6 +525,8 @@ model User {
   rolesAssigned       UserTenantRole[] @relation("UserTenantRoleAssigner")
   rolesDeactivated    UserTenantRole[] @relation("UserTenantRoleDeactivator")
   surveyAuditsChanged SurveyAudit[]    @relation("SurveyAuditChangedBy")
+  surveyEditSessions  SurveyEditSession[] @relation("SurveyEditSessionActor")
+  notifications       Notification[]   @relation("NotificationRecipient")
   securityAuditsActor SecurityAudit[]  @relation("SecurityAuditActor")
   importJobsCreated   ImportJob[]      @relation("ImportJobCreatedBy")
   exportJobsCreated   ExportJob[]      @relation("ExportJobCreatedBy")
@@ -766,6 +768,8 @@ model Survey {
   photos         Photo[]
   rentals        SurveyRental[]
   audits         SurveyAudit[]
+  editSessions   SurveyEditSession[]
+  notifications  Notification[]
   qcRemarkThread QcRemark[]
 
   // Active uniqueness of (ulbId, propertyId, assessmentYear) is enforced by a
@@ -940,6 +944,14 @@ model SurveyAudit {
   actorDisplayName String?
   actorRole        String?
   details          String?
+  /// Business event name (SURVEY_CREATED, SURVEY_UPDATED, …). Legacy rows may be null.
+  eventType        String?
+  /// MOBILE | WEB | IMPORT | SYSTEM
+  source           String?
+  /// Client editing-session / retry idempotency key. Unique per survey when set.
+  operationId      String?
+  previousStatus   String?
+  newStatus        String?
 
   survey  Survey @relation(fields: [surveyId], references: [id], onDelete: Restrict)
   changer User   @relation("SurveyAuditChangedBy", fields: [changedBy], references: [id], onDelete: Restrict)
@@ -948,7 +960,49 @@ model SurveyAudit {
   @@index([changedBy])
   @@index([changedAt])
   @@index([surveyId, changedAt])
+  @@index([eventType, changedAt])
   @@map("survey_audits")
+}
+
+/// In-progress survey edit. Autosave merges diffs here; one SURVEY_UPDATED is written on complete.
+model SurveyEditSession {
+  id             String    @id @default(cuid())
+  surveyId       String
+  actorId        String
+  operationId    String    @unique
+  source         String
+  changedFields  Json
+  startedAt      DateTime  @default(now())
+  lastActivityAt DateTime  @default(now())
+  completedAt    DateTime?
+
+  survey Survey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  actor  User   @relation("SurveyEditSessionActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([surveyId, actorId, completedAt])
+  @@index([lastActivityAt])
+  @@map("survey_edit_sessions")
+}
+
+/// Per-user inbox row generated from a committed business event. Read state is persisted.
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String
+  surveyId  String?
+  message   String
+  /// Idempotency key, typically the SurveyAudit id or import job id.
+  eventId   String
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user   User    @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  survey Survey? @relation(fields: [surveyId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, eventId])
+  @@index([userId, readAt, createdAt])
+  @@index([surveyId])
+  @@map("notifications")
 }
 
 /// Immutable security / RBAC audit trail.

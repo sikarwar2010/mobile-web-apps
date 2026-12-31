@@ -61,7 +61,10 @@ export class QcService {
     return refreshSurveyPhotoUrls(this.storageService, detail, row.photos, this.logger, 14_400)
   }
 
-  getAuditHistory(id: string, user: AuthenticatedUser) {
+  getAuditHistory(id: string, user: AuthenticatedUser, query?: { page?: number; limit?: number; eventType?: string }) {
+    if (query?.page || query?.eventType) {
+      return this.surveysService.getAuditHistoryPage(id, user, query)
+    }
     return this.surveysService.getAuditHistory(id, user)
   }
 
@@ -103,7 +106,8 @@ export class QcService {
           throw new BadRequestException("Correction patch is required for correct action")
         }
         await this.assertCorrectionScope(survey, dto.patch, user)
-        const updated = await this.qcRepository.qcCorrectSurvey(survey.id, dto.patch, user.id)
+        await this.surveysService.completeOpenEditSessions(survey.id, user, survey.surveyStatus)
+        const updated = await this.qcRepository.qcCorrectSurvey(survey.id, dto.patch, user)
         const detail: QcSurveyDetailDto = {
           ...mapSurveyToDetailsDto(updated),
           editable: mapQcEditable(updated),
@@ -155,6 +159,8 @@ export class QcService {
           surveyStatus: "SUBMITTED",
           qcStatus: "PENDING",
         },
+        actorDisplayName: user.fullName,
+        actorRole: user.tenantRoles.find(role => role.isActive)?.roleName ?? null,
       })
       return survey
     }

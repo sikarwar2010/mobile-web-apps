@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common"
 import { Prisma } from "@workspace/database"
 import { PrismaService } from "../prisma/prisma.service.js"
+import { recordRentalSessionChange } from "../surveys/survey-edit-session.js"
 import { createSurveyAuditRow } from "../surveys/survey-audit-write.js"
 import type { CreateSurveyRentalDto, UpdateSurveyRentalDto } from "./dto/survey-rental.dto.js"
 
@@ -38,26 +39,34 @@ export class SurveyRentalsRepository {
   }
 
   async create(dto: CreateSurveyRentalDto, actorId: string) {
+    const { operationId, ...fields } = dto
     return this.prisma.db.$transaction(async tx => {
       const created = await tx.surveyRental.create({
         data: {
-          surveyId: dto.surveyId,
-          tenantName: dto.tenantName.trim(),
-          monthlyRent: toDecimal(dto.monthlyRent ?? null) ?? null,
-          rentedPortion: dto.rentedPortion?.trim() || null,
-          floorId: dto.floorId || null,
-          tenantMobile: dto.tenantMobile?.trim() || null,
-          tenancyStartDate: dto.tenancyStartDate ? new Date(dto.tenancyStartDate) : null,
-          remarks: dto.remarks?.trim() || null,
+          surveyId: fields.surveyId,
+          tenantName: fields.tenantName.trim(),
+          monthlyRent: toDecimal(fields.monthlyRent ?? null) ?? null,
+          rentedPortion: fields.rentedPortion?.trim() || null,
+          floorId: fields.floorId || null,
+          tenantMobile: fields.tenantMobile?.trim() || null,
+          tenancyStartDate: fields.tenancyStartDate ? new Date(fields.tenancyStartDate) : null,
+          remarks: fields.remarks?.trim() || null,
           createdById: actorId,
           updatedById: actorId,
         },
       })
       await createSurveyAuditRow(tx, {
-        surveyId: dto.surveyId,
+        surveyId: fields.surveyId,
         action: "RENTAL_CREATED",
         changedBy: actorId,
         newValue: { id: created.id, tenantName: created.tenantName },
+      })
+      await recordRentalSessionChange(tx, {
+        surveyId: fields.surveyId,
+        actorId,
+        operationId: operationId ?? null,
+        source: "SYSTEM",
+        summary: { field: `rental:${created.id}`, from: null, to: created.tenantName },
       })
       return created
     })
@@ -65,19 +74,20 @@ export class SurveyRentalsRepository {
 
   async update(id: string, dto: UpdateSurveyRentalDto, actorId: string) {
     const existing = await this.findById(id)
+    const { operationId, ...fields } = dto
     return this.prisma.db.$transaction(async tx => {
       const updated = await tx.surveyRental.update({
         where: { id },
         data: {
-          ...(dto.tenantName !== undefined ? { tenantName: dto.tenantName.trim() } : {}),
-          ...(dto.monthlyRent !== undefined ? { monthlyRent: toDecimal(dto.monthlyRent) ?? null } : {}),
-          ...(dto.rentedPortion !== undefined ? { rentedPortion: dto.rentedPortion?.trim() || null } : {}),
-          ...(dto.floorId !== undefined ? { floorId: dto.floorId || null } : {}),
-          ...(dto.tenantMobile !== undefined ? { tenantMobile: dto.tenantMobile?.trim() || null } : {}),
-          ...(dto.tenancyStartDate !== undefined
-            ? { tenancyStartDate: dto.tenancyStartDate ? new Date(dto.tenancyStartDate) : null }
+          ...(fields.tenantName !== undefined ? { tenantName: fields.tenantName.trim() } : {}),
+          ...(fields.monthlyRent !== undefined ? { monthlyRent: toDecimal(fields.monthlyRent) ?? null } : {}),
+          ...(fields.rentedPortion !== undefined ? { rentedPortion: fields.rentedPortion?.trim() || null } : {}),
+          ...(fields.floorId !== undefined ? { floorId: fields.floorId || null } : {}),
+          ...(fields.tenantMobile !== undefined ? { tenantMobile: fields.tenantMobile?.trim() || null } : {}),
+          ...(fields.tenancyStartDate !== undefined
+            ? { tenancyStartDate: fields.tenancyStartDate ? new Date(fields.tenancyStartDate) : null }
             : {}),
-          ...(dto.remarks !== undefined ? { remarks: dto.remarks?.trim() || null } : {}),
+          ...(fields.remarks !== undefined ? { remarks: fields.remarks?.trim() || null } : {}),
           updatedById: actorId,
         },
       })
@@ -88,11 +98,18 @@ export class SurveyRentalsRepository {
         oldValue: { id: existing.id, tenantName: existing.tenantName },
         newValue: { id: updated.id, tenantName: updated.tenantName },
       })
+      await recordRentalSessionChange(tx, {
+        surveyId: existing.surveyId,
+        actorId,
+        operationId: operationId ?? null,
+        source: "SYSTEM",
+        summary: { field: `rental:${updated.id}`, from: existing.tenantName, to: updated.tenantName },
+      })
       return updated
     })
   }
 
-  async delete(id: string, actorId: string) {
+  async delete(id: string, actorId: string, operationId?: string | null) {
     const existing = await this.findById(id)
     return this.prisma.db.$transaction(async tx => {
       await tx.surveyRental.delete({ where: { id } })
@@ -101,6 +118,13 @@ export class SurveyRentalsRepository {
         action: "RENTAL_DELETED",
         changedBy: actorId,
         oldValue: { id: existing.id, tenantName: existing.tenantName },
+      })
+      await recordRentalSessionChange(tx, {
+        surveyId: existing.surveyId,
+        actorId,
+        operationId: operationId ?? null,
+        source: "SYSTEM",
+        summary: { field: `rental:${existing.id}`, from: existing.tenantName, to: null },
       })
       return existing
     })

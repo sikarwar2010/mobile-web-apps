@@ -145,14 +145,16 @@ export function useSurveyDetails(propertyId: string, enabled = true) {
   })
 }
 
-export function useSurveyAuditHistory(propertyId: string, enabled = true) {
+export function useSurveyAuditHistory(propertyId: string, enabled = true, page = 1, eventType = "") {
   const { isLoaded, isSignedIn } = useAuth()
   const hasPermission = useAuthStore((s) => s.hasPermission)
   const canView = hasPermission("survey:view")
+  const params = new URLSearchParams({ page: String(page), limit: "20" })
+  if (eventType) params.set("eventType", eventType)
 
   return useQuery({
-    queryKey: ["surveys", "audit-history", propertyId],
-    queryFn: () => apiGet<SurveyAuditHistoryItem[]>(`/surveys/${propertyId}/audit-history`),
+    queryKey: ["surveys", "audit-history", propertyId, page, eventType],
+    queryFn: () => apiGetPaginated<SurveyAuditHistoryItem>(`/surveys/${propertyId}/audit-history?${params.toString()}`),
     enabled: isLoaded && Boolean(isSignedIn) && canView && Boolean(propertyId) && enabled,
   })
 }
@@ -306,14 +308,19 @@ export function useQcSurveyDetail(id: string, enabled = true) {
   })
 }
 
-export function useQcSurveyAuditHistory(id: string, enabled = true) {
+export function useQcSurveyAuditHistory(id: string, enabled = true, page = 1, eventType = "") {
   const { isLoaded, isSignedIn } = useAuth()
   const hasPermission = useAuthStore((s) => s.hasPermission)
   const canApprove = hasPermission("survey:approve")
+  const params = new URLSearchParams({ page: String(page), limit: "20" })
+  if (eventType) params.set("eventType", eventType)
 
   return useQuery({
-    queryKey: ["qc", "survey", id, "audits"],
-    queryFn: () => apiGet<SurveyAuditHistoryItem[]>(`/qc/survey/${encodeURIComponent(id)}/audit-history`),
+    queryKey: ["qc", "survey", id, "audits", page, eventType],
+    queryFn: () =>
+      apiGetPaginated<SurveyAuditHistoryItem>(
+        `/qc/survey/${encodeURIComponent(id)}/audit-history?${params.toString()}`
+      ),
     enabled: isLoaded && Boolean(isSignedIn) && canApprove && Boolean(id) && enabled,
     staleTime: 60_000,
   })
@@ -325,6 +332,7 @@ export function useQcSurveyActions() {
     void qc.invalidateQueries({ queryKey: ["qc"] })
     void qc.invalidateQueries({ queryKey: ["surveys"] })
     void qc.invalidateQueries({ queryKey: ["dashboard"] })
+    void qc.invalidateQueries({ queryKey: ["notifications"] })
   }
 
   const runAction = (id: string, payload: QcSurveyActionPayload) =>
@@ -448,6 +456,7 @@ export function useSurveyMutations() {
     void qc.invalidateQueries({ queryKey: ["surveys"] })
     void qc.invalidateQueries({ queryKey: ["survey-registry"] })
     void qc.invalidateQueries({ queryKey: ["dashboard"] })
+    void qc.invalidateQueries({ queryKey: ["notifications"] })
   }
 
   return {
@@ -456,7 +465,10 @@ export function useSurveyMutations() {
       onSuccess: invalidate,
     }),
     update: useMutation({
-      mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) => apiPatch(`/surveys/${id}`, body),
+      mutationFn: async ({ id, body }: { id: string; body: Record<string, unknown> }) => {
+        const { webEditSessionPatch } = await import("@/lib/complete-edit-session")
+        return apiPatch(`/surveys/${id}`, { ...body, ...webEditSessionPatch(id) })
+      },
       onSuccess: invalidate,
     }),
     remove: useMutation({
@@ -464,7 +476,11 @@ export function useSurveyMutations() {
       onSuccess: invalidate,
     }),
     submit: useMutation({
-      mutationFn: (id: string) => apiPost(`/surveys/${id}/submit`),
+      mutationFn: async (id: string) => {
+        const { completeWebEditSession } = await import("@/lib/complete-edit-session")
+        await completeWebEditSession(id).catch(() => undefined)
+        return apiPost(`/surveys/${id}/submit`)
+      },
       onSuccess: invalidate,
     }),
     approve: useMutation({
@@ -609,16 +625,46 @@ export function useDistrict(districtId?: string) {
   })
 }
 
-export function useNotifications(page = 1) {
+export function useNotifications(page = 1, read: "all" | "unread" | "read" = "all") {
   const { isLoaded, isSignedIn } = useAuth()
   const profile = useAuthStore((s) => s.profile)
   const hasAnyRole = Boolean(profile && profile.permissions.length > 0)
 
   return useQuery({
-    queryKey: ["notifications", page],
-    queryFn: () => apiGetPaginated<NotificationItem>(`/notifications?page=${page}&limit=10`),
+    queryKey: ["notifications", page, read],
+    queryFn: () => apiGetPaginated<NotificationItem>(`/notifications?page=${page}&limit=10&read=${read}`),
     enabled: isLoaded && Boolean(isSignedIn) && hasAnyRole,
   })
+}
+
+export function useNotificationUnreadCount() {
+  const { isLoaded, isSignedIn } = useAuth()
+  const profile = useAuthStore((s) => s.profile)
+  const hasAnyRole = Boolean(profile && profile.permissions.length > 0)
+
+  return useQuery({
+    queryKey: ["notifications", "unread-count"],
+    queryFn: () => apiGet<number>("/notifications/unread-count"),
+    enabled: isLoaded && Boolean(isSignedIn) && hasAnyRole,
+    refetchInterval: 30_000,
+  })
+}
+
+export function useNotificationMutations() {
+  const qc = useQueryClient()
+  const invalidate = () => {
+    void qc.invalidateQueries({ queryKey: ["notifications"] })
+  }
+  return {
+    markRead: useMutation({
+      mutationFn: (id: string) => apiPatch(`/notifications/${id}/read`),
+      onSuccess: invalidate,
+    }),
+    markAllRead: useMutation({
+      mutationFn: () => apiPost("/notifications/read-all"),
+      onSuccess: invalidate,
+    }),
+  }
 }
 
 export function useUsers(params: Record<string, string | number | boolean | undefined> = {}) {
