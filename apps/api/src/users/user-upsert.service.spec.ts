@@ -286,6 +286,32 @@ describe("UserUpsertService", () => {
     expect(prisma.db.userTenantRole.updateMany).not.toHaveBeenCalled()
   })
 
+  it("reloads the winner after a concurrent unique-constraint conflict", async () => {
+    prisma.db.user.create.mockImplementationOnce(() => {
+      users.set("u-winner", {
+        id: "u-winner",
+        clerkUserId: "user_race",
+        email: "race@example.com",
+        fullName: "Winner",
+        phone: null,
+        isActive: true,
+      })
+      return Promise.reject(Object.assign(new Error("Unique constraint failed"), { code: "P2002" }))
+    })
+
+    const result = await service.upsert({
+      clerkUserId: "user_race",
+      email: "race@example.com",
+      fullName: "Winner",
+      source: "clerk-sync",
+      emailVerified: true,
+    })
+
+    expect(result.userId).toBe("u-winner")
+    expect(result.clerkUserId).toBe("user_race")
+    expect(prisma.db.user.create).toHaveBeenCalledTimes(1)
+  })
+
   it("assigns a platform role from the file when the actor may grant it", async () => {
     await service.upsert({
       email: "second-admin@example.com",

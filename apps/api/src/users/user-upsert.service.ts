@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, Logger } from "@ne
 import type { Prisma } from "@workspace/database"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
 import { RoleProvisioningService } from "../common/services/role-provisioning.service.js"
+import { prismaErrorCode } from "../common/utils/prisma-error.util.js"
 import { canGrantRole } from "../common/utils/tenant-scope.util.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import { isPendingClerkUserId, normalizeEmail, pendingClerkUserId } from "./pending-clerk-id.util.js"
@@ -107,23 +108,35 @@ export class UserUpsertService {
     const clerkUserId = realClerkId ?? existing?.clerkUserId ?? pendingClerkUserId(email)
 
     if (!existing) {
-      const created = await this.prisma.db.user.create({
-        data: {
-          clerkUserId,
-          email,
-          fullName,
-          phone,
-          isActive: true,
-        },
-      })
-      await this.applyAccess(created.id, [], input, warnings)
-      this.logger.log(`User upsert created id=${created.id} source=${input.source}`)
-      return {
-        action: "created",
-        userId: created.id,
-        clerkUserId: created.clerkUserId,
-        email: created.email,
-        warnings,
+      try {
+        const created = await this.prisma.db.user.create({
+          data: {
+            clerkUserId,
+            email,
+            fullName,
+            phone,
+            isActive: true,
+          },
+        })
+        await this.applyAccess(created.id, [], input, warnings)
+        this.logger.log(`User upsert created id=${created.id} source=${input.source}`)
+        return {
+          action: "created",
+          userId: created.id,
+          clerkUserId: created.clerkUserId,
+          email: created.email,
+          warnings,
+        }
+      } catch (err) {
+        if (prismaErrorCode(err) !== "P2002") {
+          throw err
+        }
+        const winner = await this.findExisting(realClerkId, email)
+        if (!winner) {
+          throw err
+        }
+        this.logger.log(`Concurrent user upsert resolved to existing user ${winner.id}`)
+        return this.upsert(input)
       }
     }
 

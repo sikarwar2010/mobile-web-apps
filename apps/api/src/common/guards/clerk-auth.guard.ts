@@ -9,6 +9,7 @@ import {
 } from "../../users/clerk-identity.service.js"
 import { IS_PUBLIC_KEY } from "../decorators/public.decorator.js"
 import type { AuthenticatedUser } from "../interfaces/authenticated-user.interface.js"
+import { withClerkRateLimitRetry } from "../../users/clerk-api-retry.js"
 import { resolveClerkEmailVerification } from "./clerk-email-verification.js"
 import {
   classifyTokenVerificationError,
@@ -193,7 +194,9 @@ export class ClerkAuthGuard implements CanActivate {
 
     if (syncProfile) {
       try {
-        const clerkUser = await clerkClientFor(matched.secretKey).users.getUser(clerkUserId)
+        const clerkUser = await withClerkRateLimitRetry(() =>
+          clerkClientFor(matched.secretKey).users.getUser(clerkUserId)
+        )
         if (clerkUser.banned) {
           await this.rejectConfirmedClerkAbsence(preview, clerkUserId, "clerk.banned")
         }

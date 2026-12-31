@@ -116,9 +116,9 @@ export function getClerkPublishableKey(): string {
   if (!key) {
     return ""
   }
-  // Fail closed: production must never embed Clerk development keys.
+  // Fail closed: production must use a live Clerk publishable key.
   // Preview may use a staging Clerk instance (often pk_test_).
-  if (getAppEnv() === "production" && key.startsWith("pk_test_")) {
+  if (getAppEnv() === "production" && !key.startsWith("pk_live_")) {
     return ""
   }
   return key

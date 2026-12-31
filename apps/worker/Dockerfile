@@ -8,7 +8,7 @@ FROM node:${NODE_VERSION}-bookworm-slim AS base
 # ARG before FROM is not in stage scope — redeclare for corepack.
 ARG PNPM_VERSION
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends bash ca-certificates curl wget \
+  && apt-get install -y --no-install-recommends bash ca-certificates openssl curl wget \
   && rm -rf /var/lib/apt/lists/* \
   && corepack enable \
   && corepack prepare pnpm@${PNPM_VERSION} --activate
@@ -88,7 +88,7 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/home/worker/.cache/ms-playwright
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \
   bash \
-  ca-certificates curl wget \
+  ca-certificates openssl curl wget \
   libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libdbus-1-3 \
   libxkbcommon0 libatspi2.0-0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
   libgbm1 libasound2 libpango-1.0-0 libcairo2 \

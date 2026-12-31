@@ -3,8 +3,10 @@ title = "mobile-web-apps gitleaks config"
 [extend]
 useDefault = true
 
-[[allowlists]]
-description = "Documented placeholders, CI fakes, and local Compose defaults"
+# Gitleaks 8.24.x (gitleaks-action@v3) reads the global [allowlist] table.
+# [[allowlists]] is ignored on that version, which is why CI fakes were reported.
+[allowlist]
+description = "Documented placeholders, CI fakes, lockfiles, and generated output"
 regexTarget = "match"
 regexes = [
   '''REPLACE_ME''',
@@ -30,6 +32,7 @@ regexes = [
   '''whsec_ci_not_a_real_value''',
   '''whsec_Y2ktd2ViaG9vay1zZWNyZXQtMzItYnl0ZXMh''',
   '''pk_test_Y2kuY2xlcmsuYWNjb3VudHMuZGV2JA==''',
+  '''Y2kuY2xlcmsuYWNjb3VudHMuZGV2''',
   '''local-only-change-in-production''',
   '''ci-photo-access-secret''',
   '''ci-metrics-token''',
@@ -39,9 +42,6 @@ regexes = [
   '''ci-minio-password''',
   '''minioadmin''',
 ]
-
-[[allowlists]]
-description = "Lockfiles, dependencies, and generated output"
 paths = [
   '''pnpm-lock\.yaml''',
   '''(.*?)package-lock\.json''',

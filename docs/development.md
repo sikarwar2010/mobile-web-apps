@@ -50,7 +50,7 @@ Other optional settings:
 
 ## Database
 
-The schema is `packages/database/prisma/schema.prisma`. Apply `20261230170000_survey_rental_occupancy` before using rental occupancy. Existing surveys default to `NOT_RECORDED`. Apply `20261230180000_restore_sql_only_search_and_audit` so trigram search indexes and `survey_audits."createdAt"` remain after the earlier accidental drop migration. Historical ETL tables (`MigrationState`, `MigrationJob`, `MigrationLog`, `FailedImport`, `AuditEtlCursor`, `AuditEtlDlq`) stay in place; the live Convex ETL Sync pipeline is retired.
+The schema is `packages/database/prisma/schema.prisma`. Apply `20261230170000_survey_rental_occupancy` before using rental occupancy. Existing surveys default to `NOT_RECORDED`. Apply `20261230180000_restore_sql_only_search_and_audit` and `20270101003000_restore_sql_only_search_and_audit` so trigram search indexes and `survey_audits."createdAt"` remain after the earlier accidental drop migrations. Historical ETL tables (`MigrationState`, `MigrationJob`, `MigrationLog`, `FailedImport`, `AuditEtlCursor`, `AuditEtlDlq`) stay in place; the live Convex ETL Sync pipeline is retired.
 
 Excel Import lives at `/surveys/import`. The previous `/import` path redirects there after sign-in.
 

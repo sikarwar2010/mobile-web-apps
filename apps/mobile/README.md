@@ -53,7 +53,7 @@ EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_…
 - Use the same Clerk **production** instance publishable key as web (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` / `pk_live_…` from the Clerk Dashboard).
 - Never put `CLERK_SECRET_KEY` in the mobile app.
 - Nest API must use the matching production Clerk secret so session JWTs validate.
-- Non-dev builds reject `pk_test_` keys and reject non-HTTPS / loopback API URLs (see `src/lib/env.ts`).
+- Production builds require a `pk_live_` Clerk publishable key. Preview may use a staging `pk_test_` key. Non-HTTPS / loopback API URLs are rejected outside development (see `src/lib/env.ts`).
 
 ### Local API URL by device
 

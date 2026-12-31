@@ -83,7 +83,7 @@ Production boot, Compose, and Dokploy preflight do not require `CLERK_WEBHOOK_SI
 
 Admin `POST /users/sync-from-clerk` paginates the admin Clerk instance, upserts users, and deactivates local accounts Clerk no longer has.
 
-The API also runs the same reconcile on `CLERK_RECONCILE_INTERVAL_MS` (default 6 hours). `0` disables the scheduler.
+The API also runs the same reconcile on `CLERK_RECONCILE_INTERVAL_MS` (default 6 hours). `0` disables the scheduler. Replicas take a Redis lock so only one reconcile runs at a time. Clerk list/get calls retry HTTP 429 with bounded backoff; a remaining 429 still skips deactivation.
 
 Deactivation is skipped when:
 
@@ -116,12 +116,13 @@ Production still requires:
 - `CLERK_SECRET_KEY`
 - `CLERK_PUBLISHABLE_KEY`
 - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`
-- `CLERK_AUTHORIZED_PARTIES`
+- `CLERK_AUTHORIZED_PARTIES` (`https://survey.ringerlabs.com`)
+- Clerk Frontend API `https://clerk.survey.ringerlabs.com`
 - `APP_URL`, `API_URL`, `NEXT_PUBLIC_API_URL`, `CORS_ORIGIN`
 
 `CLERK_WEBHOOK_SIGNING_SECRET` is optional. Do not commit secrets. Do not change live Dokploy credentials as part of this repository change.
 
-Expo production builds still reject `pk_test_`.
+Expo production builds require `pk_live_`.
 
 ## 12. Verification and rollback
 

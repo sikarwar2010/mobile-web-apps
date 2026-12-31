@@ -112,6 +112,9 @@ jobs:
       - name: CI / Prisma generate
         run: pnpm db:generate
 
+      - name: CI / Prisma validate
+        run: pnpm --filter @workspace/database exec prisma validate
+
       - name: CI / Build packages
         run: pnpm turbo build --filter=./packages/*
 

@@ -68,7 +68,7 @@ See also [credential rotation](credential-rotation.md) and [security hardening](
 
 ## Scanning
 
-Pre-commit runs `node ./scripts/ops/scan-secrets.mjs --staged` and Gitleaks when the `gitleaks` binary is installed. GitHub Actions runs Gitleaks plus `node ./scripts/ops/scan-secrets.mjs`. Known historical findings already on `origin/main` are listed in `.gitleaksignore` so CI can fail on new leaks without rewriting shared history. Those historical credentials still need issuer-side rotation.
+Pre-commit runs `node ./scripts/ops/scan-secrets.mjs --staged` and Gitleaks when the `gitleaks` binary is installed. GitHub Actions runs Gitleaks plus `node ./scripts/ops/scan-secrets.mjs`. The Gitleaks config uses the 8.24 `[allowlist]` table so CI fakes and placeholders are ignored. Known historical findings already on `origin/main` are listed in `.gitleaksignore` so CI can fail on new leaks without rewriting shared history. Those historical credentials still need issuer-side rotation.
 
 ```bash
 pnpm verify:secrets

@@ -1,7 +1,8 @@
 import axios, { type AxiosError, type AxiosRequestConfig } from "axios"
+import { resolvePublicApiBaseUrl } from "./base-url"
 import type { ApiResponse, PaginatedResult } from "./types"
 
-const baseURL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"
+const baseURL = resolvePublicApiBaseUrl()
 
 export const apiClient = axios.create({
   baseURL,

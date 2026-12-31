@@ -4,6 +4,7 @@ import { ConfigService } from "@nestjs/config"
 import { resolveClerkEmailVerification } from "../common/guards/clerk-email-verification.js"
 import { clerkInstances } from "../common/guards/clerk-instance.js"
 import { PrismaService } from "../prisma/prisma.service.js"
+import { withClerkRateLimitRetry } from "./clerk-api-retry.js"
 import { isPendingClerkUserId } from "./pending-clerk-id.util.js"
 import { UserUpsertService } from "./user-upsert.service.js"
 import { UsersRepository } from "./users.repository.js"
@@ -72,7 +73,9 @@ export class ClerkUserSyncService {
 
     try {
       while (offset < totalCount) {
-        const page = await clerk.users.getUserList({ limit, offset, orderBy: "-created_at" })
+        const page = await withClerkRateLimitRetry(() =>
+          clerk.users.getUserList({ limit, offset, orderBy: "-created_at" })
+        )
         totalCount = page.totalCount
         const users = page.data
         if (!users.length) break
@@ -223,7 +226,7 @@ export class ClerkUserSyncService {
     const limit = 500
     const ids: string[] = []
     for (;;) {
-      const page = await clerk.users.getUserList({ limit, offset: ids.length })
+      const page = await withClerkRateLimitRetry(() => clerk.users.getUserList({ limit, offset: ids.length }))
       ids.push(...page.data.map(user => user.id))
       if (page.data.length < limit) return ids
     }

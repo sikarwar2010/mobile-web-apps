@@ -11,6 +11,7 @@ import {
   apiUpload,
   apiUploadPut,
 } from "@/lib/api/client"
+import { resolvePublicApiBaseUrl } from "@/lib/api/base-url"
 import type {
   AuthenticatedProfile,
   BulkActionResult,
@@ -971,7 +972,7 @@ export function useReports(params: Record<string, string | number | undefined>) 
 
 export async function exportReport(format: "xlsx" | "csv" | "pdf", params: Record<string, string>) {
   const searchParams = new URLSearchParams({ ...params, format })
-  const base = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"
+  const base = resolvePublicApiBaseUrl()
   return `${base}/reports/export?${searchParams}`
 }
 
