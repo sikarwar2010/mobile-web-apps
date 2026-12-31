@@ -47,7 +47,7 @@ jobs:
       - name: EAS / Setup Expo and EAS CLI
         uses: expo/expo-github-action@v9
         with:
-          eas-version: latest
+          eas-version: "28.5.0"
           packager: pnpm
           token: ${{ secrets.EXPO_TOKEN }}
 
@@ -61,8 +61,6 @@ jobs:
         run: |
           set -euo pipefail
           pnpm eas:verify:remote
-          eas whoami --non-interactive
-          eas project:info --non-interactive
 
       - name: EAS / Start Android preview APK
         working-directory: apps/mobile
