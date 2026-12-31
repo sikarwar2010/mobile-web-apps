@@ -11,7 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const EXPECTED_EAS_OWNER = "sikarwar2010";
-export const EXPECTED_EAS_PROJECT_ID = "63ac0139-08a9-4ca8-b5e0-d0640a496c57";
+export const EXPECTED_EAS_PROJECT_ID = "53453590-e236-449b-bb48-4a79c575ed2d";
 export const EXPECTED_ANDROID_PACKAGE = "com.ringerlabs.surveymobile";
 export const EXPECTED_IOS_BUNDLE = "com.ringerlabs.surveymobile";
 export const EXPECTED_SLUG = "mobile";
@@ -148,10 +148,10 @@ function collectRemoteErrors(mobileRoot = MOBILE_ROOT) {
     errors.push(`eas whoami must be "${EXPECTED_EAS_OWNER}" (got "${account || "unknown"}").`);
   }
 
-  const info = runEas(["project:info", "--non-interactive"], mobileRoot);
+  const info = runEas(["project:info"], mobileRoot);
   if (info.status !== 0) {
     errors.push(
-      "eas project:info failed. Transfer @sdvedutech/mobile to sikarwar2010, then retry. Do not invent a project ID.",
+      "eas project:info failed. Verify EXPO_TOKEN can access @sikarwar2010/mobile and its configured project ID, then retry.",
     );
     return errors;
   }
