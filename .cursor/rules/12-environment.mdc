@@ -52,4 +52,4 @@ Templates: `deploy/env/*.env.example`. README may reference a root `.env.example
 
 ## Runtime URL resolution
 
-Docker entrypoints use `scripts/docker/resolve-database-url.mjs` to build `DATABASE_URL` from `POSTGRES_*` when host is `postgres`.
+Docker entrypoints use `scripts/docker/resolve-database-url.mjs` to build `DATABASE_URL` from `POSTGRES_*` when host is `postgres`, and `scripts/docker/resolve-redis-url.mjs` to build `REDIS_URL` from `REDIS_PASSWORD` when host is `redis`.

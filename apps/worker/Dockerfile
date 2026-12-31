@@ -52,6 +52,7 @@ ENV HUSKY=0
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 # Root scripts/ are outside turbo prune out/full — copy from prepare (full tree).
 COPY --from=prepare /app/scripts/docker/resolve-database-url.mjs /tmp/resolve-database-url.mjs
+COPY --from=prepare /app/scripts/docker/resolve-redis-url.mjs /tmp/resolve-redis-url.mjs
 COPY --from=prepare /app/apps/worker/docker-entrypoint.sh /tmp/docker-entrypoint.sh
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
   pnpm --filter worker deploy --prod --legacy /deploy \
@@ -59,8 +60,10 @@ RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
   && cp -r /app/apps/worker/dist /deploy/apps/worker/dist \
   && cp /tmp/docker-entrypoint.sh /deploy/apps/worker/docker-entrypoint.sh \
   && cp /tmp/resolve-database-url.mjs /deploy/scripts/docker/resolve-database-url.mjs \
+  && cp /tmp/resolve-redis-url.mjs /deploy/scripts/docker/resolve-redis-url.mjs \
   && test -f /deploy/apps/worker/docker-entrypoint.sh \
   && test -f /deploy/scripts/docker/resolve-database-url.mjs \
+  && test -f /deploy/scripts/docker/resolve-redis-url.mjs \
   && if [ -d /app/packages/database/dist ]; then cp -r /app/packages/database/dist /deploy/packages/database/dist; fi \
   && if [ -d /app/packages/database/src/generated ]; then cp -r /app/packages/database/src/generated /deploy/packages/database/src/generated; fi \
   && cp /app/packages/database/package.json /deploy/packages/database/package.json \
@@ -70,7 +73,9 @@ RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
   && find /deploy -type d \( -name 'ms-playwright' -o -name '.local-chromium' \) -print0 2>/dev/null \
     | xargs -0 -r rm -rf \
   && POSTGRES_PASSWORD=build-check POSTGRES_HOST=localhost \
-  node /deploy/scripts/docker/resolve-database-url.mjs >/dev/null
+  node /deploy/scripts/docker/resolve-database-url.mjs >/dev/null \
+  && REDIS_PASSWORD=build-check REDIS_HOST=localhost \
+  node /deploy/scripts/docker/resolve-redis-url.mjs >/dev/null
 
 FROM node:${NODE_VERSION}-bookworm-slim AS runner
 WORKDIR /app

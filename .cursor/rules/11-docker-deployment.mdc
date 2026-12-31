@@ -39,7 +39,7 @@ Node **24**, pnpm via corepack. Production runs as non-root (`nestjs`, `worker`,
 - One Compose app; build context = repo root.
 - Secrets in Dokploy Environment UI → `.env` for compose interpolation.
 - Required: `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`.
-- Do **not** set `REDIS_URL` in Dokploy UI for in-compose Redis — compose builds it from `REDIS_PASSWORD`.
+- Do **not** set `REDIS_URL` in Dokploy UI for in-compose Redis — API/worker entrypoints build it from `REDIS_PASSWORD` with URL-encoding.
 - Traefik labels on `web` and `api`; worker is internal only.
 - `migrate` service runs `docker-entrypoint.migrate.sh` before api/worker start.
 

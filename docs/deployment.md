@@ -26,16 +26,18 @@ The build needs the npm registry, the Prisma engine host, and the Playwright CDN
 Compose refuses to start without `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `MINIO_ROOT_USER` and `MINIO_ROOT_PASSWORD`. Check the file before deploying:
 
 ```bash
+node ./scripts/ops/validate-dokploy-env.mjs --env-file .env
 docker compose -f docker-compose.dokploy.yml config --quiet
 ```
 
-| Rule                                                          | Reason                                                                   |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Do not set `REDIS_URL`                                        | Compose builds it from `REDIS_PASSWORD`                                  |
-| Do not set `DATABASE_URL` for the built-in Postgres           | The containers build it from `POSTGRES_*`; a stale copy fails with P1000 |
-| Rebuild the web image after changing a `NEXT_PUBLIC_*` value  | The value is compiled in                                                 |
-| Set `DEMAND_NOTICE_PRINT_SECRET` to its own random value      | Otherwise print tokens are signed with the Clerk secret key              |
-| `PORTAL_CLERK_SECRET_KEY` must differ from `CLERK_SECRET_KEY` | They belong to two Clerk applications                                    |
+| Rule                                                                                            | Reason                                                                   |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Do not set `REDIS_URL`                                                                          | API/worker entrypoints build it from `REDIS_PASSWORD` (URL-encoded)      |
+| Set `CLERK_PUBLISHABLE_KEY` to the same `pk_live_` value as `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Production API validation requires `CLERK_PUBLISHABLE_KEY`               |
+| Do not set `DATABASE_URL` for the built-in Postgres                                             | The containers build it from `POSTGRES_*`; a stale copy fails with P1000 |
+| Rebuild the web image after changing a `NEXT_PUBLIC_*` value                                    | The value is compiled in                                                 |
+| Set `DEMAND_NOTICE_PRINT_SECRET` to its own random value                                        | Otherwise print tokens are signed with the Clerk secret key              |
+| `PORTAL_CLERK_SECRET_KEY` must differ from `CLERK_SECRET_KEY`                                   | They belong to two Clerk applications                                    |
 
 ## First start on an empty database
 

@@ -1,0 +1,57 @@
+import "reflect-metadata"
+import { describe, expect, it } from "@jest/globals"
+import { validateEnv } from "./env.validation.js"
+
+function productionBase(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    NODE_ENV: "production",
+    PORT: 4000,
+    DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/survey?schema=public",
+    CORS_ORIGIN: "https://survey.ringerlabs.com",
+    STORAGE_PROVIDER: "s3",
+    AWS_REGION: "ap-south-1",
+    AWS_S3_BUCKET: "ci-bucket",
+    REDIS_URL: "redis://:ci-redis-password@redis:6379",
+    CLERK_SECRET_KEY: "sk_live_ci",
+    CLERK_PUBLISHABLE_KEY: "pk_live_ci",
+    PHOTO_ACCESS_TOKEN_SECRET: "ci-photo-access-secret",
+    METRICS_BEARER_TOKEN: "ci-metrics-token",
+    ...overrides,
+  }
+}
+
+describe("validateEnv production Clerk requirements", () => {
+  it("accepts a complete production config with CLERK_PUBLISHABLE_KEY", () => {
+    const validated = validateEnv(productionBase())
+    expect(validated.CLERK_PUBLISHABLE_KEY).toBe("pk_live_ci")
+  })
+
+  it("rejects production when CLERK_PUBLISHABLE_KEY is missing", () => {
+    expect(() => validateEnv(productionBase({ CLERK_PUBLISHABLE_KEY: undefined }))).toThrow(
+      /CLERK_PUBLISHABLE_KEY is required when production/
+    )
+  })
+
+  it("rejects production when CLERK_PUBLISHABLE_KEY is empty", () => {
+    expect(() => validateEnv(productionBase({ CLERK_PUBLISHABLE_KEY: "" }))).toThrow(
+      /CLERK_PUBLISHABLE_KEY is required when production/
+    )
+  })
+
+  it("does not treat NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY as a production substitute", () => {
+    expect(() =>
+      validateEnv(
+        productionBase({
+          CLERK_PUBLISHABLE_KEY: undefined,
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_live_ci",
+        })
+      )
+    ).toThrow(/CLERK_PUBLISHABLE_KEY is required when production/)
+  })
+
+  it("still requires CLERK_SECRET_KEY in production", () => {
+    expect(() => validateEnv(productionBase({ CLERK_SECRET_KEY: "" }))).toThrow(
+      /CLERK_SECRET_KEY is required when production/
+    )
+  })
+})

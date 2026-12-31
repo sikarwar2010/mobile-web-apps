@@ -26,7 +26,7 @@ Pipeline:
 9. Expo doctor and Android/iOS JS bundles
 10. `pnpm build`
 11. Docker smoke build for api, web, worker (`PNPM_VERSION=12.28.0` build-arg)
-12. `docker compose` config for `docker-compose.yml` and `docker-compose.dokploy.yml`
+12. Production-shaped Dokploy env preflight (`scripts/ops/validate-dokploy-env.mjs`) with CI-only fakes, then `docker compose` config for `docker-compose.yml` and `docker-compose.dokploy.yml`
 13. Container `/live` `/healthz` smoke checks and artifact upload
 
 Test env uses placeholder Clerk/storage credentials — never production secrets.

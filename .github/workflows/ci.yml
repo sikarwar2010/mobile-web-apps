@@ -210,15 +210,46 @@ jobs:
       - name: CI / Validate local compose
         run: docker compose -f docker-compose.yml config
 
+      - name: CI / Validate production-shaped Dokploy env
+        env:
+          POSTGRES_PASSWORD: ci-postgres-password
+          REDIS_PASSWORD: ci-redis-password
+          MINIO_ROOT_USER: ci-minio
+          MINIO_ROOT_PASSWORD: ci-minio-password
+          CLERK_SECRET_KEY: sk_live_ci
+          CLERK_PUBLISHABLE_KEY: pk_live_ci
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_live_ci
+          CLERK_AUTHORIZED_PARTIES: https://survey.ringerlabs.com
+          CLERK_WEBHOOK_SIGNING_SECRET: whsec_ci_not_a_real_value
+          CORS_ORIGIN: https://survey.ringerlabs.com
+          APP_URL: https://survey.ringerlabs.com
+          API_URL: https://api.survey.ringerlabs.com
+          NEXT_PUBLIC_API_URL: https://api.survey.ringerlabs.com
+          WEB_HOST: survey.ringerlabs.com
+          API_HOST: api.survey.ringerlabs.com
+          PHOTO_ACCESS_TOKEN_SECRET: ci-photo-access-secret
+          METRICS_BEARER_TOKEN: ci-metrics-token
+          DEMAND_NOTICE_PRINT_SECRET: ci-print-secret
+        run: node ./scripts/ops/validate-dokploy-env.mjs
+
       - name: CI / Validate Dokploy compose
         env:
           POSTGRES_PASSWORD: ci-postgres-password
           REDIS_PASSWORD: ci-redis-password
           MINIO_ROOT_USER: ci-minio
           MINIO_ROOT_PASSWORD: ci-minio-password
-          DATABASE_URL: postgresql://postgres:ci-postgres-password@postgres:5432/survey?schema=public
-          DIRECT_URL: postgresql://postgres:ci-postgres-password@postgres:5432/survey?schema=public
-          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_ci
+          CLERK_SECRET_KEY: sk_live_ci
+          CLERK_PUBLISHABLE_KEY: pk_live_ci
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_live_ci
+          CLERK_AUTHORIZED_PARTIES: https://survey.ringerlabs.com
+          CLERK_WEBHOOK_SIGNING_SECRET: whsec_ci_not_a_real_value
+          CORS_ORIGIN: https://survey.ringerlabs.com
+          APP_URL: https://survey.ringerlabs.com
+          API_URL: https://api.survey.ringerlabs.com
+          NEXT_PUBLIC_API_URL: https://api.survey.ringerlabs.com
+          PHOTO_ACCESS_TOKEN_SECRET: ci-photo-access-secret
+          METRICS_BEARER_TOKEN: ci-metrics-token
+          DEMAND_NOTICE_PRINT_SECRET: ci-print-secret
         run: docker compose -f docker-compose.dokploy.yml config
 
       - name: CI / Container health smoke

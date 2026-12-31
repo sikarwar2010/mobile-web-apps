@@ -10,24 +10,28 @@
 # Secrets: paste into Dokploy Environment UI. Dokploy writes them to `.env` next to this
 # compose file (interpolation + container injection via env_file below). Optional
 # `.env.production` / DOKPLOY_ENV_FILE is a local/offline fallback (required=false).
-# See docs/deployment.md.
+# Later env_file entries override earlier ones, so Dokploy `.env` is listed last.
+# See docs/deployment.md and docs/production-deployment-stabilization.md.
 #
 # Required secrets (no insecure defaults): POSTGRES_PASSWORD, REDIS_PASSWORD,
-# MINIO_ROOT_USER, MINIO_ROOT_PASSWORD. Paste deploy/env/dokploy.compose.env.example.
-# Entrypoints build DATABASE_URL from POSTGRES_* (URL-encoded). Do not paste a
-# conflicting DATABASE_URL for in-compose Postgres unless using an external DB.
-# Do NOT set REDIS_URL in Dokploy Environment — api/worker build it from REDIS_PASSWORD.
+# MINIO_ROOT_USER, MINIO_ROOT_PASSWORD, CLERK_SECRET_KEY, CLERK_PUBLISHABLE_KEY.
+# Paste deploy/env/dokploy.compose.env.example.
+# Entrypoints build DATABASE_URL from POSTGRES_* and REDIS_URL from REDIS_PASSWORD
+# (both URL-encoded). Do not paste a conflicting DATABASE_URL / REDIS_URL for
+# in-compose services unless using an external database or Redis.
 #
-# Domains (example):
-#   admin.sdvedutech.in   → web:3000
-#   backend.sdvedutech.in → api:4000
+# Domains (defaults):
+#   survey.ringerlabs.com     → web:3000
+#   api.survey.ringerlabs.com → api:4000
 # Traefik is the only ingress; no application ports are published on the host.
 #
 # Restarts: `restart: unless-stopped` only. A `deploy.restart_policy` overrides it, and `on-failure`
 # leaves every service stopped after a server reboot or a Docker upgrade.
+# `deploy.update_config` is Swarm-only and is intentionally absent from this Compose file.
 #
 # Postgres 17 note: volumes created with Postgres 16 are not binary-compatible.
 # Dump/restore or recreate the volume before first PG17 start.
+# Do not recreate an existing production volume to silence alpine locale / init trust logs.
 
 # Shared DB env for migrate / api / worker. Entrypoints resolve DATABASE_URL from
 # POSTGRES_* when host is in-compose `postgres` (see scripts/docker/resolve-database-url.mjs).
@@ -41,6 +45,21 @@ x-postgres-app-env: &postgres-app-env
   DATABASE_URL: ${DATABASE_URL:-}
   DIRECT_URL: ${DIRECT_URL:-}
   DEBUG_STARTUP: ${DEBUG_STARTUP:-false}
+
+# Shared Redis env. Entrypoints build REDIS_URL with encodeURIComponent.
+x-redis-app-env: &redis-app-env
+  REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in Dokploy Environment}
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  # Optional: only needed for external Redis (host != redis). Leave empty for in-compose Redis.
+  REDIS_URL: ${REDIS_URL:-}
+
+# Fallback first, Dokploy `.env` last so live UI values win.
+x-dokploy-env-files: &dokploy-env-files
+  - path: ${DOKPLOY_ENV_FILE:-.env.production}
+    required: false
+  - path: .env
+    required: false
 
 services:
   postgres:
@@ -64,9 +83,23 @@ services:
   redis:
     image: redis:8-alpine
     restart: unless-stopped
+    stop_grace_period: 30s
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in Dokploy Environment}
-    command: ["redis-server", "--appendonly", "yes", "--bind", "0.0.0.0", "--requirepass", "${REDIS_PASSWORD}"]
+    command:
+      [
+        "redis-server",
+        "--appendonly",
+        "yes",
+        "--bind",
+        "0.0.0.0",
+        "--requirepass",
+        "${REDIS_PASSWORD}",
+        "--maxmemory",
+        "${REDIS_MAXMEMORY:-256mb}",
+        "--maxmemory-policy",
+        "noeviction",
+      ]
     volumes:
       - survey_redis_data_prod:/data
     healthcheck:
@@ -151,12 +184,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    # Dokploy writes UI env to `.env`; must env_file it or vars never reach the container.
-    env_file:
-      - path: .env
-        required: false
-      - path: ${DOKPLOY_ENV_FILE:-.env.production}
-        required: false
+    env_file: *dokploy-env-files
     environment:
       <<: *postgres-app-env
       NODE_ENV: production
@@ -183,31 +211,30 @@ services:
         condition: service_healthy
       minio-init:
         condition: service_completed_successfully
-    env_file:
-      - path: .env
-        required: false
-      - path: ${DOKPLOY_ENV_FILE:-.env.production}
-        required: false
+    env_file: *dokploy-env-files
     environment:
-      <<: *postgres-app-env
+      <<: [*postgres-app-env, *redis-app-env]
       NODE_ENV: production
       PORT: "4000"
       HOSTNAME: "0.0.0.0"
       # Explicit so Dokploy Environment bootstrap always reaches the API process
       BOOTSTRAP_ADMIN_CLERK_USER_IDS: ${BOOTSTRAP_ADMIN_CLERK_USER_IDS:-}
-      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:-}
-      CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:-}
-      CLERK_AUTHORIZED_PARTIES: ${CLERK_AUTHORIZED_PARTIES:-}
+      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:?Set CLERK_SECRET_KEY in Dokploy Environment}
+      # Prefer CLERK_PUBLISHABLE_KEY; copy the Next.js public name only when the API name is unset.
+      CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:-${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:?Set CLERK_PUBLISHABLE_KEY (same pk_live_ value as NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) in Dokploy Environment}}
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-${CLERK_PUBLISHABLE_KEY:?Set NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY in Dokploy Environment}}
+      CLERK_AUTHORIZED_PARTIES: ${CLERK_AUTHORIZED_PARTIES:?Set CLERK_AUTHORIZED_PARTIES in Dokploy Environment}
+      CLERK_WEBHOOK_SIGNING_SECRET: ${CLERK_WEBHOOK_SIGNING_SECRET:?Set CLERK_WEBHOOK_SIGNING_SECRET in Dokploy Environment}
       PORTAL_CLERK_SECRET_KEY: ${PORTAL_CLERK_SECRET_KEY:-}
       PORTAL_CLERK_AUTHORIZED_PARTIES: ${PORTAL_CLERK_AUTHORIZED_PARTIES:-}
-      CORS_ORIGIN: ${CORS_ORIGIN:-}
-      APP_URL: ${APP_URL:-}
-      DEMAND_NOTICE_PRINT_SECRET: ${DEMAND_NOTICE_PRINT_SECRET:-}
-      PHOTO_ACCESS_TOKEN_SECRET: ${PHOTO_ACCESS_TOKEN_SECRET:-}
-      METRICS_BEARER_TOKEN: ${METRICS_BEARER_TOKEN:-}
+      CORS_ORIGIN: ${CORS_ORIGIN:?Set CORS_ORIGIN in Dokploy Environment}
+      APP_URL: ${APP_URL:?Set APP_URL in Dokploy Environment}
+      API_URL: ${API_URL:-${NEXT_PUBLIC_API_URL:-https://api.survey.ringerlabs.com}}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://api.survey.ringerlabs.com}
+      DEMAND_NOTICE_PRINT_SECRET: ${DEMAND_NOTICE_PRINT_SECRET:?Set DEMAND_NOTICE_PRINT_SECRET in Dokploy Environment}
+      PHOTO_ACCESS_TOKEN_SECRET: ${PHOTO_ACCESS_TOKEN_SECRET:?Set PHOTO_ACCESS_TOKEN_SECRET in Dokploy Environment}
+      METRICS_BEARER_TOKEN: ${METRICS_BEARER_TOKEN:?Set METRICS_BEARER_TOKEN in Dokploy Environment}
       STORAGE_PROVIDER: minio
-      # Built from REDIS_PASSWORD (overrides any stale REDIS_URL from env_file). Do not set REDIS_URL in Dokploy UI.
-      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       MINIO_ENDPOINT: http://minio:9000
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
@@ -216,7 +243,7 @@ services:
     labels:
       - traefik.enable=true
       - traefik.docker.network=dokploy-network
-      - traefik.http.routers.survey-api.rule=Host(`${API_HOST:-backend.sdvedutech.in}`) && !PathPrefix(`/metrics`)
+      - traefik.http.routers.survey-api.rule=Host(`${API_HOST:-api.survey.ringerlabs.com}`) && !PathPrefix(`/metrics`)
       - traefik.http.routers.survey-api.entrypoints=websecure
       - traefik.http.routers.survey-api.tls=true
       - traefik.http.routers.survey-api.tls.certresolver=letsencrypt
@@ -231,10 +258,6 @@ services:
     networks:
       - app
       - dokploy-network
-    deploy:
-      update_config:
-        order: start-first
-        failure_action: rollback
 
   worker:
     build:
@@ -253,30 +276,26 @@ services:
         condition: service_healthy
       minio-init:
         condition: service_completed_successfully
-    env_file:
-      - path: .env
-        required: false
-      - path: ${DOKPLOY_ENV_FILE:-.env.production}
-        required: false
+    env_file: *dokploy-env-files
     environment:
-      <<: *postgres-app-env
+      <<: [*postgres-app-env, *redis-app-env]
       NODE_ENV: production
       WORKER_PORT: "4001"
       HOSTNAME: "0.0.0.0"
       STORAGE_PROVIDER: minio
-      # Built from REDIS_PASSWORD (overrides any stale REDIS_URL from env_file). Do not set REDIS_URL in Dokploy UI.
-      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       MINIO_ENDPOINT: http://minio:9000
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
       MINIO_BUCKET: ${MINIO_BUCKET:-api-survey-app}
       STORAGE_BUCKET: ${STORAGE_BUCKET:-api-survey-app}
-      PHOTO_ACCESS_TOKEN_SECRET: ${PHOTO_ACCESS_TOKEN_SECRET:-}
-      METRICS_BEARER_TOKEN: ${METRICS_BEARER_TOKEN:-}
-      DEMAND_NOTICE_PRINT_SECRET: ${DEMAND_NOTICE_PRINT_SECRET:-}
+      PHOTO_ACCESS_TOKEN_SECRET: ${PHOTO_ACCESS_TOKEN_SECRET:?Set PHOTO_ACCESS_TOKEN_SECRET in Dokploy Environment}
+      METRICS_BEARER_TOKEN: ${METRICS_BEARER_TOKEN:?Set METRICS_BEARER_TOKEN in Dokploy Environment}
+      DEMAND_NOTICE_PRINT_SECRET: ${DEMAND_NOTICE_PRINT_SECRET:?Set DEMAND_NOTICE_PRINT_SECRET in Dokploy Environment}
       # Parcel Images Excel: {API_URL}/photos/access/{photoId}?token= (never expose object keys or minio:9000)
-      API_URL: ${API_URL:-${NEXT_PUBLIC_API_URL:-https://backend.sdvedutech.in}}
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://backend.sdvedutech.in}
+      API_URL: ${API_URL:-${NEXT_PUBLIC_API_URL:-https://api.survey.ringerlabs.com}}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://api.survey.ringerlabs.com}
+      APP_URL: ${APP_URL:?Set APP_URL in Dokploy Environment}
+      WEB_INTERNAL_URL: ${WEB_INTERNAL_URL:-${APP_URL:?Set APP_URL in Dokploy Environment}}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4001/live"]
       interval: 20s
@@ -285,18 +304,14 @@ services:
       start_period: 90s
     networks:
       - app
-    deploy:
-      update_config:
-        order: start-first
-        failure_action: rollback
 
   web:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://backend.sdvedutech.in}
-        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://api.survey.ringerlabs.com}
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-${CLERK_PUBLISHABLE_KEY:?Set NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY in Dokploy Environment}}
         NEXT_PUBLIC_CLERK_SIGN_IN_URL: ${NEXT_PUBLIC_CLERK_SIGN_IN_URL:-/sign-in}
         NEXT_PUBLIC_CLERK_SIGN_UP_URL: ${NEXT_PUBLIC_CLERK_SIGN_UP_URL:-/sign-up}
         NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL: ${NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL:-/dashboard}
@@ -307,11 +322,9 @@ services:
     depends_on:
       api:
         condition: service_healthy
-    env_file:
-      - path: .env
-        required: false
-      - path: ${DOKPLOY_ENV_FILE:-.env.production}
-        required: false
+      worker:
+        condition: service_healthy
+    env_file: *dokploy-env-files
     environment:
       NODE_ENV: production
       # Next must listen on 3000 inside the container (Traefik + healthcheck).
@@ -320,13 +333,14 @@ services:
       HOSTNAME: "0.0.0.0"
       NEXT_TELEMETRY_DISABLED: "1"
       # Server-side Clerk for middleware / auth() — do not rely only on env_file.
-      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:-}
-      CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:-}
+      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:?Set CLERK_SECRET_KEY in Dokploy Environment}
+      CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:-${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:?Set CLERK_PUBLISHABLE_KEY (same pk_live_ value as NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) in Dokploy Environment}}
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-${CLERK_PUBLISHABLE_KEY:?Set NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY in Dokploy Environment}}
       ETAH_PORTAL_URL: ${ETAH_PORTAL_URL:-https://portal.nppetah.in}
     labels:
       - traefik.enable=true
       - traefik.docker.network=dokploy-network
-      - traefik.http.routers.survey-web.rule=Host(`${WEB_HOST:-admin.sdvedutech.in}`)
+      - traefik.http.routers.survey-web.rule=Host(`${WEB_HOST:-survey.ringerlabs.com}`)
       - traefik.http.routers.survey-web.entrypoints=websecure
       - traefik.http.routers.survey-web.tls=true
       - traefik.http.routers.survey-web.tls.certresolver=letsencrypt
@@ -341,10 +355,6 @@ services:
     networks:
       - app
       - dokploy-network
-    deploy:
-      update_config:
-        order: start-first
-        failure_action: rollback
 
 networks:
   app:

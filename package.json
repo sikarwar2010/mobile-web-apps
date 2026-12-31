@@ -35,6 +35,7 @@
     "verify:audit": "node ./scripts/ops/check-prod-audit.mjs",
     "verify:google-maps-key": "node ./scripts/verify-google-maps-key.mjs",
     "verify:secrets": "node ./scripts/ops/scan-secrets.mjs",
+    "verify:dokploy-env": "node ./scripts/ops/validate-dokploy-env.mjs",
     "prepare": "node -e \"try{require('fs').accessSync('.git');require('child_process').execSync('husky',{stdio:'inherit'})}catch{}\""
   },
   "devDependencies": {
