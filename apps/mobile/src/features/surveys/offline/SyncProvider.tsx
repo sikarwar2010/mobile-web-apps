@@ -50,7 +50,7 @@ const api: SyncApi = {
   deleteFloor,
   createRental: (surveyId, body) => createSurveyRental({ surveyId, ...body }),
   updateRental: updateSurveyRental,
-  deleteRental: deleteSurveyRental,
+  deleteRental: (id, surveyId) => deleteSurveyRental(id, surveyId),
   uploadPhoto: (surveyId, photo) => uploadSurveyPhoto({ surveyId, ...photo }),
   replacePhoto: (surveyId, photoId, photo) => replaceSurveyPhoto(photoId, { surveyId, ...photo }),
   submit: submitSurvey,

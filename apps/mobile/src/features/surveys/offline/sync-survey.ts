@@ -30,7 +30,7 @@ export type SyncApi = {
   deleteFloor: (id: string) => Promise<unknown>
   createRental: (surveyId: string, body: RentalBody) => Promise<SurveyRental>
   updateRental: (id: string, body: RentalBody) => Promise<unknown>
-  deleteRental: (id: string) => Promise<unknown>
+  deleteRental: (id: string, surveyId?: string) => Promise<unknown>
   uploadPhoto: (surveyId: string, photo: QueuedPhoto) => Promise<SurveyPhoto>
   replacePhoto: (surveyId: string, photoId: string, photo: QueuedPhoto) => Promise<SurveyPhoto>
   submit: (id: string) => Promise<unknown>
@@ -197,7 +197,7 @@ async function sendChild(op: ChildOp, surveyId: string, record: SurveyRecord, ap
     await (op.kind === "owner"
       ? api.deleteOwner(op.id)
       : op.kind === "rental"
-        ? api.deleteRental(op.id)
+        ? api.deleteRental(op.id, surveyId)
         : api.deleteFloor(op.id))
   } catch (error) {
     if (api.describe(error).statusCode !== 404) throw error

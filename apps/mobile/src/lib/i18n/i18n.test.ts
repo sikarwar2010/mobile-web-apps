@@ -8,10 +8,15 @@ import { translate } from "./translate.ts"
 const placeholders = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort()
 
 function appSource(dir: string): string {
-  return (readdirSync(dir, { recursive: true }) as string[])
+  const mobile = (readdirSync(dir, { recursive: true }) as string[])
     .filter((file) => /\.tsx?$/.test(file) && !/hi\.ts$/.test(file))
     .map((file) => readFileSync(path.join(dir, file), "utf8"))
     .join("\n")
+  const rentalValidation = readFileSync(
+    path.join("..", "..", "packages", "validation", "src", "rental-occupancy.ts"),
+    "utf8"
+  )
+  return `${mobile}\n${rentalValidation}`
 }
 
 describe("translate", () => {
@@ -23,6 +28,18 @@ describe("translate", () => {
     assert.equal(translate("en", "Step {step} of {total}", { step: 2, total: 10 }), "Step 2 of 10")
     assert.match(translate("hi", "Step {step} of {total}", { step: 2, total: 10 }), /2.*10/)
     assert.equal(translate("en", "{a} {b}", { a: 1 }), "1 {b}")
+  })
+})
+
+describe("rental labels", () => {
+  it("uses Tenant / Renter copy in English and किराएदार in Hindi", () => {
+    assert.equal(translate("en", "Tenant / Renter"), "Tenant / Renter")
+    assert.equal(translate("hi", "Tenant / Renter"), "किराएदार")
+    assert.equal(translate("hi", "Tenant Name"), "किराएदार का नाम")
+    assert.equal(translate("hi", "Monthly Rent"), "मासिक किराया")
+    assert.equal(translate("hi", "Rented Property"), "किराए पर दी गई संपत्ति")
+    assert.equal(translate("hi", "Rental Details"), "किराए का विवरण")
+    assert.equal(translate("hi", "Not disclosed"), "नहीं बताया गया")
   })
 })
 

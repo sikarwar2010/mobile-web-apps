@@ -2,7 +2,7 @@
 
 Removing a secret from Git does not revoke it. Anyone who copied the repository, a build log, or an old image can still use a leaked value until the issuer invalidates it.
 
-Do not commit real keys. Do not rewrite Git history or change repository visibility without an administrator decision.
+Do not commit real keys. Do not rewrite Git history or change repository visibility without an administrator decision. Clerk `sk_test_` / `sk_live_` values can be reported by GitHub as Stripe keys; rotate them the same way. Environment placement for local, EAS, and production is in [environment secrets](environment-secrets.md).
 
 ## Google Maps keys
 

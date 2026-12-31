@@ -4,6 +4,8 @@ import { QcCoOwnerEditor } from "@/components/qc/qc-co-owner-editor"
 import { QcRentalEditor } from "@/components/qc/qc-rental-editor"
 import { QcFloorEditor } from "@/components/qc/qc-floor-editor"
 import { QcPhotoEditor } from "@/components/qc/qc-photo-editor"
+import { AuditHistoryPanel } from "@/components/surveys/audit-history-panel"
+import { useI18n } from "@/lib/i18n/i18n-provider"
 import { sortByLeadingNumberAsc } from "@/components/qc/qc-sort"
 import { GisMap } from "@/components/shared/gis-map"
 import {
@@ -16,8 +18,6 @@ import { useDistricts, useStates, useUlbs, useUsers, useWards } from "@/hooks/us
 import type { FloorUsageWarning, QcSurveyDetail, QcSurveyEditable, SurveyAuditHistoryItem } from "@/lib/api/types"
 import { formatWardOptionLabel } from "@/lib/format-ward-label"
 import { useAuthStore } from "@/stores/app-store"
-import type { ColumnDef } from "@tanstack/react-table"
-import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table"
 import {
   occupancyShowsTenants,
   OCCUPANCY_STATUS_LABELS,
@@ -27,7 +27,6 @@ import {
 import { Badge } from "@workspace/ui/components/badge"
 import { Input } from "@workspace/ui/components/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@workspace/ui/components/select"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table"
 import { cn } from "@workspace/ui/lib/utils"
 import { isOpenLandPropertyUse, sortWardsByNumberAsc, sumBuiltUpArea } from "@workspace/validation"
 import { AlertTriangle } from "lucide-react"
@@ -60,61 +59,6 @@ function GlassSection({
       </div>
       <div className="p-5">{children}</div>
     </section>
-  )
-}
-
-function GlassTable<T>({ columns, data, empty }: { columns: ColumnDef<T>[]; data: T[]; empty: string }) {
-  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Table returns unstable function identities
-  const table = useReactTable({
-    data,
-    columns,
-    getCoreRowModel: getCoreRowModel(),
-  })
-
-  if (!data.length) {
-    return (
-      <div className={cn(glassInsetClass, "px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400")}>
-        {empty}
-      </div>
-    )
-  }
-
-  return (
-    <div className={cn(glassInsetClass, "overflow-x-auto")}>
-      <Table>
-        <TableHeader>
-          {table.getHeaderGroups().map((headerGroup) => (
-            <TableRow
-              key={headerGroup.id}
-              className="border-white/30 bg-white/30 hover:bg-white/30 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/5"
-            >
-              {headerGroup.headers.map((header) => (
-                <TableHead
-                  key={header.id}
-                  className="h-10 text-[10px] font-semibold tracking-[0.12em] text-slate-500 uppercase dark:text-slate-400"
-                >
-                  {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
-                </TableHead>
-              ))}
-            </TableRow>
-          ))}
-        </TableHeader>
-        <TableBody>
-          {table.getRowModel().rows.map((row) => (
-            <TableRow
-              key={row.id}
-              className="border-white/20 hover:bg-white/25 dark:border-white/5 dark:hover:bg-white/5"
-            >
-              {row.getVisibleCells().map((cell) => (
-                <TableCell key={cell.id} className="py-3 text-sm text-slate-800 dark:text-slate-100">
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                </TableCell>
-              ))}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
   )
 }
 
@@ -190,6 +134,11 @@ export function QcReviewSections({
   audits,
   auditStatus = "success",
   auditErrorMessage,
+  auditEventType = "",
+  auditPage = 1,
+  auditTotalPages = 1,
+  onAuditEventTypeChange,
+  onAuditPageChange,
   editMode,
   draft,
   onDraftChange,
@@ -199,10 +148,16 @@ export function QcReviewSections({
   /** Loading / error for `/qc/survey/:id/audit-history` — do not collapse failures into empty. */
   auditStatus?: "loading" | "error" | "success"
   auditErrorMessage?: string | null
+  auditEventType?: string
+  auditPage?: number
+  auditTotalPages?: number
+  onAuditEventTypeChange?: (value: string) => void
+  onAuditPageChange?: (page: number) => void
   editMode: boolean
   draft: QcSurveyEditable
   onDraftChange: (next: QcSurveyEditable) => void
 }) {
+  const { t } = useI18n()
   const hasPermission = useAuthStore((s) => s.hasPermission)
   const canPickSurveyor = hasPermission("user:view")
 
@@ -268,17 +223,6 @@ export function QcReviewSections({
     )
     return formatLiveBuiltUpArea(sqFt)
   }, [isOpenLand, editMode, draft.floors, survey.editable.floors])
-
-  const auditColumns = useMemo<ColumnDef<SurveyAuditHistoryItem>[]>(
-    () => [
-      { accessorKey: "when", header: "When" },
-      { accessorKey: "action", header: "Action" },
-      { accessorKey: "actor", header: "Actor" },
-      { accessorKey: "role", header: "Role" },
-      { accessorKey: "details", header: "Details" },
-    ],
-    []
-  )
 
   const photoItems =
     survey.photos.length > 0
@@ -517,14 +461,14 @@ export function QcReviewSections({
       </GlassSection>
 
       <GlassSection
-        title="Rental & Occupancy Details"
+        title={t("Rental Details")}
         subtitle="Optional tenant information. This does not change the legal owner."
       >
         <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <EditableField
-            label="Occupancy status"
+            label={t("Occupancy status")}
             editMode={editMode}
-            display={survey.occupancyStatusLabel ?? OCCUPANCY_STATUS_LABELS.NOT_RECORDED}
+            display={t(survey.occupancyStatusLabel ?? OCCUPANCY_STATUS_LABELS.NOT_RECORDED)}
           >
             <Select
               value={draft.occupancyStatus || "NOT_RECORDED"}
@@ -536,7 +480,7 @@ export function QcReviewSections({
               <SelectContent>
                 {OCCUPANCY_STATUSES.map((status) => (
                   <SelectItem key={status} value={status}>
-                    {OCCUPANCY_STATUS_LABELS[status as OccupancyStatus]}
+                    {t(OCCUPANCY_STATUS_LABELS[status as OccupancyStatus])}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -552,7 +496,7 @@ export function QcReviewSections({
           />
         ) : (
           <p className="text-sm text-muted-foreground">
-            Tenant details stay hidden until the property is fully or partially rented.
+            {t("Tenant details stay hidden until the property is fully or partially rented.")}
           </p>
         )}
       </GlassSection>
@@ -805,18 +749,17 @@ export function QcReviewSections({
         />
       </GlassSection>
 
-      <GlassSection title="Audit History" subtitle="Real-time QC and survey workflow timeline.">
-        {auditStatus === "loading" ? (
-          <p className="rounded-lg border border-dashed border-border/60 px-4 py-6 text-center text-sm text-muted-foreground">
-            Loading audit history…
-          </p>
-        ) : auditStatus === "error" ? (
-          <p className="rounded-lg border border-dashed border-destructive/40 bg-destructive/5 px-4 py-6 text-center text-sm text-destructive">
-            {auditErrorMessage?.trim() || "Could not load audit history. Try refreshing the page."}
-          </p>
-        ) : (
-          <GlassTable columns={auditColumns} data={audits} empty="No audit history yet." />
-        )}
+      <GlassSection title={t("Audit History")} subtitle="Real-time QC and survey workflow timeline.">
+        <AuditHistoryPanel
+          items={audits}
+          status={auditStatus}
+          errorMessage={auditErrorMessage}
+          eventType={auditEventType}
+          onEventTypeChange={onAuditEventTypeChange ?? (() => undefined)}
+          page={auditPage}
+          totalPages={auditTotalPages}
+          onPageChange={onAuditPageChange ?? (() => undefined)}
+        />
       </GlassSection>
     </div>
   )

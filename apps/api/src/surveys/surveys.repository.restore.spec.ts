@@ -68,7 +68,15 @@ describe("SurveysRepository.restore", () => {
       expect.any(String),
       expect.stringContaining('"rekeyed":false'),
       user.id,
-      expect.any(Date)
+      expect.any(Date),
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
     )
   })
 
@@ -94,7 +102,15 @@ describe("SurveysRepository.restore", () => {
       expect.any(String),
       expect.stringContaining('"rekeyed":true'),
       user.id,
-      expect.any(Date)
+      expect.any(Date),
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
     )
   })
 

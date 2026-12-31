@@ -57,9 +57,9 @@ export class SurveyRentalsService {
     return this.repository.update(id, dto, user.id)
   }
 
-  async delete(id: string, user: AuthenticatedUser) {
+  async delete(id: string, user: AuthenticatedUser, operationId?: string) {
     const existing = await this.repository.findById(id)
     await this.surveysService.assertEditableSurvey(existing.surveyId, user)
-    return this.repository.delete(id, user.id)
+    return this.repository.delete(id, user.id, operationId)
   }
 }

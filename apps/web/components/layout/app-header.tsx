@@ -4,6 +4,7 @@ import { AppSidebar } from "@/components/layout/app-sidebar"
 import { NotificationsPopover } from "@/components/layout/notifications-popover"
 import { TenantScopeBadge } from "@/components/layout/tenant-scope-badge"
 import { tenantRoleDisplayName } from "@/lib/api/types"
+import { LanguageSwitcher } from "@/lib/i18n/i18n-provider"
 import { useAuthStore, useUiStore } from "@/stores/app-store"
 import { UserButton } from "@clerk/nextjs"
 import { Badge } from "@workspace/ui/components/badge"
@@ -149,6 +150,7 @@ export function AppHeader() {
 
         <div className="ml-auto flex items-center gap-2">
           <TenantScopeBadge />
+          <LanguageSwitcher />
 
           <div className="flex items-center gap-0.5 rounded-xl border border-slate-100 bg-white p-0.5 dark:border-slate-800 dark:bg-slate-900">
             <NotificationsPopover />

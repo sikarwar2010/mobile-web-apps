@@ -54,6 +54,12 @@ export class CreateSurveyRentalDto {
   @IsString()
   @MaxLength(1000)
   remarks?: string | null
+
+  @ApiPropertyOptional({ description: "Editing-session id so rental changes merge into SURVEY_UPDATED" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  operationId?: string
 }
 
 export class UpdateSurveyRentalDto extends PartialType(CreateSurveyRentalDto) {}

@@ -86,6 +86,7 @@ describe("QcRepository.qcCorrectSurvey", () => {
         update: jest.fn().mockResolvedValue({} as never),
         findFirstOrThrow: jest.fn().mockResolvedValue({} as never),
         findUnique: jest.fn().mockResolvedValue({ propertyUse: survey.propertyUse } as never),
+        findFirst: jest.fn().mockResolvedValue(null as never),
       },
       floor: {
         findFirst: jest.fn(),
@@ -114,6 +115,8 @@ describe("QcRepository.qcCorrectSurvey", () => {
       },
       surveyAudit: { create: jest.fn().mockResolvedValue({} as never) },
       $executeRawUnsafe: jest.fn().mockResolvedValue(1 as never),
+      userTenantRole: { findMany: jest.fn().mockResolvedValue([] as never) },
+      notification: { createMany: jest.fn().mockResolvedValue({ count: 0 } as never) },
     }
 
     const prisma = {
@@ -400,7 +403,15 @@ describe("QcRepository.qcCorrectSurvey", () => {
       expect.any(String),
       expect.any(String),
       "user-1",
-      expect.any(Date)
+      expect.any(Date),
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
     )
   })
 

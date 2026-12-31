@@ -1,4 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common"
+import { randomBytes } from "node:crypto"
 import {
   AssessmentYear,
   ConstructionType,
@@ -314,6 +315,7 @@ export class ImportWorkerService {
           },
         })
         this.logger.warn(`Import job ${payload.jobId} aborted: ${abortMessage}`)
+        await this.notifyImportOwner(payload.createdById, payload.jobId, "IMPORT_FAILED", abortMessage)
         await updateProgress(100)
         return
       }
@@ -401,6 +403,7 @@ export class ImportWorkerService {
                   data: {
                     surveyId,
                     action: "IMPORT_UPDATED",
+                    source: "IMPORT",
                     newValue: { propertyId: item.propertyId, jobId: payload.jobId },
                     changedBy: payload.createdById,
                   },
@@ -414,6 +417,8 @@ export class ImportWorkerService {
                   data: {
                     surveyId,
                     action: "IMPORTED",
+                    eventType: "SURVEY_IMPORTED",
+                    source: "IMPORT",
                     newValue: {
                       propertyId: item.propertyId,
                       sheetPropertyId: item.sheetPropertyId,
@@ -630,6 +635,12 @@ export class ImportWorkerService {
         },
       })
       await updateProgress(100)
+      await this.notifyImportOwner(
+        payload.createdById,
+        payload.jobId,
+        "SURVEY_IMPORTED",
+        `Excel import finished (${successCount} saved, ${failureCount} failed)`
+      )
       this.logger.log(
         `Import job ${payload.jobId} completed total=${surveys.length} ok=${successCount} fail=${failureCount}`
       )
@@ -642,7 +653,38 @@ export class ImportWorkerService {
           finishedAt: new Date(),
         },
       })
+      await this.notifyImportOwner(
+        payload.createdById,
+        payload.jobId,
+        "IMPORT_FAILED",
+        err instanceof Error ? err.message : "Excel import failed"
+      )
       throw err
+    }
+  }
+
+  private async notifyImportOwner(
+    userId: string,
+    jobId: string,
+    type: "SURVEY_IMPORTED" | "IMPORT_FAILED",
+    message: string
+  ) {
+    try {
+      await this.prisma.db.notification.createMany({
+        data: [
+          {
+            id: `n${randomBytes(12).toString("hex")}`,
+            userId,
+            type,
+            surveyId: null,
+            message,
+            eventId: `import:${jobId}:${type}`,
+          },
+        ],
+        skipDuplicates: true,
+      })
+    } catch (err) {
+      this.logger.warn(`Import notification skipped for job ${jobId}: ${String(err)}`)
     }
   }
 

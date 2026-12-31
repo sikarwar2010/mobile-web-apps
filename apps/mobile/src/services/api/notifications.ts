@@ -1,15 +1,17 @@
 import type { SurveyStatus } from "@/features/surveys/types"
-import { apiGet, toQuery } from "./client"
+import { apiGet, apiPatch, apiPost, toQuery } from "./client"
 
 export type SurveyNotification = {
   id: string
-  type: "SUBMITTED" | "APPROVED" | "REJECTED" | "REOPENED" | "SURVEY_ASSIGNED" | "STATUS_IN_PROGRESS"
+  type: string
   message: string
-  surveyId: string
+  surveyId: string | null
   propertyId: string
-  surveyStatus: SurveyStatus
-  changedBy: { id: string; fullName: string } | null
+  surveyStatus: SurveyStatus | null
+  createdAt?: string
   changedAt: string
+  readAt?: string | null
+  isRead?: boolean
   isOwnSurvey: boolean
 }
 
@@ -18,6 +20,22 @@ export type PageResult<T> = {
   meta: { total: number; page: number; limit: number; totalPages: number }
 }
 
-export function listNotifications(page: number, limit = 20): Promise<PageResult<SurveyNotification>> {
-  return apiGet(`/notifications${toQuery({ page, limit })}`)
+export function listNotifications(
+  page: number,
+  limit = 20,
+  read: "all" | "unread" | "read" = "all"
+): Promise<PageResult<SurveyNotification>> {
+  return apiGet(`/notifications${toQuery({ page, limit, read })}`)
+}
+
+export function getUnreadNotificationCount(): Promise<number> {
+  return apiGet("/notifications/unread-count")
+}
+
+export function markNotificationRead(id: string): Promise<unknown> {
+  return apiPatch(`/notifications/${encodeURIComponent(id)}/read`)
+}
+
+export function markAllNotificationsRead(): Promise<unknown> {
+  return apiPost("/notifications/read-all")
 }

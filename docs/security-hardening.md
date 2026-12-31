@@ -4,7 +4,7 @@ This page is the operator view of the controls on `fix/repo-stabilization`. It d
 
 ## Credentials
 
-- Source trees and examples use placeholders only. A key that once lived in Git stays valid until the issuer revokes it. See [credential rotation](credential-rotation.md).
+- Source trees and examples use placeholders only. A key that once lived in Git stays valid until the issuer revokes it. See [credential rotation](credential-rotation.md) and [environment secrets](environment-secrets.md). Pre-commit and GitHub Actions run secret scanning.
 - Maps keys are split by client: `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, `EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_API_KEY`, `EXPO_PUBLIC_GOOGLE_MAPS_IOS_API_KEY`. The unsuffixed Expo variable remains a local fallback.
 - Production requires `PHOTO_ACCESS_TOKEN_SECRET` and `METRICS_BEARER_TOKEN`. Demand-notice print tokens use `DEMAND_NOTICE_PRINT_SECRET`.
 - ULB portal keys are stored hashed. Rotate and revoke through the existing ULB key flow. Historical logs must not be deleted without administrator approval.

@@ -8,12 +8,15 @@ describe("SurveysRepository.transitionStatus", () => {
       survey: {
         updateMany: jest.fn().mockResolvedValue({ count: updatedCount } as never),
         findFirstOrThrow: jest.fn().mockResolvedValue({ id: "s1", surveyStatus: "REJECTED" } as never),
+        findFirst: jest.fn().mockResolvedValue(null as never),
       },
       qcRemark: {
         createMany: jest.fn().mockResolvedValue({ count: 2 } as never),
         updateMany: jest.fn().mockResolvedValue({ count: 1 } as never),
       },
       $executeRawUnsafe: jest.fn().mockResolvedValue(1 as never),
+      userTenantRole: { findMany: jest.fn().mockResolvedValue([] as never) },
+      notification: { createMany: jest.fn().mockResolvedValue({ count: 0 } as never) },
     }
     const prisma = {
       db: {
@@ -53,7 +56,24 @@ describe("SurveysRepository.transitionStatus", () => {
       ],
     })
     expect(tx.qcRemark.updateMany).not.toHaveBeenCalled()
-    expect(tx.$executeRawUnsafe).toHaveBeenCalledTimes(1)
+    expect(tx.$executeRawUnsafe).toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO "survey_audits"'),
+      expect.any(String),
+      "s1",
+      "REJECTED",
+      expect.any(String),
+      expect.any(String),
+      "qc-1",
+      expect.any(Date),
+      "SURVEY_REJECTED",
+      "SYSTEM",
+      null,
+      "SUBMITTED",
+      "REJECTED",
+      null,
+      null,
+      null
+    )
   })
 
   it("resolves open remarks when requested", async () => {

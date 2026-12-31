@@ -1,0 +1,42 @@
+title = "mobile-web-apps gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Documented placeholders, CI fakes, and local Compose defaults"
+regexTarget = "match"
+regexes = [
+  '''REPLACE_ME''',
+  '''CHANGE_ME''',
+  '''pk_test_ci''',
+  '''sk_test_ci''',
+  '''pk_test_REPLACE_ME''',
+  '''sk_test_REPLACE_ME''',
+  '''pk_live_REPLACE_ME''',
+  '''sk_live_REPLACE_ME''',
+  '''pk_live_CHANGE_ME''',
+  '''sk_live_CHANGE_ME''',
+  '''whsec_REPLACE_ME''',
+  '''whsec_CHANGE_ME''',
+  '''local-only-change-in-production''',
+  '''ci-photo-access-secret''',
+  '''ci-metrics-token''',
+  '''ci-print-secret''',
+  '''ci-postgres-password''',
+  '''ci-redis-password''',
+  '''ci-minio-password''',
+  '''minioadmin''',
+]
+
+[[allowlists]]
+description = "Lockfiles, dependencies, and generated output"
+paths = [
+  '''pnpm-lock\.yaml''',
+  '''(.*?)package-lock\.json''',
+  '''(^|/)node_modules/''',
+  '''(^|/)\.git/''',
+  '''(^|/)\.next/''',
+  '''(^|/)dist/''',
+  '''(^|/)coverage/''',
+]

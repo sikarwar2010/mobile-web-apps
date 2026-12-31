@@ -319,7 +319,52 @@ export class CreateSurveyDto {
   capturedAt?: string
 }
 
-export class UpdateSurveyDto extends PartialType(CreateSurveyDto) {}
+export class UpdateSurveyDto extends PartialType(CreateSurveyDto) {
+  @ApiPropertyOptional({ description: "Stable editing-session id reused on autosave retries" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  operationId?: string
+
+  @ApiPropertyOptional({ enum: ["MOBILE", "WEB", "IMPORT", "SYSTEM"] })
+  @IsOptional()
+  @IsIn(["MOBILE", "WEB", "IMPORT", "SYSTEM"])
+  source?: "MOBILE" | "WEB" | "IMPORT" | "SYSTEM"
+}
+
+export class AuditHistoryQueryDto {
+  @ApiPropertyOptional({ minimum: 1, description: "When set, history is paginated" })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number
+
+  @ApiPropertyOptional({ description: "Filter by business event type" })
+  @IsOptional()
+  @IsString()
+  eventType?: string
+}
+
+export class CompleteEditSessionDto {
+  @ApiProperty({ description: "Editing-session operation id" })
+  @IsString()
+  @MaxLength(80)
+  operationId!: string
+
+  @ApiPropertyOptional({ enum: ["MOBILE", "WEB", "IMPORT", "SYSTEM"] })
+  @IsOptional()
+  @IsIn(["MOBILE", "WEB", "IMPORT", "SYSTEM"])
+  source?: "MOBILE" | "WEB" | "IMPORT" | "SYSTEM"
+}
 
 export class QcCorrectionItemDto {
   @ApiProperty({ enum: QC_CORRECTION_SECTIONS, description: "Survey section (mobile wizard step) to correct" })

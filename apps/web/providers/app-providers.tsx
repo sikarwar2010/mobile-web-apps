@@ -4,6 +4,7 @@ import { useAuth } from "@clerk/nextjs"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 import { setApiTokenGetter } from "@/lib/api/client"
+import { I18nProvider } from "@/lib/i18n/i18n-provider"
 
 function makeQueryClient() {
   return new QueryClient({
@@ -46,8 +47,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ApiTokenBridge />
-      {children}
+      <I18nProvider>
+        <ApiTokenBridge />
+        {children}
+      </I18nProvider>
     </QueryClientProvider>
   )
 }

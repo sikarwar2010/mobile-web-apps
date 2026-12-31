@@ -3,6 +3,8 @@
 import { QcRentalEditor } from "@/components/qc/qc-rental-editor"
 import { useSurveyMutations } from "@/hooks/use-api"
 import { apiDelete, apiPatch, apiPost, getApiErrorMessage } from "@/lib/api/client"
+import { completeWebEditSession, webEditSessionPatch } from "@/lib/complete-edit-session"
+import { useI18n } from "@/lib/i18n/i18n-provider"
 import type { QcSurveyRentalEditable, SurveyDetails } from "@/lib/api/types"
 import { useQueryClient } from "@tanstack/react-query"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@workspace/ui/components/select"
@@ -22,6 +24,7 @@ export function SurveyDraftRentalEditor({ survey }: { survey: SurveyDetails }) {
   const queryClient = useQueryClient()
   const [saving, setSaving] = useState(false)
   const occupancy = (survey.occupancyStatus ?? "NOT_RECORDED") as OccupancyStatus
+  const { t } = useI18n()
   const canEdit = EDITABLE_STATUSES.has(survey.surveyStatus)
 
   if (!canEdit) return null
@@ -34,7 +37,8 @@ export function SurveyDraftRentalEditor({ survey }: { survey: SurveyDetails }) {
   const saveOccupancy = async (occupancyStatus: OccupancyStatus) => {
     setSaving(true)
     try {
-      await update.mutateAsync({ id: survey.id, body: { occupancyStatus } })
+      await update.mutateAsync({ id: survey.id, body: { occupancyStatus, ...webEditSessionPatch(survey.id) } })
+      await completeWebEditSession(survey.id)
       await refresh()
     } catch (error) {
       toast.error(getApiErrorMessage(error))
@@ -46,10 +50,12 @@ export function SurveyDraftRentalEditor({ survey }: { survey: SurveyDetails }) {
   const saveRentals = async (next: QcSurveyRentalEditable[]) => {
     setSaving(true)
     try {
+      const session = webEditSessionPatch(survey.id)
       const previous = survey.rentals ?? []
       const nextIds = new Set(next.map((row) => row.id).filter((id): id is string => Boolean(id)))
       for (const row of previous) {
-        if (!nextIds.has(row.id)) await apiDelete(`/survey-rentals/${row.id}`)
+        if (!nextIds.has(row.id))
+          await apiDelete(`/survey-rentals/${row.id}?operationId=${encodeURIComponent(session.operationId)}`)
       }
       for (const row of next) {
         const body = {
@@ -60,10 +66,12 @@ export function SurveyDraftRentalEditor({ survey }: { survey: SurveyDetails }) {
           tenantMobile: row.tenantMobile,
           tenancyStartDate: row.tenancyStartDate,
           remarks: row.remarks,
+          operationId: session.operationId,
         }
         if (row.id) await apiPatch(`/survey-rentals/${row.id}`, body)
         else await apiPost("/survey-rentals", { surveyId: survey.id, ...body })
       }
+      await completeWebEditSession(survey.id)
       await refresh()
     } catch (error) {
       toast.error(getApiErrorMessage(error))
@@ -79,13 +87,13 @@ export function SurveyDraftRentalEditor({ survey }: { survey: SurveyDetails }) {
         disabled={saving}
         onValueChange={(value) => void saveOccupancy(value as OccupancyStatus)}
       >
-        <SelectTrigger aria-label="Occupancy status">
+        <SelectTrigger aria-label={t("Occupancy status")}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           {OCCUPANCY_STATUSES.map((status) => (
             <SelectItem key={status} value={status}>
-              {OCCUPANCY_STATUS_LABELS[status]}
+              {t(OCCUPANCY_STATUS_LABELS[status])}
             </SelectItem>
           ))}
         </SelectContent>
@@ -103,7 +111,7 @@ export function SurveyDraftRentalEditor({ survey }: { survey: SurveyDetails }) {
         />
       ) : (
         <p className="text-sm text-muted-foreground">
-          Tenant details stay hidden until the property is fully or partially rented.
+          {t("Tenant details stay hidden until the property is fully or partially rented.")}
         </p>
       )}
     </div>

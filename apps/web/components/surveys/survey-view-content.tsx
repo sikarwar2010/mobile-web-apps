@@ -1,6 +1,7 @@
 "use client"
 
 import { GisMap } from "@/components/shared/gis-map"
+import { AuditHistoryPanel } from "@/components/surveys/audit-history-panel"
 import { SurveyDraftRentalEditor } from "@/components/surveys/survey-draft-rental-editor"
 import {
   glassInsetClass,
@@ -9,6 +10,7 @@ import {
   SurveyViewField,
 } from "@/components/surveys/survey-view-field"
 import { useAuthenticatedPhotoSrc } from "@/hooks/use-authenticated-photo-src"
+import { useI18n } from "@/lib/i18n/i18n-provider"
 import { useAuthStore } from "@/stores/app-store"
 import type {
   SurveyAuditHistoryItem,
@@ -163,13 +165,24 @@ export function SurveyViewContent({
   audits,
   auditStatus = "success",
   auditErrorMessage,
+  auditEventType = "",
+  auditPage = 1,
+  auditTotalPages = 1,
+  onAuditEventTypeChange,
+  onAuditPageChange,
 }: {
   survey: SurveyDetails
   audits: SurveyAuditHistoryItem[]
   auditStatus?: "loading" | "error" | "success"
   auditErrorMessage?: string | null
+  auditEventType?: string
+  auditPage?: number
+  auditTotalPages?: number
+  onAuditEventTypeChange?: (value: string) => void
+  onAuditPageChange?: (page: number) => void
 }) {
   const searchParams = useSearchParams()
+  const { t } = useI18n()
   const canUpdateSurvey = useAuthStore((s) => s.hasPermission("survey:update"))
   const backHref = useMemo(() => {
     const fromUrl = readScopeFromSearchParams(searchParams)
@@ -189,11 +202,11 @@ export function SurveyViewContent({
   type SurveyRentalRow = NonNullable<SurveyDetails["rentals"]>[number]
   const rentalColumns = useMemo<ColumnDef<SurveyRentalRow>[]>(
     () => [
-      { accessorKey: "tenantName", header: "Tenant" },
+      { accessorKey: "tenantName", header: t("Tenant / Renter") },
       {
         accessorKey: "monthlyRent",
-        header: "Monthly rent",
-        cell: ({ row }) => (row.original.monthlyRent ? `₹${row.original.monthlyRent}` : "Not disclosed"),
+        header: t("Monthly Rent"),
+        cell: ({ row }) => (row.original.monthlyRent ? `₹${row.original.monthlyRent}` : t("Not disclosed")),
       },
       { accessorKey: "rentedPortion", header: "Portion", cell: ({ row }) => row.original.rentedPortion ?? "—" },
       {
@@ -203,7 +216,7 @@ export function SurveyViewContent({
       },
       { accessorKey: "remarks", header: "Remarks", cell: ({ row }) => row.original.remarks ?? "—" },
     ],
-    []
+    [t]
   )
 
   const floorColumns = useMemo<ColumnDef<SurveyFloorRow>[]>(
@@ -214,17 +227,6 @@ export function SurveyViewContent({
       { accessorKey: "usageFactor", header: "Usage Factor" },
       { accessorKey: "construction", header: "Construction" },
       { accessorKey: "area", header: "Area (Sqft)" },
-    ],
-    []
-  )
-
-  const auditColumns = useMemo<ColumnDef<SurveyAuditHistoryItem>[]>(
-    () => [
-      { accessorKey: "when", header: "When" },
-      { accessorKey: "action", header: "Action" },
-      { accessorKey: "actor", header: "Actor" },
-      { accessorKey: "role", header: "Role" },
-      { accessorKey: "details", header: "Details" },
     ],
     []
   )
@@ -350,31 +352,31 @@ export function SurveyViewContent({
       </GlassSection>
 
       <GlassSection
-        title="Rental & Occupancy Details"
+        title={t("Rental Details")}
         subtitle="Optional tenant information. This does not change the legal owner."
       >
         <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <SurveyViewField label="Occupancy status" value={survey.occupancyStatusLabel ?? "Not recorded"} />
+          <SurveyViewField label={t("Occupancy status")} value={t(survey.occupancyStatusLabel ?? "Not recorded")} />
           {occupancyShowsTenants((survey.occupancyStatus ?? "NOT_RECORDED") as OccupancyStatus) ? (
             <>
               <SurveyViewField
                 label={survey.rentalTotals?.partial ? "Known recorded monthly rent" : "Total recorded monthly rent"}
-                value={survey.rentalTotals?.monthlyTotal ? `₹${survey.rentalTotals.monthlyTotal}` : "Not disclosed"}
+                value={survey.rentalTotals?.monthlyTotal ? `₹${survey.rentalTotals.monthlyTotal}` : t("Not disclosed")}
               />
               <SurveyViewField
                 label="Annualized recorded rent"
                 value={
-                  survey.rentalTotals?.annualizedTotal ? `₹${survey.rentalTotals.annualizedTotal}` : "Not disclosed"
+                  survey.rentalTotals?.annualizedTotal ? `₹${survey.rentalTotals.annualizedTotal}` : t("Not disclosed")
                 }
               />
             </>
           ) : null}
         </div>
         {occupancyShowsTenants((survey.occupancyStatus ?? "NOT_RECORDED") as OccupancyStatus) ? (
-          <GlassTable columns={rentalColumns} data={survey.rentals ?? []} empty="No tenant records." />
+          <GlassTable columns={rentalColumns} data={survey.rentals ?? []} empty={t("No tenant records.")} />
         ) : (
           <p className="text-sm text-muted-foreground">
-            Tenant details stay hidden until the property is fully or partially rented.
+            {t("Tenant details stay hidden until the property is fully or partially rented.")}
           </p>
         )}
         {canUpdateSurvey ? <SurveyDraftRentalEditor survey={survey} /> : null}
@@ -507,28 +509,17 @@ export function SurveyViewContent({
         )}
       </GlassSection>
 
-      <GlassSection title="Audit History" subtitle="Immutable workflow timeline from the original event log.">
-        {auditStatus === "loading" ? (
-          <div
-            className={cn(
-              glassInsetClass,
-              "border-dashed px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400"
-            )}
-          >
-            Loading audit history…
-          </div>
-        ) : auditStatus === "error" ? (
-          <div
-            className={cn(
-              glassInsetClass,
-              "border-dashed border-destructive/40 bg-destructive/5 px-4 py-8 text-center text-sm text-destructive"
-            )}
-          >
-            {auditErrorMessage?.trim() || "Could not load audit history. Try refreshing the page."}
-          </div>
-        ) : (
-          <GlassTable columns={auditColumns} data={audits} empty="No audit history yet." />
-        )}
+      <GlassSection title={t("Audit History")} subtitle="Immutable workflow timeline from the original event log.">
+        <AuditHistoryPanel
+          items={audits}
+          status={auditStatus}
+          errorMessage={auditErrorMessage}
+          eventType={auditEventType}
+          onEventTypeChange={onAuditEventTypeChange ?? (() => undefined)}
+          page={auditPage}
+          totalPages={auditTotalPages}
+          onPageChange={onAuditPageChange ?? (() => undefined)}
+        />
       </GlassSection>
     </div>
   )

@@ -67,7 +67,14 @@ export function QcReviewDetail({ surveyId }: { surveyId: string }) {
   const registryHref = useMemo(() => buildQcRegistryHref(scopeIds), [scopeIds])
 
   const detailQuery = useQcSurveyDetail(surveyId, Boolean(canApprove))
-  const auditQuery = useQcSurveyAuditHistory(surveyId, Boolean(canApprove) && Boolean(surveyId))
+  const [auditPage, setAuditPage] = useState(1)
+  const [auditEventType, setAuditEventType] = useState("")
+  const auditQuery = useQcSurveyAuditHistory(
+    surveyId,
+    Boolean(canApprove) && Boolean(surveyId),
+    auditPage,
+    auditEventType
+  )
   const actions = useQcSurveyActions()
 
   const survey = detailQuery.data
@@ -463,9 +470,17 @@ export function QcReviewDetail({ surveyId }: { surveyId: string }) {
 
       <QcReviewSections
         survey={survey}
-        audits={auditQuery.data ?? []}
+        audits={auditQuery.data?.items ?? []}
         auditStatus={auditQuery.isLoading ? "loading" : auditQuery.isError ? "error" : "success"}
         auditErrorMessage={auditQuery.isError ? getApiErrorMessage(auditQuery.error) : null}
+        auditEventType={auditEventType}
+        auditPage={auditPage}
+        auditTotalPages={auditQuery.data?.meta.totalPages ?? 1}
+        onAuditEventTypeChange={(value) => {
+          setAuditEventType(value)
+          setAuditPage(1)
+        }}
+        onAuditPageChange={setAuditPage}
         editMode={editMode}
         draft={draft}
         onDraftChange={setDraft}

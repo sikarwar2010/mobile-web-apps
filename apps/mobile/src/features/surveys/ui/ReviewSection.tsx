@@ -121,14 +121,14 @@ export function ReviewSection({
               <DetailRow
                 key={rental.id}
                 label={rental.tenantName}
-                value={rental.monthlyRent ? `₹${rental.monthlyRent}` : "Not disclosed"}
+                value={rental.monthlyRent ? `₹${rental.monthlyRent}` : t("Not disclosed")}
               />
             ))}
             <DetailRow
               label="Total recorded monthly rent"
               value={
                 summarizeRecordedRents((record.rentals ?? []).map((row) => row.monthlyRent)).monthlyTotal ??
-                "Not disclosed"
+                t("Not disclosed")
               }
             />
           </>

@@ -123,10 +123,18 @@ export class SurveyDetailsDto {
 }
 
 export class AuditHistoryDto {
+  id?: string
   propertyId!: string
   when!: string
   action!: string
+  eventType?: string | null
   actor!: string
   role!: string
+  source?: string | null
   details!: string
+  previousStatus?: string | null
+  newStatus?: string | null
+  reason?: string | null
+  groupedCount?: number
+  groupedEntries?: AuditHistoryDto[]
 }

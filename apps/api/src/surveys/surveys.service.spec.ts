@@ -112,6 +112,16 @@ describe("SurveysService workflow", () => {
     db: {
       ward: { findUnique: jest.fn<(...args: unknown[]) => Promise<unknown>>() },
       survey: { findFirst: jest.fn<(...args: unknown[]) => Promise<unknown>>() },
+      $transaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
+        fn({
+          surveyEditSession: {
+            findMany: jest.fn(() => Promise.resolve([])),
+            findUnique: jest.fn(() => Promise.resolve(null)),
+            update: jest.fn(),
+          },
+          surveyAudit: { findFirst: jest.fn(() => Promise.resolve(null)) },
+        })
+      ),
     },
   }
 

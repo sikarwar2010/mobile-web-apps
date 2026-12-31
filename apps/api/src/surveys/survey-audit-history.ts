@@ -1,6 +1,7 @@
 import type { AuditHistoryDto } from "./dto/survey-view.dto.js"
 
 export type PersistedSurveyAudit = {
+  id?: string
   action: string
   changedAt: Date
   changer?: { fullName: string } | null
@@ -8,6 +9,12 @@ export type PersistedSurveyAudit = {
   actorRole?: string | null
   details?: string | null
   sourceEventId?: string | null
+  eventType?: string | null
+  source?: string | null
+  previousStatus?: string | null
+  newStatus?: string | null
+  oldValue?: unknown
+  newValue?: unknown
 }
 
 export type LegacyAuditEventRow = {
@@ -40,6 +47,8 @@ export type AuditActorLookupKeys = {
 
 export type ResolveAuditActorName = (event: LegacyAuditEventRow) => string | null
 
+export const AUDIT_DISPLAY_TIMEZONE = "Asia/Kolkata"
+
 function formatWhen(value: Date): string {
   return value.toLocaleString("en-GB", {
     day: "2-digit",
@@ -48,6 +57,7 @@ function formatWhen(value: Date): string {
     hour: "2-digit",
     minute: "2-digit",
     hour12: true,
+    timeZone: AUDIT_DISPLAY_TIMEZONE,
   })
 }
 
@@ -70,7 +80,18 @@ export function formatAuditActionLabel(action: string): string {
   const known: Record<string, string> = {
     "survey.created": "Created",
     CREATED: "Created",
+    SURVEY_CREATED: "Created",
+    SURVEY_UPDATED: "Survey Updated",
+    UPDATED: "Updated",
     IMPORTED: "Imported",
+    SURVEY_IMPORTED: "Imported",
+    SURVEY_SUBMITTED: "Submitted",
+    SURVEY_RESUBMITTED: "Resubmitted",
+    SURVEY_REJECTED: "QC Rejected",
+    SURVEY_APPROVED: "QC Approved",
+    SURVEY_REOPENED: "Reopened",
+    SURVEY_DELETED: "Deleted",
+    QC_REVIEWED: "QC Reviewed",
     "survey.submitted": "Submitted",
     SUBMITTED: "Submitted",
     "qc.approve": "QC Approved",
@@ -206,25 +227,103 @@ export function mapLegacyAuditEventsToHistory(
   }))
 }
 
-export function mapPersistedAuditsToHistory(propertyId: string, audits: PersistedSurveyAudit[]): AuditHistoryDto[] {
-  const rows = audits.map(audit => ({
+const LEGACY_UPDATE_GROUP_MS = 5 * 60 * 1000
+const HIDDEN_HISTORY_ACTIONS = new Set(["IMPORT_UPDATED", "RENTAL_CREATED", "RENTAL_UPDATED", "RENTAL_DELETED"])
+
+function rejectionReason(audit: PersistedSurveyAudit): string | null {
+  if (audit.action !== "REJECTED" && audit.eventType !== "SURVEY_REJECTED") return null
+  if (audit.details?.trim()) return audit.details.trim()
+  if (
+    audit.newValue &&
+    typeof audit.newValue === "object" &&
+    audit.newValue !== null &&
+    "qcRemarks" in audit.newValue
+  ) {
+    const remarks = (audit.newValue as { qcRemarks?: unknown }).qcRemarks
+    return typeof remarks === "string" && remarks.trim() ? remarks.trim() : null
+  }
+  return null
+}
+
+function mapOneAudit(
+  propertyId: string,
+  audit: PersistedSurveyAudit
+): AuditHistoryDto & { sortAt: number; actorKey: string } {
+  const eventType = audit.eventType ?? null
+  return {
+    id: audit.id,
     propertyId,
     when: formatWhen(audit.changedAt),
-    action: formatAuditActionLabel(audit.action),
+    action: formatAuditActionLabel(eventType || audit.action),
+    eventType,
     actor: audit.actorDisplayName?.trim() || audit.changer?.fullName?.trim() || "—",
+    actorKey: audit.actorDisplayName?.trim() || audit.changer?.fullName?.trim() || audit.action,
     role: audit.actorRole?.trim() || inferAuditRoleFromAction(audit.action),
+    source: audit.source ?? null,
     details: audit.details?.trim() || "—",
+    previousStatus: audit.previousStatus ?? null,
+    newStatus: audit.newStatus ?? null,
+    reason: rejectionReason(audit),
     sortAt: audit.changedAt.getTime(),
-  }))
-  rows.sort((a, b) => b.sortAt - a.sortAt)
-  return rows.map(({ propertyId: pid, when, action, actor, role, details }) => ({
-    propertyId: pid,
-    when,
-    action,
-    actor,
-    role,
-    details,
-  }))
+  }
+}
+
+export function groupLegacyUpdatedAudits(propertyId: string, audits: PersistedSurveyAudit[]): AuditHistoryDto[] {
+  const visible = audits.filter(audit => !HIDDEN_HISTORY_ACTIONS.has(audit.action))
+  const chronological = [...visible].sort((a, b) => a.changedAt.getTime() - b.changedAt.getTime())
+  const grouped: Array<AuditHistoryDto & { sortAt: number; actorKey: string }> = []
+
+  for (const audit of chronological) {
+    const mapped = mapOneAudit(propertyId, audit)
+    const last = grouped[grouped.length - 1]
+    const isLegacyUpdate = audit.action === "UPDATED" && !audit.eventType
+    const lastIsLegacyGroup =
+      last &&
+      (last.eventType === "SURVEY_UPDATED" || last.action === "Updated" || last.action === "Survey Updated") &&
+      Boolean(last.groupedCount && last.groupedCount > 0)
+    if (
+      isLegacyUpdate &&
+      last &&
+      lastIsLegacyGroup &&
+      last.actor === mapped.actor &&
+      mapped.sortAt - last.sortAt <= LEGACY_UPDATE_GROUP_MS
+    ) {
+      const entries = [...(last.groupedEntries ?? [last]), mapped]
+      grouped[grouped.length - 1] = {
+        ...last,
+        when: mapped.when,
+        action: "Survey Updated",
+        eventType: "SURVEY_UPDATED",
+        details: `${entries.length} autosave updates grouped`,
+        groupedCount: entries.length,
+        groupedEntries: entries.map(({ ...row }) => row),
+        sortAt: mapped.sortAt,
+      }
+      continue
+    }
+    if (isLegacyUpdate) {
+      grouped.push({
+        ...mapped,
+        action: "Survey Updated",
+        eventType: "SURVEY_UPDATED",
+        groupedCount: 1,
+        groupedEntries: [mapped],
+      })
+      continue
+    }
+    grouped.push(mapped)
+  }
+
+  grouped.sort((a, b) => b.sortAt - a.sortAt)
+  return grouped.map(({ sortAt: _sortAt, actorKey: _actorKey, ...row }) => {
+    void _sortAt
+    void _actorKey
+    return row
+  })
+}
+
+export function mapPersistedAuditsToHistory(propertyId: string, audits: PersistedSurveyAudit[]): AuditHistoryDto[] {
+  return groupLegacyUpdatedAudits(propertyId, audits)
 }
 
 export function buildLifecycleFallback(propertyId: string, lifecycle: SurveyLifecycleTimestamps): AuditHistoryDto[] {
@@ -298,7 +397,7 @@ export function buildLifecycleFallback(propertyId: string, lifecycle: SurveyLife
  *
  * Import seeds use the importer as changedBy — never treat them as the historical actor.
  */
-const IMPORT_SEED_ACTIONS = new Set(["IMPORTED", "IMPORT_UPDATED"])
+const IMPORT_SEED_ACTIONS = new Set(["IMPORT_UPDATED"])
 
 function isImportSeedAction(action: string): boolean {
   return IMPORT_SEED_ACTIONS.has(action.trim().toUpperCase())

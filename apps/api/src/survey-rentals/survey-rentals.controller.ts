@@ -40,7 +40,11 @@ export class SurveyRentalsController {
 
   @Delete(":id")
   @RequirePermission(PERMISSIONS.SURVEY_UPDATE)
-  remove(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
-    return this.surveyRentalsService.delete(id, user)
+  remove(
+    @Param("id") id: string,
+    @Query("operationId") operationId: string | undefined,
+    @CurrentUser() user: AuthenticatedUser
+  ) {
+    return this.surveyRentalsService.delete(id, user, operationId)
   }
 }
