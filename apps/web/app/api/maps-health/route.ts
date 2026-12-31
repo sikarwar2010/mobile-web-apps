@@ -51,6 +51,11 @@ async function probeEmbedKey(apiKey: string): Promise<ProbeResult> {
  * Cross-origin iframes cannot surface Google error pages to onError;
  * the client calls this route to decide whether to show the fallback UI.
  */
+export function HEAD() {
+  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim()
+  return new NextResponse(null, { status: apiKey ? 200 : 503 })
+}
+
 export async function GET() {
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim()
   if (!apiKey) {

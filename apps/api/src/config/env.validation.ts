@@ -109,8 +109,8 @@ export class EnvironmentVariables {
 
   /**
    * Svix signing secret for POST /webhooks/clerk.
-   * Optional at boot so the API starts before the Clerk endpoint is configured;
-   * the webhook handler rejects requests when this is unset.
+   * Production boot requires this value. The webhook handler still verifies
+   * signatures and rejects requests when the secret is missing.
    */
   @IsOptional()
   @Transform(emptyToUndefined)
@@ -302,7 +302,14 @@ export function validateEnv(config: Record<string, unknown>) {
   if (validated.NODE_ENV === NodeEnv.Production) {
     requireValues(
       validated,
-      ["CLERK_SECRET_KEY", "CLERK_PUBLISHABLE_KEY", "PHOTO_ACCESS_TOKEN_SECRET", "METRICS_BEARER_TOKEN"],
+      [
+        "CLERK_SECRET_KEY",
+        "CLERK_PUBLISHABLE_KEY",
+        "CLERK_AUTHORIZED_PARTIES",
+        "CLERK_WEBHOOK_SIGNING_SECRET",
+        "PHOTO_ACCESS_TOKEN_SECRET",
+        "METRICS_BEARER_TOKEN",
+      ],
       crossFieldErrors,
       "production"
     )

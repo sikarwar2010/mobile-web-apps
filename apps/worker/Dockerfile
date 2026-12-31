@@ -82,6 +82,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV WORKER_PORT=4001
 ENV HOSTNAME=0.0.0.0
+ENV SKIP_ENV_FILES=1
 ENV PLAYWRIGHT_BROWSERS_PATH=/home/worker/.cache/ms-playwright
 
 RUN apt-get update \

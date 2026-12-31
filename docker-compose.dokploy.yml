@@ -186,6 +186,7 @@ services:
     environment:
       <<: *postgres-app-env
       NODE_ENV: production
+      SKIP_ENV_FILES: "1"
     entrypoint: ["bash", "/app/apps/api/docker-entrypoint.migrate.sh"]
     # Do not inherit API CMD (node apps/api/dist/main.js).
     command: []
@@ -198,6 +199,7 @@ services:
       dockerfile: apps/api/Dockerfile
     image: ${APP_IMAGE_API:-api-survey-api:prod}
     restart: unless-stopped
+    stop_grace_period: 30s
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -215,6 +217,7 @@ services:
       NODE_ENV: production
       PORT: "4000"
       HOSTNAME: "0.0.0.0"
+      SKIP_ENV_FILES: "1"
       # Explicit so Dokploy Environment bootstrap always reaches the API process
       BOOTSTRAP_ADMIN_CLERK_USER_IDS: ${BOOTSTRAP_ADMIN_CLERK_USER_IDS:-}
       CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:?Set CLERK_SECRET_KEY in Dokploy Environment}
@@ -245,6 +248,18 @@ services:
       - traefik.http.routers.survey-api.entrypoints=websecure
       - traefik.http.routers.survey-api.tls=true
       - traefik.http.routers.survey-api.tls.certresolver=letsencrypt
+      - traefik.http.routers.survey-api.middlewares=survey-api-buffer,survey-api-headers
+      - traefik.http.routers.survey-api-http.rule=Host(`${API_HOST:-api.survey.ringerlabs.com}`) && !PathPrefix(`/metrics`)
+      - traefik.http.routers.survey-api-http.entrypoints=web
+      - traefik.http.routers.survey-api-http.middlewares=survey-https-redirect
+      - traefik.http.middlewares.survey-https-redirect.redirectscheme.scheme=https
+      - traefik.http.middlewares.survey-https-redirect.redirectscheme.permanent=true
+      - traefik.http.middlewares.survey-api-buffer.buffering.maxRequestBodyBytes=115343360
+      - traefik.http.middlewares.survey-api-headers.headers.stsSeconds=31536000
+      - traefik.http.middlewares.survey-api-headers.headers.stsIncludeSubdomains=true
+      - traefik.http.middlewares.survey-api-headers.headers.contentTypeNosniff=true
+      - traefik.http.middlewares.survey-api-headers.headers.frameDeny=true
+      - traefik.http.middlewares.survey-api-headers.headers.referrerPolicy=strict-origin-when-cross-origin
       - traefik.http.services.survey-api.loadbalancer.server.port=4000
       - traefik.http.services.survey-api.loadbalancer.healthcheck.path=/live
     healthcheck:
@@ -263,6 +278,7 @@ services:
       dockerfile: apps/worker/Dockerfile
     image: ${APP_IMAGE_WORKER:-api-survey-worker:prod}
     restart: unless-stopped
+    stop_grace_period: 40s
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -280,6 +296,7 @@ services:
       NODE_ENV: production
       WORKER_PORT: "4001"
       HOSTNAME: "0.0.0.0"
+      SKIP_ENV_FILES: "1"
       STORAGE_PROVIDER: minio
       MINIO_ENDPOINT: http://minio:9000
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
@@ -315,8 +332,10 @@ services:
         NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL: ${NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL:-/dashboard}
         NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL: ${NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL:-/dashboard}
         NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: ${NEXT_PUBLIC_GOOGLE_MAPS_API_KEY:-}
+        NEXT_DEPLOYMENT_ID: ${NEXT_DEPLOYMENT_ID:-}
     image: ${APP_IMAGE_WEB:-api-survey-web:prod}
     restart: unless-stopped
+    stop_grace_period: 30s
     depends_on:
       api:
         condition: service_healthy
@@ -330,6 +349,7 @@ services:
       PORT: "3000"
       HOSTNAME: "0.0.0.0"
       NEXT_TELEMETRY_DISABLED: "1"
+      SKIP_ENV_FILES: "1"
       # Server-side Clerk for middleware / auth() — do not rely only on env_file.
       CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:?Set CLERK_SECRET_KEY in Dokploy Environment}
       CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:-${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:?Set CLERK_PUBLISHABLE_KEY (same pk_live_ value as NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) in Dokploy Environment}}
@@ -342,6 +362,26 @@ services:
       - traefik.http.routers.survey-web.entrypoints=websecure
       - traefik.http.routers.survey-web.tls=true
       - traefik.http.routers.survey-web.tls.certresolver=letsencrypt
+      - traefik.http.routers.survey-web.middlewares=survey-web-buffer,survey-web-headers
+      - traefik.http.routers.survey-web-http.rule=Host(`${WEB_HOST:-survey.ringerlabs.com}`)
+      - traefik.http.routers.survey-web-http.entrypoints=web
+      - traefik.http.routers.survey-web-http.middlewares=survey-https-redirect
+      - traefik.http.middlewares.survey-https-redirect.redirectscheme.scheme=https
+      - traefik.http.middlewares.survey-https-redirect.redirectscheme.permanent=true
+      - traefik.http.routers.survey-web-malformed-action.rule=Host(`${WEB_HOST:-survey.ringerlabs.com}`) && HeaderRegexp(`Next-Action`, `^.{1,41}$`)
+      - traefik.http.routers.survey-web-malformed-action.entrypoints=websecure
+      - traefik.http.routers.survey-web-malformed-action.tls=true
+      - traefik.http.routers.survey-web-malformed-action.tls.certresolver=letsencrypt
+      - traefik.http.routers.survey-web-malformed-action.priority=100
+      - traefik.http.routers.survey-web-malformed-action.middlewares=survey-web-malformed-ratelimit,survey-web-buffer,survey-web-headers
+      - traefik.http.middlewares.survey-web-buffer.buffering.maxRequestBodyBytes=2097152
+      - traefik.http.middlewares.survey-web-headers.headers.stsSeconds=31536000
+      - traefik.http.middlewares.survey-web-headers.headers.stsIncludeSubdomains=true
+      - traefik.http.middlewares.survey-web-headers.headers.contentTypeNosniff=true
+      - traefik.http.middlewares.survey-web-headers.headers.frameDeny=true
+      - traefik.http.middlewares.survey-web-headers.headers.referrerPolicy=strict-origin-when-cross-origin
+      - traefik.http.middlewares.survey-web-malformed-ratelimit.ratelimit.average=2
+      - traefik.http.middlewares.survey-web-malformed-ratelimit.ratelimit.burst=8
       - traefik.http.services.survey-web.loadbalancer.server.port=3000
       - traefik.http.services.survey-web.loadbalancer.healthcheck.path=/healthz
     healthcheck:

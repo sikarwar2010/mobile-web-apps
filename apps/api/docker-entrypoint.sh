@@ -56,4 +56,19 @@ fi
 export CLERK_PUBLISHABLE_KEY="$built_clerk"
 export NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="$built_clerk"
 
+webhook_presence="UNSET"
+if [ "${CLERK_WEBHOOK_SIGNING_SECRET+x}" = "x" ]; then
+  if [ -z "$(printf '%s' "$CLERK_WEBHOOK_SIGNING_SECRET" | tr -d '[:space:]')" ]; then
+    webhook_presence="EMPTY"
+  else
+    webhook_presence="SET"
+  fi
+fi
+echo "CLERK_WEBHOOK_SIGNING_SECRET ${webhook_presence}" >&2
+
+if [ "${NODE_ENV:-}" = "production" ] && [ "$webhook_presence" != "SET" ]; then
+  echo "CLERK_WEBHOOK_SIGNING_SECRET is required when production" >&2
+  exit 1
+fi
+
 exec "$@"

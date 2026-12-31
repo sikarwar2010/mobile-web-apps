@@ -192,7 +192,7 @@ jobs:
             -f apps/web/Dockerfile \
             --build-arg PNPM_VERSION=${{ env.PNPM_VERSION }} \
             --build-arg NEXT_PUBLIC_API_URL=http://localhost:4000 \
-            --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_ci \
+            --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_Y2kuY2xlcmsuYWNjb3VudHMuZGV2JA== \
             --build-arg NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in \
             --build-arg NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up \
             --build-arg NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL=/dashboard \
@@ -269,6 +269,9 @@ jobs:
             -e CLERK_SECRET_KEY=sk_live_ci \
             -e CLERK_PUBLISHABLE_KEY=pk_live_ci \
             -e NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_ci \
+            -e CLERK_AUTHORIZED_PARTIES=http://localhost:3000 \
+            -e CLERK_WEBHOOK_SIGNING_SECRET=whsec_Y2ktd2ViaG9vay1zZWNyZXQtMzItYnl0ZXMh \
+            -e SKIP_ENV_FILES=1 \
             -e STORAGE_PROVIDER=s3 \
             -e AWS_REGION=ap-south-1 \
             -e AWS_S3_BUCKET=ci-bucket \
@@ -281,7 +284,10 @@ jobs:
             api-survey-api:ci
           docker run -d --name ci-web --add-host=host.docker.internal:host-gateway \
             -e NEXT_PUBLIC_API_URL=http://localhost:4000 \
-            -e NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_ci \
+            -e NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_Y2kuY2xlcmsuYWNjb3VudHMuZGV2JA== \
+            -e CLERK_PUBLISHABLE_KEY=pk_test_Y2kuY2xlcmsuYWNjb3VudHMuZGV2JA== \
+            -e CLERK_SECRET_KEY=sk_test_ci \
+            -e SKIP_ENV_FILES=1 \
             -p 3000:3000 \
             api-survey-web:ci
           docker run -d --name ci-worker --add-host=host.docker.internal:host-gateway \
@@ -296,6 +302,7 @@ jobs:
             -e METRICS_BEARER_TOKEN=ci-metrics-token \
             -e DEMAND_NOTICE_PRINT_SECRET=ci-print-secret \
             -e WEB_INTERNAL_URL=http://host.docker.internal:3000 \
+            -e SKIP_ENV_FILES=1 \
             -p 4001:4001 \
             api-survey-worker:ci
           for i in $(seq 1 30); do
@@ -303,17 +310,66 @@ jobs:
               && curl -fsS http://127.0.0.1:3000/healthz >/dev/null \
               && curl -fsS http://127.0.0.1:4001/live >/dev/null; then
               echo "Container health checks passed"
-              docker rm -f ci-api ci-web ci-worker
-              exit 0
+              break
+            fi
+            if [ "$i" -eq 30 ]; then
+              echo "Container health checks failed"
+              docker logs ci-api || true
+              docker logs ci-web || true
+              docker logs ci-worker || true
+              docker rm -f ci-api ci-web ci-worker || true
+              exit 1
             fi
             echo "Waiting for containers ($i/30)..."
             sleep 5
           done
-          docker logs ci-api || true
-          docker logs ci-web || true
-          docker logs ci-worker || true
-          docker rm -f ci-api ci-web ci-worker || true
-          exit 1
+          HEALTH_JSON="$(curl -fsS http://127.0.0.1:3000/healthz)"
+          echo "$HEALTH_JSON" | grep -q '"deploymentId"'
+          ACTION_STATUS="$(curl -sS -o /tmp/malformed-action.txt -w '%{http_code}' \
+            -X POST http://127.0.0.1:3000/sign-in \
+            -H 'Next-Action: x' \
+            -H 'User-Agent: Assetnote/1.0.0')"
+          test "$ACTION_STATUS" = "400"
+          PAGE_STATUS="$(curl -sS -o /tmp/signin.html -w '%{http_code}' http://127.0.0.1:3000/sign-in)"
+          test "$PAGE_STATUS" = "200" -o "$PAGE_STATUS" = "307" -o "$PAGE_STATUS" = "302"
+          INVALID_WEBHOOK_STATUS="$(curl -sS -o /tmp/webhook-invalid.json -w '%{http_code}' \
+            -X POST http://127.0.0.1:4000/webhooks/clerk \
+            -H 'content-type: application/json' \
+            -H 'svix-id: msg_ci_invalid' \
+            -H "svix-timestamp: $(date +%s)" \
+            -H 'svix-signature: v1,AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' \
+            --data '{"type":"user.created","data":{"id":"user_ci_invalid"}}')"
+          test "$INVALID_WEBHOOK_STATUS" = "400"
+          export CLERK_WEBHOOK_SIGNING_SECRET=whsec_Y2ktd2ViaG9vay1zZWNyZXQtMzItYnl0ZXMh
+          VALID_WEBHOOK_STATUS="$(node --input-type=module -e '
+            import { createHmac } from "node:crypto";
+            const secret = process.env.CLERK_WEBHOOK_SIGNING_SECRET;
+            const body = JSON.stringify({
+              type: "user.created",
+              data: {
+                id: "user_ci_webhook",
+                email_addresses: [{ email_address: "ci-webhook@example.test" }],
+              },
+            });
+            const id = "msg_ci_valid";
+            const timestamp = String(Math.floor(Date.now() / 1000));
+            const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
+            const signature = createHmac("sha256", key).update(`${id}.${timestamp}.${body}`).digest("base64");
+            const response = await fetch("http://127.0.0.1:4000/webhooks/clerk", {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                "svix-id": id,
+                "svix-timestamp": timestamp,
+                "svix-signature": `v1,${signature}`,
+              },
+              body,
+            });
+            process.stdout.write(String(response.status));
+          ')"
+          test "$VALID_WEBHOOK_STATUS" = "200" -o "$VALID_WEBHOOK_STATUS" = "201"
+          docker rm -f ci-api ci-web ci-worker
+          exit 0
 
       - name: CI / Upload test and build artifacts
         if: always()

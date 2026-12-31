@@ -128,6 +128,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=4000
 ENV HOSTNAME=0.0.0.0
+ENV SKIP_ENV_FILES=1
 
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \

@@ -13,7 +13,12 @@ export function findMonorepoRoot(start = process.cwd()): string {
   }
 }
 
+export function shouldSkipEnvFiles(): boolean {
+  return process.env.SKIP_ENV_FILES === "1"
+}
+
 export function monorepoEnvFiles(start = process.cwd()): string[] {
+  if (shouldSkipEnvFiles()) return []
   const root = findMonorepoRoot(start)
   const nodeEnv = process.env.NODE_ENV ?? readNodeEnvFromFile(join(root, ".env.local")) ?? "development"
   return [join(root, ".env.local"), join(root, `.env.${nodeEnv}`), join(root, ".env")].filter(path => existsSync(path))

@@ -16,13 +16,30 @@ function resolveMonorepoRoot(): string {
   return fromConfig
 }
 
+function skipEnvFiles(): boolean {
+  return process.env.SKIP_ENV_FILES === "1"
+}
+
+function sanitizeDeploymentId(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined
+  const trimmed = value.trim()
+  if (!trimmed) return undefined
+  const sanitized = trimmed.replace(/[^a-zA-Z0-9_-]/g, "")
+  return sanitized.length > 0 ? sanitized : undefined
+}
+
 // Repo-root env files (same as Nest / Prisma / Compose). Next already loaded
 // `apps/web` and cached that result, so force a reload from the monorepo root.
 // Development must pass `dev: true` or `@next/env` skips `.env.development`.
+// Production containers set SKIP_ENV_FILES=1 so a leftover `.env.production`
+// cannot override Dokploy / Compose injection.
 const monorepoRoot = resolveMonorepoRoot()
-loadEnvConfig(monorepoRoot, process.env.NODE_ENV === "development", console, true)
+if (!skipEnvFiles()) {
+  loadEnvConfig(monorepoRoot, process.env.NODE_ENV === "development", console, true)
+}
 
 const mapsApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() ?? ""
+const deploymentId = sanitizeDeploymentId(process.env.NEXT_DEPLOYMENT_ID)
 
 const nextConfig: NextConfig = {
   output: "standalone",
@@ -33,6 +50,7 @@ const nextConfig: NextConfig = {
   },
   poweredByHeader: false,
   compress: true,
+  ...(deploymentId ? { deploymentId } : {}),
   // Dev uses `next dev --webpack` (see package.json) to avoid Turbopack panics in this monorepo.
   // Production `next build` keeps the Next 16 default bundler.
   ...(mapsApiKey
@@ -56,6 +74,15 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      ...(process.env.NODE_ENV === "production"
+        ? [
+            {
+              // Hashed `/_next/static` assets already get immutable caching from Next.js.
+              source: "/((?!_next/static|_next/image|favicon.ico).*)",
+              headers: [{ key: "Cache-Control", value: "private, no-store" }],
+            },
+          ]
+        : []),
     ]
   },
 }

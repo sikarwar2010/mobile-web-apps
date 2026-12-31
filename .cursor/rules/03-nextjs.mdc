@@ -8,7 +8,7 @@ alwaysApply: false
 
 # apps/web — Next.js 16
 
-Next.js **16.2**, React **19**, Tailwind **4** via `@workspace/ui`. Read `node_modules/next/dist/docs/` and root `AGENTS.md` before unfamiliar APIs.
+Next.js **16.5**, React **19**, Tailwind **4** via `@workspace/ui`. Read `node_modules/next/dist/docs/` and root `AGENTS.md` before unfamiliar APIs.
 
 ## Structure
 

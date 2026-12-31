@@ -1,5 +1,6 @@
 "use client"
 
+import { useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes-warning"
 import type { QcSurveyFloorEditable, QcSurveyRentalEditable } from "@/lib/api/types"
 import { useI18n } from "@/lib/i18n/i18n-provider"
 import { Button } from "@workspace/ui/components/button"
@@ -59,6 +60,7 @@ export function QcRentalEditor({
   const [adding, setAdding] = useState(false)
   const [form, setForm] = useState<RentalForm>(emptyForm)
   const totals = summarizeRecordedRents(rentals.map((row) => row.monthlyRent))
+  useUnsavedChangesWarning(editMode && (adding || editingIndex !== null))
 
   const cancel = () => {
     setAdding(false)

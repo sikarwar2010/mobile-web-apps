@@ -93,6 +93,19 @@ describe("validate-dokploy-env", () => {
     assert.match(result.stderr, /pk_live_/)
   })
 
+  it("reports a missing webhook secret together with other missing Clerk keys", () => {
+    const result = runPreflight([
+      "--env-file",
+      writeEnvFile({
+        CLERK_PUBLISHABLE_KEY: "",
+        CLERK_WEBHOOK_SIGNING_SECRET: undefined,
+      }),
+    ])
+    assert.notEqual(result.status, 0)
+    assert.match(result.stderr, /CLERK_PUBLISHABLE_KEY is missing or empty/)
+    assert.match(result.stderr, /CLERK_WEBHOOK_SIGNING_SECRET is missing or empty/)
+  })
+
   it("reports presence without printing secret values", () => {
     const secret = "pk_live_ci_aaaaaaaaaaaaaaaa"
     const result = runPreflight(["--env-file", writeEnvFile(), "--report-presence"])

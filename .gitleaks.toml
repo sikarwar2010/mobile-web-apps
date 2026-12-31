@@ -28,6 +28,8 @@ regexes = [
   '''whsec_REPLACE_ME''',
   '''whsec_CHANGE_ME''',
   '''whsec_ci_not_a_real_value''',
+  '''whsec_Y2ktd2ViaG9vay1zZWNyZXQtMzItYnl0ZXMh''',
+  '''pk_test_Y2kuY2xlcmsuYWNjb3VudHMuZGV2JA==''',
   '''local-only-change-in-production''',
   '''ci-photo-access-secret''',
   '''ci-metrics-token''',

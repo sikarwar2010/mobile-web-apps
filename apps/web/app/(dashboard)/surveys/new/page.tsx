@@ -3,6 +3,7 @@
 import { FormField } from "@/components/forms/form-field"
 import { PageHeader } from "@/components/shared/page-elements"
 import { useDistricts, useStates, useSurveyMutations, useUlbs, useWards } from "@/hooks/use-api"
+import { useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes-warning"
 import { getApiErrorMessage } from "@/lib/api/client"
 import { formatWardOptionLabel } from "@/lib/format-ward-label"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -51,6 +52,7 @@ export default function NewSurveyPage() {
   const ulbId = form.watch("ulbId")
   const wardId = form.watch("wardId")
   const occupancyStatus = form.watch("occupancyStatus")
+  useUnsavedChangesWarning(form.formState.isDirty && !create.isPending)
 
   const { data: states } = useStates({ limit: 100 })
   const { data: districts } = useDistricts(stateId)

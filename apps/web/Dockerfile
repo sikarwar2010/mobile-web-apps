@@ -35,6 +35,7 @@ ARG NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up
 ARG NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL=/dashboard
 ARG NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL=/dashboard
 ARG NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=
+ARG NEXT_DEPLOYMENT_ID=
 ENV CI=true
 ENV HUSKY=0
 ENV NODE_ENV=production
@@ -47,10 +48,25 @@ ENV NEXT_PUBLIC_CLERK_SIGN_UP_URL=$NEXT_PUBLIC_CLERK_SIGN_UP_URL
 ENV NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL=$NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL
 ENV NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL=$NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL
 ENV NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=$NEXT_PUBLIC_GOOGLE_MAPS_API_KEY
+ENV NEXT_DEPLOYMENT_ID=$NEXT_DEPLOYMENT_ID
 COPY --from=prepare /app/out/full/ .
+COPY --from=prepare /app/scripts/docker/compute-web-deployment-id.mjs /tmp/compute-web-deployment-id.mjs
+# Drop any leftover Next output from the context. The cache mount below is only
+# the compiler cache; the production .next tree is always rebuilt.
+RUN rm -rf /app/apps/web/.next \
+  && DEPLOY_ID="$(node /tmp/compute-web-deployment-id.mjs)" \
+  && test -n "$DEPLOY_ID" \
+  && printf '%s' "$DEPLOY_ID" > /tmp/next-deployment-id
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
   --mount=type=cache,id=next-cache,target=/app/apps/web/.next/cache \
-  pnpm turbo build --filter=web...
+  --mount=type=secret,id=next_server_actions_encryption_key,required=false \
+  sh -eu -c '\
+    export NEXT_DEPLOYMENT_ID="$(cat /tmp/next-deployment-id)"; \
+    if [ -f /run/secrets/next_server_actions_encryption_key ]; then \
+      export NEXT_SERVER_ACTIONS_ENCRYPTION_KEY="$(tr -d "\r\n" < /run/secrets/next_server_actions_encryption_key)"; \
+    fi; \
+    pnpm turbo build --filter=web... \
+  '
 
 # Standalone runner — small image; binds 0.0.0.0 via HOSTNAME/PORT.
 FROM node:${NODE_VERSION}-alpine AS runner
@@ -59,6 +75,7 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
+ENV SKIP_ENV_FILES=1
 
 RUN apk add --no-cache curl wget \
   && addgroup --system --gid 1001 nodejs \
@@ -67,6 +84,7 @@ RUN apk add --no-cache curl wget \
 COPY --from=builder /app/apps/web/public ./apps/web/public
 COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next/static ./apps/web/.next/static
+COPY --from=builder --chown=nextjs:nodejs /tmp/next-deployment-id /tmp/next-deployment-id
 
 USER nextjs
 EXPOSE 3000

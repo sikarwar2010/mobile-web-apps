@@ -25,7 +25,7 @@
     "format": "turbo format",
     "typecheck": "turbo typecheck",
     "test": "turbo test && pnpm test:ops",
-    "test:ops": "node --test scripts/docker/resolve-clerk-publishable-key.test.mjs scripts/ops/validate-dokploy-env.test.mjs scripts/ops/compose-clerk-interpolation.test.mjs",
+    "test:ops": "node --test scripts/docker/resolve-clerk-publishable-key.test.mjs scripts/docker/compute-web-deployment-id.test.mjs scripts/ops/validate-dokploy-env.test.mjs scripts/ops/compose-clerk-interpolation.test.mjs",
     "db:generate": "turbo db:generate",
     "db:migrate": "pnpm --filter @workspace/database db:migrate",
     "db:deploy": "pnpm --filter @workspace/database db:deploy",

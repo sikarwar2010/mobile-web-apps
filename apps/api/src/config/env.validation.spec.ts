@@ -14,6 +14,8 @@ function productionBase(overrides: Record<string, unknown> = {}): Record<string,
     REDIS_URL: "redis://:ci-redis-password@redis:6379",
     CLERK_SECRET_KEY: "sk_live_ci",
     CLERK_PUBLISHABLE_KEY: "pk_live_ci",
+    CLERK_AUTHORIZED_PARTIES: "https://survey.ringerlabs.com",
+    CLERK_WEBHOOK_SIGNING_SECRET: "whsec_ci_not_a_real_value",
     PHOTO_ACCESS_TOKEN_SECRET: "ci-photo-access-secret",
     METRICS_BEARER_TOKEN: "ci-metrics-token",
     ...overrides,
@@ -52,6 +54,21 @@ describe("validateEnv production Clerk requirements", () => {
   it("still requires CLERK_SECRET_KEY in production", () => {
     expect(() => validateEnv(productionBase({ CLERK_SECRET_KEY: "" }))).toThrow(
       /CLERK_SECRET_KEY is required when production/
+    )
+  })
+
+  it("reports every missing production Clerk variable in one error", () => {
+    expect(() =>
+      validateEnv(
+        productionBase({
+          CLERK_SECRET_KEY: undefined,
+          CLERK_PUBLISHABLE_KEY: "",
+          CLERK_AUTHORIZED_PARTIES: undefined,
+          CLERK_WEBHOOK_SIGNING_SECRET: "",
+        })
+      )
+    ).toThrow(
+      /CLERK_SECRET_KEY is required when production.*CLERK_PUBLISHABLE_KEY is required when production.*CLERK_AUTHORIZED_PARTIES is required when production.*CLERK_WEBHOOK_SIGNING_SECRET is required when production/
     )
   })
 })
