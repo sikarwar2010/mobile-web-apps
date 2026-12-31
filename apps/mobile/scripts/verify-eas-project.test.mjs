@@ -69,6 +69,11 @@ describe("verify-eas-project config checks", () => {
     assert.match(collectConfigErrors(fixture).join("\n"), /repo-root eas\.json/);
   });
 
+  it("rejects the previous EAS project ID", () => {
+    const fixture = writeFixture({ projectId: "63ac0139-08a9-4ca8-b5e0-d0640a496c57" });
+    assert.match(collectConfigErrors(fixture).join("\n"), /extra\.eas\.projectId must be the verified project ID/);
+  });
+
   it("rejects the previous Expo owner", () => {
     const fixture = writeFixture({ owner: "sdvedutech" });
     assert.match(collectConfigErrors(fixture).join("\n"), /owner must be "sikarwar2010"/);
