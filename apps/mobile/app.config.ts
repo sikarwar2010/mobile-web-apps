@@ -157,7 +157,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         googleMapsIosApiKey,
       },
       eas: {
-        projectId: "63ac0139-08a9-4ca8-b5e0-d0640a496c57",
+        projectId: "53453590-e236-449b-bb48-4a79c575ed2d",
       },
     },
   }
