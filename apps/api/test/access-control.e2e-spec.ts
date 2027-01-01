@@ -93,7 +93,8 @@ describe("Access control (e2e)", () => {
     await db.district.create({
       data: { id: GEO.A.districtId, name: id("District"), code: "TST", stateId: GEO.A.stateId },
     })
-    await db.state.create({ data: { id: GEO.C.stateId, name: id("StateC"), code: `${run.slice(0, 5)}c` } })
+    // "x" is no hex digit, so this code can never equal the first one.
+    await db.state.create({ data: { id: GEO.C.stateId, name: id("StateC"), code: `x${run.slice(0, 5)}` } })
     await db.district.create({
       data: { id: GEO.C.districtId, name: id("DistrictC"), code: "TSC", stateId: GEO.C.stateId },
     })
