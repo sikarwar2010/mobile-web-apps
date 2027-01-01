@@ -1,29 +1,17 @@
 "use client"
 
 import { useAuth } from "@clerk/nextjs"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { useEffect, useState } from "react"
+import { QueryClientProvider } from "@tanstack/react-query"
+import { useEffect } from "react"
 import { setApiTokenGetter } from "@/lib/api/client"
+import { createQueryClientStore } from "@/lib/api/query-client"
 import { I18nProvider } from "@/lib/i18n/i18n-provider"
 
-function makeQueryClient() {
-  return new QueryClient({
-    defaultOptions: {
-      queries: {
-        staleTime: 30_000,
-        retry: 1,
-        refetchOnWindowFocus: false,
-      },
-    },
-  })
-}
+const browserClientFor = createQueryClientStore()
 
-let browserQueryClient: QueryClient | undefined
-
-function getQueryClient() {
-  if (typeof window === "undefined") return makeQueryClient()
-  if (!browserQueryClient) browserQueryClient = makeQueryClient()
-  return browserQueryClient
+function queryClientFor(userId: string | null) {
+  // The server handles many people at once, so nothing may be kept between requests there.
+  return typeof window === "undefined" ? createQueryClientStore()(userId) : browserClientFor(userId)
 }
 
 function ApiTokenBridge() {
@@ -43,10 +31,12 @@ function ApiTokenBridge() {
 }
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
-  const [queryClient] = useState(getQueryClient)
+  const { userId } = useAuth()
+  const { id, client } = queryClientFor(userId ?? null)
 
   return (
-    <QueryClientProvider client={queryClient}>
+    // Mounted queries keep the client they started with, so a new account needs a new tree.
+    <QueryClientProvider key={id} client={client}>
       <I18nProvider>
         <ApiTokenBridge />
         {children}

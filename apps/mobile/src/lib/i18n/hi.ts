@@ -194,6 +194,7 @@ export const hi: Record<string, string> = {
   "Sync now": "अभी सिंक करें",
   Syncing: "सिंक हो रहा है",
   "Sync failed": "सिंक नहीं हुआ",
+  "Conflict: review needed": "टकराव: जाँच ज़रूरी",
   "Last synced": "पिछला सिंक",
   "Saved on this device": "इस फ़ोन में सहेजा गया",
   "Waiting to sync": "सिंक की प्रतीक्षा में",

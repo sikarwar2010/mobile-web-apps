@@ -422,6 +422,7 @@ describe("offline status and storage", () => {
     assert.equal(offlineState({ ...base, online: false }), "savedLocally")
     assert.equal(offlineState({ ...base, syncing: true }), "syncing")
     assert.equal(offlineState({ ...base, issue: { kind: "failed", message: "x" } }), "failed")
+    assert.equal(offlineState({ ...base, issue: { kind: "conflict", message: "x" } }), "conflict")
     assert.equal(offlineState({ ...base, hasWork: false }), "synced")
   })
 
@@ -432,6 +433,6 @@ describe("offline status and storage", () => {
   })
 
   it("backs off up to five minutes", () => {
-    assert.deepEqual([1, 2, 3, 4, 5, 9].map(syncBackoffMs), [5000, 15000, 45000, 120000, 300000, 300000])
+    assert.deepEqual([1, 2, 3, 4, 5, 9].map((n) => syncBackoffMs(n, null, () => 0)), [5000, 15000, 45000, 120000, 300000, 300000])
   })
 })

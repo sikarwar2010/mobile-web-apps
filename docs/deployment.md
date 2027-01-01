@@ -76,6 +76,35 @@ docker compose -f docker-compose.dokploy.yml logs --tail=200 api
 
 Postgres 16 volumes cannot be opened by Postgres 17. Check `PG_VERSION` in the volume first, and dump and restore if it says 16.
 
+### Order of a release that includes the mobile app
+
+Deploy the API and web first, then build the mobile app. The app asks for all form catalogs in one request (`GET /configuration/form-catalogs`). An API without that endpoint answers 404, and the app then loads the nine catalogs separately, so older servers keep working with more requests.
+
+Production refuses Clerk development keys (`sk_test_`, `pk_test_`): the API stops at startup and names the variable.
+
+## Mobile builds
+
+Run these from the repository root. Preview and production check the EAS variables first and stop before a build is used.
+
+| Command                         | Result                             |
+| ------------------------------- | ---------------------------------- |
+| `pnpm mobile:config:check`      | Checks the config, starts no build |
+| `pnpm mobile:build:development` | Development client                 |
+| `pnpm mobile:build:preview`     | APK for direct installation        |
+| `pnpm mobile:build:production`  | AAB for Google Play, signed by EAS |
+
+The EAS environments `preview` and `production` each need `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`, plus `EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_API_KEY` for maps. Use these commands instead of `eas build`: a direct `eas build` without the variables passes the local config check and then stops on the EAS server. Both GitHub workflows wait for the EAS result and check its status, commit and file type, so a green run means the build finished. It does not mean that anybody installed it.
+
+## Rate limits and scaling
+
+The API allows 120 requests per minute for each user and route, with lower limits on uploads and exports. The counters live in the memory of one API process. Keep one API replica: with more, each replica counts separately and the real limit grows. Before you add replicas, move the counters to Redis (a `ThrottlerStorage` in `apps/api/src/app.module.ts`).
+
+A 429 carries `Retry-After`. The mobile and web clients wait at least that long.
+
+## Container logs
+
+Docker keeps at most 5 files of 20 MB for each container. Ship logs elsewhere if you need a longer history. The Compose file sets no CPU or memory limits, because they depend on the size of the server. Measure with `docker stats` under normal load before you add any.
+
 ## Backups and rollback
 
 `scripts/backup/all.sh` writes Postgres, Redis and MinIO to `$BACKUP_ROOT/<date>/<time>/` and adds a `.complete` file at the end. Copy the folder off the server. `scripts/restore/all.sh` refuses to run without `CONFIRM=yes`; practise on a throwaway target.

@@ -7,6 +7,11 @@ import {
   rewriteAndroidEmulatorLoopback,
   type AppBuildEnv,
 } from "./api-base-url"
+import {
+  envPresence,
+  validateMobilePublicEnv,
+  type MobileConfigDiagnosticCode,
+} from "./mobile-public-env"
 
 /**
  * Public client-safe config only. Never put secrets, Clerk secret keys,
@@ -21,6 +26,7 @@ import {
  */
 
 export { ApiUrlConfigurationError, resolveApiBaseUrl, rewriteAndroidEmulatorLoopback, type AppBuildEnv }
+export type { MobileConfigDiagnosticCode }
 
 const API_PORT = 4000
 
@@ -99,6 +105,35 @@ export function getAppEnv(): AppBuildEnv {
   return __DEV__ ? "development" : "production"
 }
 
+function readResolvedPublicEnv(): { apiUrl: string; clerkPublishableKey: string } {
+  const stamped = readExpoPublicExtra()
+  return {
+    apiUrl: readPublicString(process.env.EXPO_PUBLIC_API_URL, stamped.apiUrl),
+    clerkPublishableKey: readPublicString(
+      process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY,
+      stamped.clerkPublishableKey
+    ),
+  }
+}
+
+export function getMobileConfigIssue(): { code: MobileConfigDiagnosticCode; message: string } | null {
+  const resolved = readResolvedPublicEnv()
+  const result = validateMobilePublicEnv({
+    appEnv: getAppEnv(),
+    apiUrl: resolved.apiUrl,
+    clerkPublishableKey: resolved.clerkPublishableKey,
+  })
+  if (result.ok) {
+    return null
+  }
+  if (__DEV__) {
+    console.error(
+      `${result.code} api=${envPresence(resolved.apiUrl)} clerk=${envPresence(resolved.clerkPublishableKey)}`
+    )
+  }
+  return { code: result.code, message: result.message }
+}
+
 export function getApiBaseUrl(): string {
   const stamped = readExpoPublicExtra()
   return resolveApiBaseUrl({
@@ -111,17 +146,13 @@ export function getApiBaseUrl(): string {
 }
 
 export function getClerkPublishableKey(): string {
-  const stamped = readExpoPublicExtra()
-  const key = readPublicString(process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY, stamped.clerkPublishableKey)
-  if (!key) {
-    return ""
-  }
-  // Fail closed: production must use a live Clerk publishable key.
-  // Preview may use a staging Clerk instance (often pk_test_).
-  if (getAppEnv() === "production" && !key.startsWith("pk_live_")) {
-    return ""
-  }
-  return key
+  const resolved = readResolvedPublicEnv()
+  const result = validateMobilePublicEnv({
+    appEnv: getAppEnv(),
+    apiUrl: resolved.apiUrl,
+    clerkPublishableKey: resolved.clerkPublishableKey,
+  })
+  return result.ok ? result.clerkPublishableKey : ""
 }
 
 /** Public Maps SDK key. Empty when unset — never invent or commit a key. */

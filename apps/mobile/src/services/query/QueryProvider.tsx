@@ -1,18 +1,23 @@
 import { isApiClientError } from "@/services/api/client"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { useState, type ReactNode } from "react"
+import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query"
+import { useEffect, useState, type ReactNode } from "react"
+import { AppState } from "react-native"
+import { queryRetryDelayMs, shouldRetryQuery } from "../api/retry"
 
-function shouldRetry(failureCount: number, error: unknown): boolean {
-  // 4xx are server decisions (validation, permission, tenant scope) — retrying cannot change them.
-  if (isApiClientError(error) && error.statusCode >= 400 && error.statusCode < 500) return false
-  return failureCount < 2
-}
+const failure = (error: unknown) => (isApiClientError(error) ? error : null)
 
 function createQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
       // Queries run without a connection too, so their stored offline copy can be used.
-      queries: { retry: shouldRetry, refetchOnWindowFocus: false, networkMode: "always" },
+      queries: {
+        retry: (count, error) => shouldRetryQuery(count, failure(error)),
+        retryDelay: (count, error) => queryRetryDelayMs(count, failure(error)),
+        // Opening a screen again within this time shows its data without a request. Changes invalidate it at once.
+        staleTime: 30_000,
+        refetchOnWindowFocus: false,
+        networkMode: "always",
+      },
       mutations: { retry: false, networkMode: "always" },
     },
   })
@@ -24,5 +29,10 @@ function createQueryClient(): QueryClient {
  */
 export function QueryProvider({ children }: { children: ReactNode }) {
   const [client] = useState(createQueryClient)
+  // Timed refetches, such as the unread badge, stop while the app is in the background.
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => focusManager.setFocused(state === "active"))
+    return () => subscription.remove()
+  }, [])
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>
 }

@@ -2,6 +2,7 @@ import { ApiUrlConfigurationError, getApiBaseUrl } from "@/lib/env"
 import { randomUUID } from "expo-crypto"
 import { fetch as expoFetch } from "expo/fetch"
 import { friendlyHttpMessage } from "./error-messages"
+import { parseRetryAfterMs } from "./retry"
 
 export type ApiEnvelope<T> = {
   success: boolean
@@ -43,18 +44,22 @@ export class ApiClientError extends Error {
   readonly statusCode: number
   readonly errors: string[] | null
   readonly kind: "http" | "network" | "timeout" | "parse" | "config"
+  /** How long the server asked callers to wait. Only set on 429 and 503. */
+  readonly retryAfterMs: number | null
 
   constructor(
     message: string,
     statusCode: number,
     errors: string[] | null = null,
-    kind: ApiClientError["kind"] = "http"
+    kind: ApiClientError["kind"] = "http",
+    retryAfterMs: number | null = null
   ) {
     super(message)
     this.name = "ApiClientError"
     this.statusCode = statusCode
     this.errors = errors
     this.kind = kind
+    this.retryAfterMs = retryAfterMs
   }
 }
 
@@ -129,11 +134,13 @@ function resolveUrl(path: string): string {
 }
 
 async function parseEnvelope<T>(response: Response): Promise<T> {
+  const retryAfterMs =
+    response.status === 429 || response.status === 503 ? parseRetryAfterMs(response.headers.get("Retry-After")) : null
   let body: unknown
   try {
     body = await response.json()
   } catch {
-    throw new ApiClientError(`Invalid response from server (${response.status})`, response.status, null, "parse")
+    throw new ApiClientError(`Invalid response from server (${response.status})`, response.status, null, "parse", retryAfterMs)
   }
 
   if (
@@ -143,7 +150,7 @@ async function parseEnvelope<T>(response: Response): Promise<T> {
     typeof (body as ApiEnvelope<unknown>).success !== "boolean"
   ) {
     if (!response.ok) {
-      throw new ApiClientError(friendlyHttpMessage(response.status, ""), response.status)
+      throw new ApiClientError(friendlyHttpMessage(response.status, ""), response.status, null, "http", retryAfterMs)
     }
     return body as T
   }
@@ -153,7 +160,9 @@ async function parseEnvelope<T>(response: Response): Promise<T> {
     throw new ApiClientError(
       friendlyHttpMessage(response.status, envelope.message || ""),
       response.status,
-      normalizeApiErrors(envelope.errors)
+      normalizeApiErrors(envelope.errors),
+      "http",
+      retryAfterMs
     )
   }
   return envelope.data
@@ -285,6 +294,11 @@ export function apiUrl(path: string): string {
 export async function getApiAuthHeader(): Promise<Record<string, string>> {
   const token = tokenGetter ? await tokenGetter() : null
   return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
+/** The server could not answer right now. Says nothing about permissions, so stored data may be shown meanwhile. */
+export function isTemporaryFailure(error: unknown): boolean {
+  return isRetryableNetworkError(error) || (isApiClientError(error) && [429, 502, 503, 504].includes(error.statusCode))
 }
 
 /** Network or timeout failure — the request never reached a server decision, so it is safe to retry later. */

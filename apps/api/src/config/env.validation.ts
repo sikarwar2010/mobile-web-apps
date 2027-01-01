@@ -319,6 +319,16 @@ export function validateEnv(config: Record<string, unknown>) {
       crossFieldErrors,
       "production"
     )
+    // A development Clerk instance would let test accounts sign in to production data.
+    for (const [name, value] of [
+      ["CLERK_SECRET_KEY", validated.CLERK_SECRET_KEY],
+      ["CLERK_PUBLISHABLE_KEY", validated.CLERK_PUBLISHABLE_KEY],
+      ["PORTAL_CLERK_SECRET_KEY", validated.PORTAL_CLERK_SECRET_KEY],
+    ] as const) {
+      if (/^[sp]k_test_/.test(value?.trim() ?? "")) {
+        crossFieldErrors.push(`${name} is a Clerk development key and cannot be used when NODE_ENV=production`)
+      }
+    }
   }
 
   if (validated.STORAGE_PROVIDER === StorageProvider.Minio) {

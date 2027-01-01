@@ -37,6 +37,7 @@ import { isAutosaveAutoRetryable } from "../lib/autosave-retry"
 import { clearPendingPatch, loadPendingPatch } from "../lib/pending-store"
 import { hasQueuedWork, overlayEntry, type ChildOp, type OutboxEntry } from "./outbox"
 import { OutboxStore } from "./outbox-store"
+import { recoverCapture } from "./photo-capture"
 import { syncBackoffMs, syncSurvey, type SyncApi, type SyncResult } from "./sync-survey"
 
 const api: SyncApi = {
@@ -58,11 +59,21 @@ const api: SyncApi = {
   describe: (error) => ({
     retryable: isApiClientError(error) && (isAutosaveAutoRetryable(error) || error.statusCode === 429),
     statusCode: isApiClientError(error) ? error.statusCode : 0,
+    retryAfterMs: isApiClientError(error) ? error.retryAfterMs : null,
     message:
       isApiClientError(error) && error.errors?.length
         ? error.errors.join("\n")
         : getApiErrorMessage(error, "Could not sync this survey."),
   }),
+}
+
+class SyncPausedError extends Error {
+  constructor(
+    message: string,
+    readonly retryAfterMs: number | null
+  ) {
+    super(message)
+  }
 }
 
 type SyncValue = {
@@ -89,11 +100,17 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
   const { state: sessionState, refresh: refreshSession } = useAppSession()
   const queryClient = useQueryClient()
   const invalidateLists = useInvalidateSurveyLists()
+  // Read when a sync runs, so a refreshed profile object never restarts the queue or refetches the screen.
+  const sessionStateRef = useRef(sessionState)
+  useEffect(() => {
+    sessionStateRef.current = sessionState
+  }, [sessionState])
   const [syncingIds, setSyncingIds] = useState<ReadonlySet<string>>(new Set())
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null)
   const inFlight = useRef(new Map<string, Promise<SyncResult>>())
   const editors = useRef(new Set<string>())
   const failures = useRef(0)
+  const wasOffline = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const running = useRef<Promise<void> | null>(null)
   const pendingIds = useMemo(
@@ -117,8 +134,9 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
         await store.load()
         setSyncingIds((prev) => new Set(prev).add(surveyId))
         try {
-          if (sessionState.status === "disabled") {
-            return { status: "blocked" as const, surveyId, message: sessionState.message }
+          const session = sessionStateRef.current
+          if (session.status === "disabled") {
+            return { status: "blocked" as const, surveyId, message: session.message }
           }
           const result = await syncSurvey(
             surveyId,
@@ -165,7 +183,7 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
       inFlight.current.set(surveyId, run)
       return run
     },
-    [store, userId, owner, queryClient, invalidateLists, sessionState, refreshSession]
+    [store, userId, owner, queryClient, invalidateLists, refreshSession]
   )
 
   useEffect(() => {
@@ -176,8 +194,8 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
     (manual = false): Promise<void> => {
       if (running.current) return running.current
       const run = (async () => {
-        await refreshSession()
-        if (sessionState.status === "disabled") {
+        await refreshSession("resume")
+        if (sessionStateRef.current.status === "disabled") {
           return
         }
         await store.load()
@@ -190,7 +208,7 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
           const entry = store.get(id)
           if (entry.issue && !(manual && (hasQueuedWork(entry) || snapshot.pendingFieldIds.includes(id)))) continue
           const result = await syncOne(id)
-          if (result.status === "retry") throw new Error(result.message)
+          if (result.status === "retry") throw new SyncPausedError(result.message, result.retryAfterMs ?? null)
         }
       })()
       running.current = run
@@ -200,7 +218,7 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
       run.then(done, done)
       return run
     },
-    [store, syncOne, sessionState.status, refreshSession]
+    [store, syncOne, refreshSession]
   )
 
   const schedule = useCallback(
@@ -212,9 +230,9 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
             () => {
               failures.current = 0
             },
-            () => {
+            (error: unknown) => {
               failures.current += 1
-              arm(syncBackoffMs(failures.current))
+              arm(syncBackoffMs(failures.current, error instanceof SyncPausedError ? error.retryAfterMs : null))
             }
           )
         }, ms)
@@ -225,18 +243,24 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
   )
 
   useEffect(() => {
-    void store.load().catch(() => undefined)
+    void store
+      .load()
+      .then(() => recoverCapture(store))
+      .catch(() => undefined)
   }, [store])
 
   // Regaining a connection, or returning to the app, starts the queue again and refreshes what is on screen.
   useEffect(() => {
     if (!online) {
+      wasOffline.current = true
       if (timer.current) clearTimeout(timer.current)
       return
     }
     failures.current = 0
     schedule(1_000)
-    void queryClient.invalidateQueries({ refetchType: "active" })
+    // Stored copies were shown while offline, so only a real return to the network refetches what is on screen.
+    if (wasOffline.current) void queryClient.invalidateQueries({ refetchType: "active" })
+    wasOffline.current = false
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") {
         failures.current = 0

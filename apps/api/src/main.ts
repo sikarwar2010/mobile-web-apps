@@ -51,6 +51,8 @@ async function bootstrap() {
   app.enableCors({
     origin: corsOrigin.split(",").map(origin => origin.trim()),
     credentials: true,
+    // Browsers hide these from scripts unless they are listed.
+    exposedHeaders: ["Retry-After", "X-Request-Id"],
   })
 
   const swaggerFlag = configService.get<string>("SWAGGER_ENABLED")

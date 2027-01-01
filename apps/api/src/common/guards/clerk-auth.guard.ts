@@ -18,10 +18,10 @@ import {
   formatSessionTokenDiagnostics,
   sessionTokenDiagnostics,
   unauthorizedMessageForVerifyKind,
-  verifySessionToken,
   type ClerkInstance,
   type SessionTokenDiagnostics,
 } from "./clerk-instance.js"
+import { verifyRequestToken } from "./request-token.js"
 
 /** How long a verified local profile may be reused before Clerk and lastLoginAt are refreshed. */
 export const CLERK_PROFILE_SYNC_TTL_MS = 60_000
@@ -146,7 +146,7 @@ export class ClerkAuthGuard implements CanActivate {
     let lastVerifyKind: ReturnType<typeof classifyTokenVerificationError> = "invalid"
     for (const instance of this.instances) {
       try {
-        const payload = await verifySessionToken(token, instance, clockSkewInMs)
+        const payload = await verifyRequestToken(request, token, instance, clockSkewInMs)
         if (!payload.sub) throw new UnauthorizedException("Invalid token subject")
         clerkUserId = payload.sub
         matched = instance

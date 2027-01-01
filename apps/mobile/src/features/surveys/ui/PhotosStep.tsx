@@ -5,14 +5,14 @@ import { getApiErrorMessage } from "@/services/api/client"
 import { deleteSurveyPhoto } from "@/services/api/surveys"
 import { colors, spacing } from "@/theme"
 import { Image } from "expo-image"
-import { ImageManipulator, SaveFormat } from "expo-image-manipulator"
 import * as ImagePicker from "expo-image-picker"
 import { useRef, useState } from "react"
 import { Linking, StyleSheet, View } from "react-native"
 import { useRecordCache } from "../hooks/queries"
 import { optionLabel } from "../lib/labels"
 import { createPhotoSlotGuard } from "../lib/photo-upload"
-import { enqueuePhoto, isLocalId, OFFLINE_STATE_LABELS, offlineState } from "../offline/outbox"
+import { isLocalId, OFFLINE_STATE_LABELS, offlineState } from "../offline/outbox"
+import { forgetCapture, queuePhoto, rememberCapture } from "../offline/photo-capture"
 import { useSync } from "../offline/SyncProvider"
 import type { PhotoType, SurveyPhoto } from "../types"
 import { FieldAnchor } from "./field-anchor"
@@ -23,18 +23,7 @@ const PHOTO_SLOTS: { type: PhotoType; hint: string }[] = [
   { type: "SIDE", hint: "Side of the building along the property boundary" },
 ]
 
-const MAX_WIDTH = 1600
-const JPEG_QUALITY = 0.7
-
 type SlotError = { message: string; openSettings?: boolean }
-
-async function compress(asset: ImagePicker.ImagePickerAsset): Promise<{ uri: string; width: number; height: number }> {
-  const context = ImageManipulator.manipulate(asset.uri)
-  if (asset.width > MAX_WIDTH) context.resize({ width: MAX_WIDTH })
-  const rendered = await context.renderAsync()
-  const saved = await rendered.saveAsync({ compress: JPEG_QUALITY, format: SaveFormat.JPEG })
-  return { uri: saved.uri, width: saved.width, height: saved.height }
-}
 
 /**
  * Each photo is written to app storage first and then uploaded, so a lost connection or a closed app never
@@ -85,6 +74,8 @@ export function PhotosStep({
         }
       }
       const options: ImagePicker.ImagePickerOptions = { mediaTypes: "images", quality: 1, exif: false }
+      const startedAt = new Date().toISOString()
+      await rememberCapture(store.userId, { surveyId, photoType: type, startedAt })
       const result =
         source === "camera"
           ? await ImagePicker.launchCameraAsync(options)
@@ -92,15 +83,12 @@ export function PhotosStep({
       const asset = result.canceled ? undefined : result.assets[0]
       if (!asset) return
       setPreparing(type)
-      const file = await compress(asset)
-      const kept = await store.keepPhoto({ ...file, photoType: type, capturedAt: new Date().toISOString() })
-      const { photos: queue, dropped } = enqueuePhoto(store.get(surveyId).photos, kept)
-      await store.update(surveyId, (current) => ({ ...current, photos: queue, issue: null }))
-      for (const old of dropped) store.discardPhoto(old)
+      await queuePhoto(store, { surveyId, photoType: type, startedAt: new Date().toISOString() }, asset)
       upload()
     } catch {
       fail({ message: "This photo could not be saved on the phone. Check free storage and take it again." })
     } finally {
+      void forgetCapture(store.userId)
       setPreparing(null)
       slots.current.release(type)
     }
@@ -143,7 +131,7 @@ export function PhotosStep({
                 {state ? (
                   <Pill
                     label={t(state === "syncing" ? "Uploading" : OFFLINE_STATE_LABELS[state])}
-                    tone={state === "failed" ? "danger" : state === "syncing" ? "progress" : "warning"}
+                    tone={state === "failed" || state === "conflict" ? "danger" : state === "syncing" ? "progress" : "warning"}
                   />
                 ) : stored ? (
                   <Pill label={t("Uploaded")} tone="success" icon="check" />
@@ -176,7 +164,7 @@ export function PhotosStep({
                   onAction={() => void Linking.openSettings()}
                 />
               ) : null}
-              {queued && state === "failed" ? (
+              {queued && (state === "failed" || state === "conflict") ? (
                 <Notice
                   tone="danger"
                   title="Photo not uploaded"

@@ -32,7 +32,7 @@ jobs:
       - name: EAS / Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: "24"
+          node-version-file: .node-version
           cache: pnpm
 
       - name: EAS / Require EXPO_TOKEN
@@ -54,14 +54,29 @@ jobs:
       - name: EAS / Install
         run: pnpm install --frozen-lockfile
 
-      - name: EAS / Verify Expo account and project
-        working-directory: apps/mobile
-        run: |
-          set -euo pipefail
-          pnpm eas:verify:remote
+      - name: EAS / Validate Expo config and plugins
+        run: pnpm mobile:config:check
 
-      - name: EAS / Build Android production AAB and wait
-        working-directory: apps/mobile
+      - name: EAS / Check dependency compatibility
         run: |
           set -euo pipefail
-          eas build --platform android --profile production --non-interactive --wait
+          pnpm --filter mobile exec expo install --check
+          pnpm mobile:doctor
+
+      - name: EAS / Typecheck, lint and test
+        run: |
+          set -euo pipefail
+          pnpm mobile:typecheck
+          pnpm mobile:lint
+          pnpm mobile:test
+
+      - name: EAS / Verify Expo account and project
+        run: pnpm mobile:eas:verify:remote
+
+      # The command first checks the variables stored in the EAS environment "production" and stops if one is missing or wrong.
+      - name: EAS / Validate environment, build Android AAB and wait
+        run: node ./apps/mobile/scripts/eas-build.mjs production --non-interactive --wait --json > "$RUNNER_TEMP/eas-build.json"
+
+      # A queued build is not a result: require FINISHED, this commit, this project and the right file type.
+      - name: EAS / Verify the finished build
+        run: node ./apps/mobile/scripts/verify-eas-build.mjs "$RUNNER_TEMP/eas-build.json" production

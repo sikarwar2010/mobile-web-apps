@@ -4,7 +4,12 @@
     "appVersionSource": "remote"
   },
   "build": {
+    "base": {
+      "node": "24.14.1",
+      "pnpm": "12.28.0"
+    },
     "development": {
+      "extends": "base",
       "developmentClient": true,
       "distribution": "internal",
       "environment": "development",
@@ -13,6 +18,7 @@
       }
     },
     "preview": {
+      "extends": "base",
       "developmentClient": false,
       "distribution": "internal",
       "environment": "preview",
@@ -24,6 +30,7 @@
       }
     },
     "production": {
+      "extends": "base",
       "developmentClient": false,
       "distribution": "store",
       "environment": "production",

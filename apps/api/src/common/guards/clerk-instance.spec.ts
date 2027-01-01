@@ -92,7 +92,7 @@ describe("session token diagnostics", () => {
       sid: "sess_xyz",
     })
     expect(formatSessionTokenDiagnostics(d)).toBe(
-      "iss=https://clerk.sdvedutech.in azp=https://admin.sdvedutech.in sub=user_abc sid=sess_xyz"
+      "iss=https://clerk.sdvedutech.in azp=https://admin.sdvedutech.in sub=user_abc sid=present"
     )
   })
 

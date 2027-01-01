@@ -39,6 +39,10 @@ export default {
             environment: "preview",
             android: { buildType: "apk" },
           },
+          production: {
+            distribution: "store",
+            environment: "production",
+          },
         },
       },
       null,

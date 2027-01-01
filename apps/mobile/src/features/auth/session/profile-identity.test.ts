@@ -167,19 +167,16 @@ describe("identity diagnostics", () => {
   it("formats ids, role and status without any token field", () => {
     const line = formatIdentityDiagnostics({
       clerkUserId: "user_a",
-      authenticatedUserId: "user_a",
-      databaseUserId: "uuid_a",
-      databaseClerkUserId: "user_a",
+      tokenSubject: "user_a",
       profileClerkUserId: "user_a",
       role: "SURVEYOR",
       status: "ACTIVE",
-      assignmentIds: ["utr_1", "utr_2"],
-      cacheKey: "profile:user_a",
+      assignments: 2,
       navigationState: "ready",
     })
     assert.match(line, /clerkUserId=user_a/)
-    assert.match(line, /databaseUserId=uuid_a/)
-    assert.match(line, /assignmentIds=utr_1,utr_2/)
+    assert.match(line, /tokenSubject=user_a/)
+    assert.match(line, /assignments=2/)
     assert.match(line, /navigationState=ready/)
     assert.doesNotMatch(line, /token=|bearer|secret|password/i)
   })

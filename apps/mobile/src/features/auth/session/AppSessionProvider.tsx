@@ -14,6 +14,7 @@ import {
 } from "@/types/user"
 import { useAuth, useUser } from "@clerk/expo"
 import { useQueryClient } from "@tanstack/react-query"
+import { Image } from "expo-image"
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { AppState, type AppStateStatus } from "react-native"
 import { requestedRoleToSync } from "../lib/requested-role-sync"
@@ -25,12 +26,17 @@ import {
   isProfileRequestCurrent,
   isSessionExpiredMessage,
   isTransientTokenUserMismatch,
-  profileCacheKey,
   profileMatchesSession,
   readJwtSubject,
   shouldAutoSignOutOnProfile401,
   shouldCommitProfileResponse,
 } from "./profile-identity"
+import {
+  createProfileRefresher,
+  profileSessionKey,
+  type ProfileRefreshReason,
+  type ProfileRefreshResult,
+} from "./profile-refresh"
 
 export type AppSessionState =
   | { status: "booting" }
@@ -43,7 +49,11 @@ export type AppSessionState =
 
 type AppSessionContextValue = {
   state: AppSessionState
-  refresh: () => Promise<void>
+  /**
+   * Re-reads the profile. Open screens stay mounted. `resume` is for background work: it does nothing while the
+   * last answer is recent. Identity never changes, so effects may depend on it.
+   */
+  refresh: (reason?: "user" | "resume") => Promise<void>
   signOut: () => Promise<void>
   /** Persist signup role intent while still pending approval. */
   submitRequestedRole: (role: RequestableRole) => Promise<void>
@@ -56,6 +66,8 @@ const TOKEN_ALIGN_RETRY_MS = 400
 const TOKEN_ALIGN_ATTEMPTS = 6
 const GET_TOKEN_TIMEOUT_MS = 12_000
 const PENDING_POLL_MS = 20_000
+/** Used when a 429 carries no Retry-After. Matches the API window. */
+const DEFAULT_RATE_LIMIT_WAIT_MS = 60_000
 const PROFILE_COPY = "profile"
 
 /** Last profile the server confirmed for this user. It opens the app offline; the API still authorizes every request. */
@@ -109,6 +121,11 @@ function authLog(scope: "AUTH" | "API" | "ROLE" | "CACHE", message: string): voi
   }
 }
 
+/** Enough to tell two ids apart in a development log without printing either. */
+function shortId(id: string | null | undefined): string {
+  return id ? `…${id.slice(-4)}` : "none"
+}
+
 function logIdentity(
   context: string,
   input: {
@@ -122,15 +139,12 @@ function logIdentity(
   authLog(
     "AUTH",
     `${context} ${formatIdentityDiagnostics({
-      clerkUserId: input.expectedClerkUserId,
-      authenticatedUserId: input.tokenSubject,
-      databaseUserId: profile?.id ?? null,
-      databaseClerkUserId: profile?.clerkUserId ?? null,
-      profileClerkUserId: profile?.clerkUserId ?? null,
+      clerkUserId: shortId(input.expectedClerkUserId),
+      tokenSubject: shortId(input.tokenSubject),
+      profileClerkUserId: shortId(profile?.clerkUserId),
       role: profile ? primaryRoleName(profile) : null,
       status: profile ? (profile.isActive ? (canEnterAppHome(profile) ? "ACTIVE" : "PENDING") : "DISABLED") : null,
-      assignmentIds: (profile?.tenantRoles ?? []).filter((r) => r.isActive).map((r) => r.id),
-      cacheKey: input.expectedClerkUserId ? profileCacheKey(input.expectedClerkUserId) : null,
+      assignments: (profile?.tenantRoles ?? []).filter((r) => r.isActive).length,
       navigationState: input.navigationState,
     })}`
   )
@@ -182,6 +196,12 @@ async function maybeSyncProfile(
   }
 }
 
+/** Survey photos viewed by one account must not stay on a phone the next account uses. */
+function clearPhotoCache(): void {
+  void Image.clearMemoryCache().catch(() => undefined)
+  void Image.clearDiskCache().catch(() => undefined)
+}
+
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms)
@@ -227,14 +247,20 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
   const online = useOnline()
   const [profileGate, setProfileGate] = useState<ProfileGate>({ status: "idle" })
   const requestIdRef = useRef(0)
+  const [refresher] = useState(createProfileRefresher)
   const getTokenRef = useRef(getToken)
   const mismatchRefetchRef = useRef<string | null>(null)
   const sessionUserId = authUserId ?? null
   const sessionUserIdRef = useRef<string | null>(sessionUserId)
   const lastCacheOwnerRef = useRef<string | null>(null)
   const [tokenSubject, setTokenSubject] = useState<string | null>(null)
-  const userFullName = user?.fullName
-  const userPhone = clerkPhone(user)
+  const sessionKey = profileSessionKey(sessionUserId, sessionId)
+  const sessionKeyRef = useRef(sessionKey)
+  // Clerk hands out a new `user` object on every resource update, token refreshes included. Only these values
+  // matter here, so only a change in them may cause a request.
+  const clerkFields = JSON.stringify([user?.fullName ?? null, clerkPhone(user) ?? null, readClerkRequestedRole(user)])
+  const userRef = useRef(user)
+  const sentClerkFieldsRef = useRef<string | null>(null)
 
   useEffect(() => {
     getTokenRef.current = getToken
@@ -242,7 +268,12 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     sessionUserIdRef.current = sessionUserId
-  }, [sessionUserId])
+    sessionKeyRef.current = sessionKey
+  }, [sessionUserId, sessionKey])
+
+  useEffect(() => {
+    userRef.current = user
+  }, [user])
 
   // Register the token getter as soon as Clerk is loaded so API calls never race.
   useEffect(() => {
@@ -271,21 +302,18 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
       void queryClient.cancelQueries()
       queryClient.clear()
       void clearOfflineCopies(lastCacheOwnerRef.current)
-      authLog("CACHE", `Query cache cleared previousOwner=${lastCacheOwnerRef.current} nextOwner=${owner ?? "none"}`)
+      clearPhotoCache()
+      authLog("CACHE", `Query cache cleared previousOwner=${shortId(lastCacheOwnerRef.current)} nextOwner=${shortId(owner)}`)
     }
     lastCacheOwnerRef.current = owner
   }, [isLoaded, isSignedIn, sessionUserId, queryClient])
 
-  const fetchProfile = useCallback(
-    async (options?: { background?: boolean }) => {
-      const expectedClerkUserId = sessionUserIdRef.current
-      if (!expectedClerkUserId) {
-        authLog("AUTH", "Skip profile fetch — no Clerk userId yet")
-        return
-      }
-
+  const loadProfile = useCallback(
+    async (expectedClerkUserId: string, signal: AbortSignal): Promise<ProfileRefreshResult> => {
       const requestId = ++requestIdRef.current
+      let result: ProfileRefreshResult = { confirmed: false }
       const isCurrent = () =>
+        !signal.aborted &&
         isProfileRequestCurrent({
           requestId,
           currentRequestId: requestIdRef.current,
@@ -293,18 +321,16 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
           currentClerkUserId: sessionUserIdRef.current,
         })
 
-      // Background refresh keeps the current ready/pending profile mounted so open screens
-      // (e.g. a survey form after the camera returns) are not unmounted by a loading gate.
-      if (options?.background) {
-        setProfileGate((prev) => (prev.status === "ready" || prev.status === "pending" ? prev : { status: "loading" }))
-      } else {
-        setProfileGate({ status: "loading" })
-      }
+      // A profile already on screen stays there while it is checked, so open screens (e.g. a survey form after the
+      // camera returns) and the sync queue are never unmounted by a loading gate.
+      const keepShown = (prev: ProfileGate) =>
+        (prev.status === "ready" || prev.status === "pending") && prev.profile.clerkUserId === expectedClerkUserId
+      setProfileGate((prev) => (keepShown(prev) || prev.status === "loading" ? prev : { status: "loading" }))
       const failTransient = async (message: string) => {
         const saved = await readSavedProfile(expectedClerkUserId)
         if (!isCurrent()) return
         setProfileGate((prev) =>
-          options?.background && (prev.status === "ready" || prev.status === "pending")
+          keepShown(prev)
             ? prev
             : saved
               ? { status: "ready", profile: saved }
@@ -314,11 +340,11 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
       if (!(await readOnline())) {
         // Token refresh and /users/me cannot succeed now, so skip their long timeouts.
         await failTransient("You are offline. Connect to the internet to sign in on this device.")
-        return
+        return result
       }
       authLog(
         "AUTH",
-        `Fetching profile clerkUserId=${expectedClerkUserId} sessionId=${sessionId ?? "none"} cacheKey=${profileCacheKey(expectedClerkUserId)}`
+        `Fetching profile clerkUserId=${shortId(expectedClerkUserId)}`
       )
 
       const load = async (opts: LoadOptions): Promise<void> => {
@@ -351,7 +377,7 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
             }
             authLog(
               "AUTH",
-              `Token not yet rotated attempt=${attempt} tokenSub=${tokenSubjectFromJwt ?? "none"} expected=${expectedClerkUserId}`
+              `Token not yet rotated attempt=${attempt} tokenSub=${shortId(tokenSubjectFromJwt)} expected=${shortId(expectedClerkUserId)}`
             )
             if (attempt < TOKEN_ALIGN_ATTEMPTS) {
               await delay(TOKEN_ALIGN_RETRY_MS)
@@ -385,19 +411,11 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
           }
 
           setTokenSubject(tokenSubjectFromJwt)
-          authLog(
-            "API",
-            `GET /users/me tokenSub=${tokenSubjectFromJwt ?? "none"} authUserId=${expectedClerkUserId} sessionId=${sessionId ?? "none"}`
-          )
-
           // Use the same bearer for identity check and the API call (no second getToken).
-          const loaded = await getMe(token)
+          const loaded = await getMe(token, signal)
 
           if (!isCurrent()) {
-            authLog(
-              "CACHE",
-              `Dropped stale profile response profile=${loaded.clerkUserId} expected=${expectedClerkUserId} current=${sessionUserIdRef.current ?? "none"}`
-            )
+            authLog("CACHE", "Dropped stale profile response")
             return
           }
 
@@ -424,7 +442,12 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
             return
           }
 
-          const profile = await maybeSyncProfile(loaded, userFullName, userPhone, readClerkRequestedRole(user))
+          result = { confirmed: true }
+          const clerkUser = userRef.current
+          const phone = clerkPhone(clerkUser)
+          const role = readClerkRequestedRole(clerkUser)
+          sentClerkFieldsRef.current = JSON.stringify([clerkUser?.fullName ?? null, phone ?? null, role])
+          const profile = await maybeSyncProfile(loaded, clerkUser?.fullName, phone, role)
 
           if (
             !shouldCommitProfileResponse({
@@ -435,7 +458,7 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
               profileClerkUserId: profile.clerkUserId,
             })
           ) {
-            authLog("CACHE", `Dropped stale profile after sync profile=${profile.clerkUserId}`)
+            authLog("CACHE", "Dropped stale profile after sync")
             return
           }
 
@@ -511,6 +534,9 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
             })
             return
           }
+          if (isApiClientError(error) && error.statusCode === 429) {
+            result = { confirmed: false, retryAfterMs: error.retryAfterMs ?? DEFAULT_RATE_LIMIT_WAIT_MS }
+          }
           const status = isApiClientError(error) ? ` status=${error.statusCode}` : ""
           const detail = error instanceof Error ? error.message : String(error)
           authLog("API", `Profile load failed${status} detail=${detail}`)
@@ -521,12 +547,11 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
             isApiClientError(error) &&
             error.kind !== "network" &&
             error.kind !== "timeout" &&
-            error.statusCode < 500
+            error.statusCode < 500 &&
+            error.statusCode !== 429
           ) {
             setProfileGate((prev) =>
-              options?.background && (prev.status === "ready" || prev.status === "pending")
-                ? prev
-                : { status: "error", message: userMessage }
+              keepShown(prev) ? prev : { status: "error", message: userMessage }
             )
             return
           }
@@ -539,16 +564,30 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
       }
 
       await load({ allowMissingBearerRetry: true, allowIdentityRefetch: true, forceFreshToken: false })
+      return result
     },
-    [userFullName, userPhone, user, clerkSignOut, sessionId]
+    [clerkSignOut]
   )
+
+  const requestProfile = useCallback(
+    (reason: ProfileRefreshReason): Promise<void> => {
+      const clerkUserId = sessionUserIdRef.current
+      const key = sessionKeyRef.current
+      if (!clerkUserId || !key) return Promise.resolve()
+      return refresher.request(key, reason, (signal) => loadProfile(clerkUserId, signal))
+    },
+    [refresher, loadProfile]
+  )
+
+  useEffect(() => () => refresher.reset(), [refresher])
 
   useEffect(() => {
     if (!isLoaded) {
       return
     }
-    if (!isSignedIn || !sessionUserId) {
+    if (!isSignedIn || !sessionKey) {
       requestIdRef.current += 1
+      refresher.reset()
       mismatchRefetchRef.current = null
       // Defer setState — same pattern as fetchProfile — to satisfy react-hooks/set-state-in-effect.
       // signOut() already clears profile synchronously before Clerk signs out.
@@ -564,12 +603,20 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
 
     // Defer so profile fetch setState is not synchronous inside the effect body.
     const timer = setTimeout(() => {
-      void fetchProfile()
+      void requestProfile("session")
     }, 0)
     return () => {
       clearTimeout(timer)
     }
-  }, [isLoaded, isSignedIn, sessionUserId, fetchProfile])
+  }, [isLoaded, isSignedIn, sessionKey, refresher, requestProfile])
+
+  // A name, phone number or role request that changed in Clerk is copied to the application account.
+  const profileShown = profileGate.status === "ready" || profileGate.status === "pending"
+  useEffect(() => {
+    if (!profileShown || sentClerkFieldsRef.current === null || sentClerkFieldsRef.current === clerkFields) return
+    const timer = setTimeout(() => void requestProfile("user"), 0)
+    return () => clearTimeout(timer)
+  }, [profileShown, clerkFields, requestProfile])
 
   // A profile opened from the saved copy is confirmed as soon as the connection returns.
   const wasOnlineRef = useRef(online)
@@ -577,9 +624,9 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
     const returned = online && !wasOnlineRef.current
     wasOnlineRef.current = online
     if (!returned || !isLoaded || !isSignedIn || !sessionUserId) return
-    const timer = setTimeout(() => void fetchProfile({ background: true }), 0)
+    const timer = setTimeout(() => void requestProfile("resume"), 0)
     return () => clearTimeout(timer)
-  }, [online, isLoaded, isSignedIn, sessionUserId, fetchProfile])
+  }, [online, isLoaded, isSignedIn, sessionUserId, requestProfile])
 
   // Refetch application user when returning to foreground so role changes apply without reinstall.
   useEffect(() => {
@@ -588,29 +635,28 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
     }
     const onChange = (next: AppStateStatus) => {
       if (next === "active") {
-        authLog("AUTH", "App foreground — refreshing profile")
-        void fetchProfile({ background: true })
+        void requestProfile("resume")
       }
     }
     const sub = AppState.addEventListener("change", onChange)
     return () => {
       sub.remove()
     }
-  }, [isLoaded, isSignedIn, sessionUserId, fetchProfile])
+  }, [isLoaded, isSignedIn, sessionUserId, requestProfile])
 
   // While awaiting admin approval, poll so PENDING → ACTIVE does not require reinstall.
   useEffect(() => {
-    if (profileGate.status !== "pending") {
+    if (profileGate.status !== "pending" || !online) {
       return
     }
     authLog("AUTH", `Pending poll started intervalMs=${PENDING_POLL_MS}`)
     const timer = setInterval(() => {
-      void fetchProfile({ background: true })
+      if (AppState.currentState === "active") void requestProfile("poll")
     }, PENDING_POLL_MS)
     return () => {
       clearInterval(timer)
     }
-  }, [profileGate.status, fetchProfile])
+  }, [profileGate.status, online, requestProfile])
 
   // Clerk user id changed after a profile was loaded — clear it and refetch once, then error.
   useEffect(() => {
@@ -645,8 +691,8 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
       navigationState: "loading_profile:identity_refetch",
     })
     setProfileGate({ status: "loading", message: SESSION_MESSAGES.identityRefreshing })
-    void fetchProfile()
-  }, [isLoaded, isSignedIn, sessionUserId, tokenSubject, profileGate, fetchProfile])
+    void requestProfile("session")
+  }, [isLoaded, isSignedIn, sessionUserId, tokenSubject, profileGate, requestProfile])
 
   const state: AppSessionState = useMemo(() => {
     if (!isLoaded) {
@@ -681,9 +727,12 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     const owner = sessionUserIdRef.current
+    const key = sessionKeyRef.current
     requestIdRef.current += 1
     mismatchRefetchRef.current = null
     sessionUserIdRef.current = null
+    sessionKeyRef.current = null
+    refresher.reset()
     clearSignupRequestedRole()
     setTokenSubject(null)
     setProfileGate({ status: "idle" })
@@ -692,8 +741,16 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
     // Downloaded data goes. Unsent work stays, stored under this user's id only.
     if (owner) await clearOfflineCopies(owner)
     authLog("AUTH", "Sign out — profile, request generation and query cache cleared")
-    await clerkSignOut()
-  }, [clerkSignOut, queryClient])
+    try {
+      await clerkSignOut()
+    } catch (error) {
+      // Clerk kept the session, so the account has to open again instead of loading forever.
+      sessionUserIdRef.current = owner
+      sessionKeyRef.current = key
+      void requestProfile("user")
+      throw error
+    }
+  }, [clerkSignOut, queryClient, refresher, requestProfile])
 
   const submitRequestedRole = useCallback(async (role: RequestableRole) => {
     if (!isRequestableRole(role)) {
@@ -722,22 +779,29 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const refresh = useCallback(async () => {
-    if (!isLoaded) {
-      return
-    }
-    if (!isSignedIn || !sessionUserIdRef.current) {
-      // Retry with no usable Clerk session → signed-out path (index redirects to login).
-      requestIdRef.current += 1
-      mismatchRefetchRef.current = null
-      setTokenSubject(null)
-      setProfileGate({ status: "idle" })
-      authLog("AUTH", "Retry with no Clerk session — clearing profile gate")
-      return
-    }
-    // One profile reload with a fresh token alignment pass. No infinite loop.
-    await fetchProfile()
-  }, [isLoaded, isSignedIn, fetchProfile])
+  const clerkRef = useRef({ isLoaded, isSignedIn })
+  useEffect(() => {
+    clerkRef.current = { isLoaded, isSignedIn }
+  }, [isLoaded, isSignedIn])
+
+  const refresh = useCallback(
+    async (reason: "user" | "resume" = "user") => {
+      if (!clerkRef.current.isLoaded) {
+        return
+      }
+      if (!clerkRef.current.isSignedIn || !sessionUserIdRef.current) {
+        // Retry with no usable Clerk session → signed-out path (index redirects to login).
+        requestIdRef.current += 1
+        mismatchRefetchRef.current = null
+        setTokenSubject(null)
+        setProfileGate({ status: "idle" })
+        authLog("AUTH", "Retry with no Clerk session — clearing profile gate")
+        return
+      }
+      await requestProfile(reason)
+    },
+    [requestProfile]
+  )
 
   const value = useMemo(
     () => ({

@@ -1,4 +1,5 @@
 import type { ConfigContext, ExpoConfig } from "expo/config"
+import { decodeClerkPublishableKey, validateMobilePublicEnv } from "./src/lib/mobile-public-env.ts"
 
 type AppBuildEnv = "development" | "preview" | "production"
 
@@ -43,6 +44,16 @@ function displayName(appEnv: AppBuildEnv): string {
   }
 }
 
+/**
+ * `eas build` runs `expo config` twice. The first run only learns the project ID and sees just the eas.json `env`,
+ * because EAS downloads its variables afterwards. An error there stops every build, even with correct variables.
+ * So a local `expo config` may report missing variables as a warning. Bundles, native builds and everything on the
+ * EAS server (EAS_BUILD=true) still stop, and so does a value that is present but wrong.
+ */
+function mayMissPublicEnv(): boolean {
+  return process.env.EAS_BUILD !== "true" && process.argv[2] === "config"
+}
+
 export default ({ config }: ConfigContext): ExpoConfig => {
   const appEnv = resolveAppEnv()
   const cleartext = allowCleartextTraffic(appEnv)
@@ -51,6 +62,22 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   // env was unset at bundle time). Never put CLERK_SECRET_KEY here.
   const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim() ?? ""
   const clerkPublishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY?.trim() ?? ""
+  if (appEnv === "preview" || appEnv === "production") {
+    const validated = validateMobilePublicEnv({ appEnv, apiUrl, clerkPublishableKey })
+    if (!validated.ok) {
+      const diagnostic = `${validated.code}: ${validated.message}`
+      if (apiUrl || clerkPublishableKey || !mayMissPublicEnv()) {
+        throw new Error(diagnostic)
+      }
+      // Expo silences console in --json mode, and stdout is the JSON that EAS parses.
+      process.stderr.write(`${diagnostic} Ignored while reading the config. A build without it will stop.\n`)
+    }
+  } else if (clerkPublishableKey) {
+    const decoded = decodeClerkPublishableKey(clerkPublishableKey)
+    if ("error" in decoded) {
+      throw new Error(`${decoded.error}: EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY is invalid.`)
+    }
+  }
   const googleMapsAndroidApiKey =
     process.env.EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_API_KEY?.trim() ||
     process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() ||

@@ -1,3 +1,4 @@
+import { FORM_CATALOGS_KEY } from "@/features/surveys/hooks/use-catalog"
 import { withOfflineCopy } from "@/lib/storage/offline-copy"
 import {
   getAreaKpis,
@@ -32,6 +33,7 @@ export function useInvalidateAdmin() {
   const queryClient = useQueryClient()
   return useCallback(async () => {
     await queryClient.invalidateQueries({ queryKey: ["admin"] })
+    void queryClient.invalidateQueries({ queryKey: FORM_CATALOGS_KEY })
     // Survey forms read the same wards, PIN codes and catalogs.
     void queryClient.invalidateQueries({ queryKey: ["wards"] })
     void queryClient.invalidateQueries({ queryKey: ["ulb-pin-codes"] })

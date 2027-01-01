@@ -61,6 +61,7 @@ export function useSurveyAutosave({ userId, record, enabled }: Options): SurveyA
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const retryAttemptRef = useRef(0)
+  const retryAfterRef = useRef(0)
   const mountedRef = useRef(true)
 
   const updatePending = useCallback((next: SurveyPatch) => {
@@ -123,8 +124,9 @@ export function useSurveyAutosave({ userId, record, enabled }: Options): SurveyA
       checkServerRef.current = true
       await savePendingPatch(userId, surveyId, pendingRef.current, baseRef.current)
       const network = isApiClientError(error)
-        ? isAutosaveAutoRetryable({ kind: error.kind, statusCode: error.statusCode })
+        ? isAutosaveAutoRetryable(error)
         : false
+      retryAfterRef.current = isApiClientError(error) ? (error.retryAfterMs ?? 0) : 0
       const message = getApiErrorMessage(error, "Could not save")
       dispatch({ type: "saveError", message, network })
       return network ? { ok: false, reason: "offline", message } : { ok: false, reason: "rejected", message }
@@ -163,7 +165,7 @@ export function useSurveyAutosave({ userId, record, enabled }: Options): SurveyA
             const delay = nextAutosaveRetryDelayMs(retryAttemptRef.current)
             if (delay === null) return
             retryAttemptRef.current += 1
-            arm(delay)
+            arm(Math.max(delay, retryAfterRef.current))
           })
         }, ms)
       }

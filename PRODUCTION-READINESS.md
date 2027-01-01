@@ -1,5 +1,7 @@
 # Production readiness
 
+Latest work: [stabilization report, 1 January 2027](docs/stabilization-2027-01.md). Where the two differ, the newer report applies.
+
 This report covers the 31 December 2026 audit, notifications, localization, and production-readiness work. It contains no live secrets or survey data.
 
 **The application is not declared production-ready.** Mandatory local repository checks passed. Store APK/AAB builds, live Clerk UI, and physical-device verification remain blocked without account access.

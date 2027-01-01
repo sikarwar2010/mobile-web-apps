@@ -13,9 +13,11 @@ export function nextAutosaveRetryDelayMs(previousAutoRetries: number): number | 
 
 /**
  * Autosave PATCH may be repeated after the network or a gateway failure.
- * 429, 413, and other 4xx responses wait for an explicit retry.
+ * 413 and other 4xx responses wait for an explicit retry. So does 429, unless the server said when to come back.
  */
-export function isAutosaveAutoRetryable(error: { kind?: string; statusCode?: number } | null): boolean {
+export function isAutosaveAutoRetryable(
+  error: { kind?: string; statusCode?: number; retryAfterMs?: number | null } | null
+): boolean {
   if (!error) {
     return false
   }
@@ -23,6 +25,7 @@ export function isAutosaveAutoRetryable(error: { kind?: string; statusCode?: num
     return true
   }
   const status = error.statusCode ?? 0
+  if (status === 429) return Boolean(error.retryAfterMs)
   // 409 means another write won the version check; retrying reloads the current serverVersion.
   return status === 409 || status === 502 || status === 503 || status === 504
 }

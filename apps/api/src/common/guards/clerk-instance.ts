@@ -54,8 +54,9 @@ export function sessionTokenDiagnostics(payload: object): SessionTokenDiagnostic
   }
 }
 
+/** Says whether a session id was present. The id itself identifies a live session and stays out of the logs. */
 export function formatSessionTokenDiagnostics(d: SessionTokenDiagnostics): string {
-  return `iss=${d.iss ?? "absent"} azp=${d.azp ?? "absent"} sub=${d.sub ?? "absent"} sid=${d.sid ?? "absent"}`
+  return `iss=${d.iss ?? "absent"} azp=${d.azp ?? "absent"} sub=${d.sub ?? "absent"} sid=${d.sid ? "present" : "absent"}`
 }
 
 /**

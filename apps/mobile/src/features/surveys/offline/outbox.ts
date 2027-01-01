@@ -227,7 +227,7 @@ export function photoSendMode(record: SurveyRecord, photo: QueuedPhoto): PhotoSe
   return alreadySent ? { mode: "skip" } : { mode: "replace", photoId: existing.id }
 }
 
-export type OfflineState = "savedLocally" | "waiting" | "syncing" | "synced" | "failed"
+export type OfflineState = "savedLocally" | "waiting" | "syncing" | "synced" | "failed" | "conflict"
 
 export const OFFLINE_STATE_LABELS: Record<OfflineState, string> = {
   savedLocally: "Saved on this device",
@@ -235,6 +235,7 @@ export const OFFLINE_STATE_LABELS: Record<OfflineState, string> = {
   syncing: "Syncing",
   synced: "Synced",
   failed: "Sync failed",
+  conflict: "Conflict: review needed",
 }
 
 export function offlineState(input: {
@@ -244,7 +245,7 @@ export function offlineState(input: {
   online: boolean
 }): OfflineState {
   if (input.syncing) return "syncing"
-  if (input.issue) return "failed"
+  if (input.issue) return input.issue.kind
   if (!input.hasWork) return "synced"
   return input.online ? "waiting" : "savedLocally"
 }

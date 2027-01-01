@@ -17,6 +17,7 @@ const STATE_TONE: Record<OfflineState, StatusTone> = {
   syncing: "progress",
   synced: "success",
   failed: "danger",
+  conflict: "warning",
 }
 
 /** What this device still has to send for a survey. Nothing is shown when everything is on the server. */

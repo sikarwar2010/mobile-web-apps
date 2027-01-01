@@ -1,4 +1,4 @@
-import { isRetryableNetworkError } from "@/services/api/client"
+import { isTemporaryFailure } from "@/services/api/client"
 import AsyncStorage from "@react-native-async-storage/async-storage"
 
 /**
@@ -56,14 +56,14 @@ export async function readOfflineCopy<T>(owner: string, name: string): Promise<T
   }
 }
 
-/** Server first. The stored copy is used only when the request never reached the server. */
+/** Server first. The stored copy is used only when the server could not answer. A refusal (401, 403) still shows. */
 export async function withOfflineCopy<T>(owner: string, name: string, load: () => Promise<T>): Promise<T> {
   try {
     const value = await load()
     void saveOfflineCopy(owner, name, value)
     return value
   } catch (error) {
-    if (!isRetryableNetworkError(error)) throw error
+    if (!isTemporaryFailure(error)) throw error
     const copy = await readOfflineCopy<T>(owner, name)
     if (copy === null) throw error
     return copy

@@ -55,6 +55,13 @@ x-redis-app-env: &redis-app-env
   REDIS_URL: ${REDIS_URL:-}
 
 # Dokploy Environment is written to `.env`. Offline deploys may set DOKPLOY_ENV_FILE.
+# Docker keeps container logs forever by default, which slowly fills the server disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: "5"
+
 x-dokploy-env-files: &dokploy-env-files
   - path: ${DOKPLOY_ENV_FILE:-.env}
     required: false
@@ -63,6 +70,7 @@ services:
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in Dokploy Environment}
@@ -81,6 +89,7 @@ services:
   redis:
     image: redis:8-alpine
     restart: unless-stopped
+    logging: *logging
     stop_grace_period: 30s
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in Dokploy Environment}
@@ -114,6 +123,7 @@ services:
     # coollabsio rebuild of last community RELEASE (includes mc; do not use :latest).
     image: coollabsio/minio:RELEASE.2025-10-15T17-29-55Z@sha256:69b55a1c1c5dc285ce04db96689f5b2102317fc77a50680a1874ca6efd1c87f9
     restart: unless-stopped
+    logging: *logging
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in Dokploy Environment}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in Dokploy Environment}
@@ -167,6 +177,7 @@ services:
     healthcheck:
       disable: true
     restart: "no"
+    logging: *logging
     networks:
       - app
 
@@ -176,6 +187,7 @@ services:
       dockerfile: apps/api/Dockerfile
     image: ${APP_IMAGE_API:-api-survey-api:prod}
     restart: "no"
+    logging: *logging
     # One-shot job — do not inherit API image HEALTHCHECK (/live).
     healthcheck:
       disable: true
@@ -199,6 +211,7 @@ services:
       dockerfile: apps/api/Dockerfile
     image: ${APP_IMAGE_API:-api-survey-api:prod}
     restart: unless-stopped
+    logging: *logging
     stop_grace_period: 30s
     depends_on:
       migrate:
@@ -278,6 +291,7 @@ services:
       dockerfile: apps/worker/Dockerfile
     image: ${APP_IMAGE_WORKER:-api-survey-worker:prod}
     restart: unless-stopped
+    logging: *logging
     stop_grace_period: 40s
     depends_on:
       migrate:
@@ -335,6 +349,7 @@ services:
         NEXT_DEPLOYMENT_ID: ${NEXT_DEPLOYMENT_ID:-}
     image: ${APP_IMAGE_WEB:-api-survey-web:prod}
     restart: unless-stopped
+    logging: *logging
     stop_grace_period: 30s
     depends_on:
       api:

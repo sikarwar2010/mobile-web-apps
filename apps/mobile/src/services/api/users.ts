@@ -24,13 +24,14 @@ export type SyncedUserFields = {
  * Pass `bearerToken` from the same Clerk getToken() used for identity checks
  * so the API client does not fetch a second (possibly different) token.
  */
-export async function getMe(bearerToken?: string): Promise<AuthenticatedProfile> {
+export async function getMe(bearerToken?: string, signal?: AbortSignal): Promise<AuthenticatedProfile> {
   const body = bearerToken
     ? await apiRequest<unknown>("/users/me", {
         method: "GET",
+        signal,
         headers: { Authorization: `Bearer ${bearerToken}` },
       })
-    : await apiGet<unknown>("/users/me")
+    : await apiGet<unknown>("/users/me", signal)
   if (!isAuthenticatedProfile(body)) {
     throw new ApiClientError("Your account profile could not be loaded. Please try again.", 0, null, "parse")
   }

@@ -16,7 +16,7 @@ import {
 } from "./outbox.ts"
 
 /** What went wrong, reduced to the only question that matters here: may this be repeated without the user? */
-export type FailureInfo = { retryable: boolean; statusCode: number; message: string }
+export type FailureInfo = { retryable: boolean; statusCode: number; message: string; retryAfterMs?: number | null }
 
 export type SyncApi = {
   createSurvey: (body: CreateSurveyBody) => Promise<{ id: string }>
@@ -53,7 +53,7 @@ export type SyncStorage = {
 
 export type SyncResult =
   | { status: "synced"; surveyId: string; record: SurveyRecord | null; submitted: boolean }
-  | { status: "retry"; surveyId: string; message: string }
+  | { status: "retry"; surveyId: string; message: string; retryAfterMs?: number | null }
   | { status: "blocked"; surveyId: string; message: string }
 
 export const CONFLICT_MESSAGE =
@@ -169,7 +169,12 @@ export async function syncSurvey(
       return block("failed", failure.message)
     }
     if (failure.retryable || failure.statusCode === 401) {
-      return { status: "retry", surveyId, message: failure.message }
+      return {
+        status: "retry",
+        surveyId,
+        message: failure.message,
+        ...(failure.retryAfterMs ? { retryAfterMs: failure.retryAfterMs } : {}),
+      }
     }
     return block("failed", failure.message)
   }
@@ -210,6 +215,12 @@ async function sendChild(op: ChildOp, surveyId: string, record: SurveyRecord, ap
 
 const BACKOFF_MS = [5_000, 15_000, 45_000, 120_000, 300_000] as const
 
-export function syncBackoffMs(failures: number): number {
-  return BACKOFF_MS[Math.min(Math.max(failures, 1), BACKOFF_MS.length) - 1]!
+/** Never sooner than the server asked. Jitter spreads out phones that lost the same network together. */
+export function syncBackoffMs(
+  failures: number,
+  retryAfterMs: number | null = null,
+  random: () => number = Math.random
+): number {
+  const step = BACKOFF_MS[Math.min(Math.max(failures, 1), BACKOFF_MS.length) - 1]!
+  return Math.max(step, retryAfterMs ?? 0) + Math.round(random() * step * 0.2)
 }

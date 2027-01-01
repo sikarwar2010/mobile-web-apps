@@ -27,6 +27,21 @@ describe("validateEnv production Clerk requirements", () => {
     expect(validated.CLERK_PUBLISHABLE_KEY).toBe("pk_live_ci")
   })
 
+  it.each(["CLERK_SECRET_KEY", "CLERK_PUBLISHABLE_KEY", "PORTAL_CLERK_SECRET_KEY"])(
+    "rejects a Clerk development key in %s without printing it",
+    name => {
+      const key = `${name === "CLERK_PUBLISHABLE_KEY" ? "pk" : "sk"}_test_value123`
+      let message = ""
+      try {
+        validateEnv(productionBase({ [name]: key }))
+      } catch (error) {
+        message = (error as Error).message
+      }
+      expect(message).toContain(`${name} is a Clerk development key`)
+      expect(message).not.toContain("value123")
+    }
+  )
+
   it("rejects production when CLERK_PUBLISHABLE_KEY is missing", () => {
     expect(() => validateEnv(productionBase({ CLERK_PUBLISHABLE_KEY: undefined }))).toThrow(
       /CLERK_PUBLISHABLE_KEY is required when production/

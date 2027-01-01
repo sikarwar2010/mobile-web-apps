@@ -52,13 +52,17 @@ export function readMobileAppConfig(mobileRoot = MOBILE_ROOT) {
   };
 }
 
-export function readPreviewProfile(mobileRoot = MOBILE_ROOT) {
+export function readBuildProfile(profile, mobileRoot = MOBILE_ROOT) {
   const easPath = path.join(mobileRoot, "eas.json");
   if (!existsSync(easPath)) {
     throw new Error(`Missing ${easPath}`);
   }
   const parsed = JSON.parse(readText(easPath));
-  return parsed?.build?.preview ?? null;
+  return parsed?.build?.[profile] ?? null;
+}
+
+export function readPreviewProfile(mobileRoot = MOBILE_ROOT) {
+  return readBuildProfile("preview", mobileRoot);
 }
 
 export function collectConfigErrors({
@@ -114,6 +118,13 @@ export function collectConfigErrors({
     if (preview.android?.buildType !== "apk") {
       errors.push('preview.android.buildType must be "apk".');
     }
+  }
+
+  const production = readBuildProfile("production", mobileRoot);
+  if (!production) {
+    errors.push("eas.json is missing the production build profile.");
+  } else if (production.environment !== "production") {
+    errors.push('production.environment must be "production".');
   }
 
   return errors;

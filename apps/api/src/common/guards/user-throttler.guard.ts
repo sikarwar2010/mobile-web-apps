@@ -8,7 +8,8 @@ import {
   type ThrottlerModuleOptions,
   type ThrottlerStorage,
 } from "@nestjs/throttler"
-import { clerkInstances, verifySessionToken, type ClerkInstance } from "./clerk-instance.js"
+import { clerkInstances, type ClerkInstance } from "./clerk-instance.js"
+import { verifyRequestToken } from "./request-token.js"
 import { readClientIp, throttleTrackerKey } from "./throttle-tracker.js"
 
 type TrackerRequest = {
@@ -79,7 +80,7 @@ export class UserThrottlerGuard extends ThrottlerGuard {
     if (!looksLikeJwt(token)) {
       return null
     }
-    return this.verifyClerkSubject(token)
+    return this.verifyClerkSubject(req, token)
   }
 
   private readDevUserId(token: string, req: TrackerRequest): string | null {
@@ -99,11 +100,11 @@ export class UserThrottlerGuard extends ThrottlerGuard {
     return this.instances
   }
 
-  private async verifyClerkSubject(token: string): Promise<string | null> {
+  private async verifyClerkSubject(req: TrackerRequest, token: string): Promise<string | null> {
     const instances = this.loadInstances()
     for (const instance of instances) {
       try {
-        const payload = await verifySessionToken(token, instance, this.clockSkewInMs)
+        const payload = await verifyRequestToken(req, token, instance, this.clockSkewInMs)
         const subject = typeof payload.sub === "string" ? payload.sub.trim() : ""
         return subject.length > 0 ? subject : null
       } catch {

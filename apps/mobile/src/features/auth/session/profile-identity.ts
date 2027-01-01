@@ -75,29 +75,23 @@ export function profileCacheKey(clerkUserId: string): string {
 
 export type IdentityDiagnostics = {
   clerkUserId: string | null
-  authenticatedUserId: string | null
-  databaseUserId: string | null
-  databaseClerkUserId: string | null
+  tokenSubject: string | null
   profileClerkUserId: string | null
   role: string | null
   status: string | null
-  assignmentIds: string[]
-  cacheKey: string | null
+  assignments: number
   navigationState: string
 }
 
-/** Log-safe identity snapshot: ids, role and status only. Never tokens, secrets, or credentials. */
+/** Development identity snapshot. Callers pass shortened ids. Never tokens, session ids, or credentials. */
 export function formatIdentityDiagnostics(d: IdentityDiagnostics): string {
   return [
     `clerkUserId=${d.clerkUserId ?? "none"}`,
-    `authenticatedUserId=${d.authenticatedUserId ?? "none"}`,
-    `databaseUserId=${d.databaseUserId ?? "none"}`,
-    `databaseClerkUserId=${d.databaseClerkUserId ?? "none"}`,
+    `tokenSubject=${d.tokenSubject ?? "none"}`,
     `profileClerkUserId=${d.profileClerkUserId ?? "none"}`,
     `role=${d.role ?? "none"}`,
     `status=${d.status ?? "none"}`,
-    `assignmentIds=${d.assignmentIds.length > 0 ? d.assignmentIds.join(",") : "none"}`,
-    `cacheKey=${d.cacheKey ?? "none"}`,
+    `assignments=${d.assignments}`,
     `navigationState=${d.navigationState}`,
   ].join(" ")
 }

@@ -35,9 +35,9 @@ Local Expo / Metro should use a Clerk **development** publishable key (`pk_test_
 | ------------- | --------------- | ---------------------------- | --------------------- |
 | `development` | `development`   | local / staging Nest         | `pk_test_…`           |
 | `preview`     | `preview`       | staging/preview Nest (HTTPS) | staging / `pk_test_…` |
-| `production`  | `production`    | production Nest HTTPS        | `pk_live_…`           |
+| `production`  | `production`    | `https://api.survey.ringerlabs.com` | production `pk_live_…` for `clerk.survey.ringerlabs.com` |
 
-The Expo project is pinned in `apps/mobile/app.config.ts` as `@sikarwar2010/mobile` with project ID `53453590-e236-449b-bb48-4a79c575ed2d`. Keep `owner` and `extra.eas.projectId` in that file; do not add a second Expo config at the repo root. Authenticate with `sikarwar2010` or an authorized `EXPO_TOKEN` and verify access to the linked project before remote EAS commands. Preserve existing signing credentials for app updates. Before a cloud build, run `pnpm mobile:eas:verify` and, when signed in, `pnpm mobile:eas:verify:remote`. Set the three `EXPO_PUBLIC_*` names in each EAS environment. Preview must not use the production API URL unless product explicitly chooses that (document if you do).
+The Expo project is pinned in `apps/mobile/app.config.ts` as `@sikarwar2010/mobile` with project ID `53453590-e236-449b-bb48-4a79c575ed2d`. Keep `owner` and `extra.eas.projectId` in that file; do not add a second Expo config at the repo root. Authenticate with `sikarwar2010` or an authorized `EXPO_TOKEN` and verify access to the linked project before remote EAS commands. Preserve existing signing credentials for app updates. Before a cloud build, run `pnpm mobile:eas:verify`, `pnpm mobile:eas:preflight:preview` (or `:production`), which checks the variables stored in that EAS environment, and, when signed in, `pnpm mobile:eas:verify:remote`. Set the three `EXPO_PUBLIC_*` names in each EAS environment. If preview uses `https://api.survey.ringerlabs.com`, it must use the production Clerk publishable key for `clerk.survey.ringerlabs.com`.
 
 Cloud builds authenticate with `eas login` locally or with the `EXPO_TOKEN` secret in GitHub Actions. Create the token on the **sikarwar2010** Expo account. Store it as a Windows User environment variable and as the GitHub Actions secret `EXPO_TOKEN`. Never commit the token value.
 
@@ -53,7 +53,7 @@ EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_…
 - Use the same Clerk **production** instance publishable key as web (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` / `pk_live_…` from the Clerk Dashboard).
 - Never put `CLERK_SECRET_KEY` in the mobile app.
 - Nest API must use the matching production Clerk secret so session JWTs validate.
-- Production builds require a `pk_live_` Clerk publishable key. Preview may use a staging `pk_test_` key. Non-HTTPS / loopback API URLs are rejected outside development (see `src/lib/env.ts`).
+- Production builds require a well-formed `pk_live_` Clerk publishable key for `clerk.survey.ringerlabs.com`. Preview may use a staging `pk_test_` key only with a non-production HTTPS API. Placeholder, malformed, or mismatched keys fail the EAS pre-install hook (`CFG_*` codes). Non-HTTPS / loopback API URLs are rejected outside development, and production accepts only `api.survey.ringerlabs.com`. Store the variables as plain text or sensitive: EAS does not give secret variables to local commands, so the preflight and `eas build` would report them missing (see `src/lib/mobile-public-env.ts`).
 
 ### Local API URL by device
 
@@ -154,6 +154,9 @@ pnpm mobile:ios                # iOS development build (macOS only; other system
 pnpm mobile:doctor             # Expo Doctor: dependency and config problems
 pnpm mobile:eas:verify         # Check owner, project ID, and package IDs
 pnpm mobile:eas:verify:remote  # Also require eas whoami and eas project:info
+pnpm mobile:eas:preflight:preview     # Check the variables stored in the EAS preview environment
+pnpm mobile:eas:preflight:production  # Check the variables stored in the EAS production environment
+pnpm mobile:eas:preflight -- --profile preview  # Check the variables in the current shell instead
 pnpm mobile:lint
 pnpm mobile:typecheck
 pnpm mobile:test

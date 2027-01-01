@@ -36,9 +36,11 @@ export function NotificationRow({ item }: { item: SurveyNotification }) {
       meta={[item.isRead ? t("Read") : t("Mark as read"), formatDateTime(item.changedAt)].filter(Boolean).join(" · ")}
       onPress={() => {
         if (!item.isRead) {
-          void markNotificationRead(item.id).then(() => {
-            void queryClient.invalidateQueries({ queryKey: ["notifications"] })
-          })
+          markNotificationRead(item.id).then(
+            () => void queryClient.invalidateQueries({ queryKey: ["notifications"] }),
+            // The row stays unread and the next tap tries again.
+            () => undefined
+          )
         }
         if (item.surveyId) router.push({ pathname: "/(app)/surveys/[id]", params: { id: item.surveyId } })
       }}

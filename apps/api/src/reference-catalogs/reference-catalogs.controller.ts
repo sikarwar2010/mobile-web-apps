@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Patch, Post, Query } from "@nestjs/common"
-import { ApiBearerAuth, ApiTags } from "@nestjs/swagger"
+import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger"
 import { PERMISSIONS } from "../common/constants/permissions.js"
 import { CurrentUser } from "../common/decorators/current-user.decorator.js"
 import { RequireAnyPermission, RequirePermission } from "../common/decorators/require-permission.decorator.js"
@@ -22,6 +22,13 @@ export class ReferenceCatalogsController {
   @RequireAnyPermission(PERMISSIONS.SETTINGS_VIEW, PERMISSIONS.SURVEY_VIEW)
   listCategories() {
     return this.referenceCatalogsService.listCategories()
+  }
+
+  @Get("form-catalogs")
+  @RequireAnyPermission(PERMISSIONS.SETTINGS_VIEW, PERMISSIONS.SURVEY_VIEW)
+  @ApiOperation({ summary: "Active entries of every catalog the survey form uses, keyed by category code" })
+  formCatalogs() {
+    return this.referenceCatalogsService.formCatalogs()
   }
 
   @Get("categories/:code/entries")

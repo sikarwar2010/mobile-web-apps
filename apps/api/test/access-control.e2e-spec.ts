@@ -171,6 +171,58 @@ describe("Access control (e2e)", () => {
     await app?.close()
   })
 
+  describe("rate limits and form catalogs", () => {
+    it("limits one user without touching another behind the same address, and says when to return", async () => {
+      const call = (user: string) => http().get("/configuration/form-catalogs").set("authorization", as(user))
+      const statuses: number[] = []
+      let retryAfter = ""
+      for (let i = 0; i < 125; i += 1) {
+        const response = await call("surveyor-d")
+        statuses.push(response.status)
+        if (response.status === 429) retryAfter = response.get("Retry-After") ?? ""
+      }
+      expect(statuses.filter(status => status === 200)).toHaveLength(120)
+      expect(statuses.slice(120)).toEqual([429, 429, 429, 429, 429])
+      const wait = Number(retryAfter)
+      expect(wait).toBeGreaterThan(0)
+      expect(wait).toBeLessThanOrEqual(60)
+      await call("surveyor-c").expect(200)
+      // Another route has its own allowance, so a busy form never blocks the profile.
+      await http().get("/users/me").set("authorization", as("surveyor-d")).expect(200)
+    }, 60_000)
+
+    it("returns every form catalog in one answer with active entries only", async () => {
+      const category = await db.referenceCategory.upsert({
+        where: { code: "ROAD_TYPE" },
+        update: {},
+        create: { code: "ROAD_TYPE", name: "Road type" },
+      })
+      await db.referenceEntry.createMany({
+        data: [
+          { categoryId: category.id, code: id("ON"), name: "On", status: "ACTIVE" },
+          { categoryId: category.id, code: id("OFF"), name: "Off", status: "DISABLED" },
+        ],
+      })
+      const response = await http()
+        .get("/configuration/form-catalogs")
+        .set("authorization", as("surveyor-a"))
+        .expect(200)
+      const body = response.body as Record<string, { code: string; name: string }[]> & {
+        data?: Record<string, { code: string; name: string }[]>
+      }
+      const catalogs = body.data ?? body
+      expect(Object.keys(catalogs)).toHaveLength(9)
+      const codes = catalogs["ROAD_TYPE"]?.map(entry => entry.code)
+      expect(codes).toContain(id("ON"))
+      expect(codes).not.toContain(id("OFF"))
+    })
+
+    it("refuses accounts without survey access", async () => {
+      await http().get("/configuration/form-catalogs").expect(401)
+      await http().get("/configuration/form-catalogs").set("authorization", as("pending")).expect(403)
+    })
+  })
+
   describe("authentication", () => {
     it.each([
       ["no Authorization header", undefined],
@@ -516,6 +568,24 @@ describe("Access control (e2e)", () => {
       )
       expect(results.some(result => result.status === 200)).toBe(true)
       expect(results.some(result => result.status === 409)).toBe(true)
+    })
+  })
+
+  describe("nobody can raise their own access", () => {
+    it.each(["surveyor-b", "supervisor-a", "qc-a", "pending"])("refuses %s the ADMIN role", async name => {
+      const admin = await db.role.findUniqueOrThrow({ where: { name: "ADMIN" } })
+      const self = await db.user.findUniqueOrThrow({ where: { clerkUserId: id(name) } })
+      await http()
+        .post("/users/tenant-roles/assign")
+        .set("authorization", as(name))
+        .send({ userId: self.id, roleId: admin.id })
+        .expect(403)
+      await http().post("/users/sync").set("authorization", as(name)).send({ requestedRole: "ADMIN" }).expect(400)
+      const roles = await db.userTenantRole.findMany({
+        where: { userId: self.id, isActive: true },
+        include: { role: true },
+      })
+      expect(roles.map(row => row.role.name)).not.toContain("ADMIN")
     })
   })
 

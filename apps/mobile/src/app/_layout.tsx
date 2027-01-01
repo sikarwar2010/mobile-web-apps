@@ -1,6 +1,6 @@
 import { Screen, StatusView } from "@/components/ui"
 import { AppSessionProvider, useAppSession } from "@/features/auth/session/AppSessionProvider"
-import { getClerkPublishableKey } from "@/lib/env"
+import { getClerkPublishableKey, getMobileConfigIssue } from "@/lib/env"
 import { I18nProvider } from "@/lib/i18n"
 import { NetworkProvider } from "@/lib/network/NetworkProvider"
 import { ClerkProvider } from "@/services/auth/clerk-provider"
@@ -40,15 +40,23 @@ function SplashGate({ children }: { children: ReactNode }) {
   return children
 }
 
-function MissingConfiguration() {
+function MissingConfiguration({ code }: { code: string | null }) {
   useEffect(hideSplash, [])
-  if (__DEV__) console.error("EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY is not set. See apps/mobile/.env.example.")
+  if (__DEV__) {
+    console.error(
+      `Mobile configuration is invalid${code ? ` (${code})` : ""}. See apps/mobile/.env.example.`
+    )
+  }
   return (
     <Screen>
       <StatusView
         variant="error"
         title="This app is not set up correctly"
-        description="Install the latest version, or contact your administrator."
+        description={
+          code
+            ? `Install the latest version, or contact your administrator. ${code}`
+            : "Install the latest version, or contact your administrator."
+        }
       />
     </Screen>
   )
@@ -56,12 +64,13 @@ function MissingConfiguration() {
 
 export default function RootLayout() {
   const publishableKey = getClerkPublishableKey()
+  const configIssue = getMobileConfigIssue()
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <I18nProvider>
           <StatusBar style="dark" />
-          {publishableKey ? (
+          {publishableKey && !configIssue ? (
             <NetworkProvider>
               <ClerkProvider
                 publishableKey={publishableKey}
@@ -80,7 +89,7 @@ export default function RootLayout() {
               </ClerkProvider>
             </NetworkProvider>
           ) : (
-            <MissingConfiguration />
+            <MissingConfiguration code={configIssue?.code ?? "CFG_CLERK_MISSING"} />
           )}
         </I18nProvider>
       </SafeAreaProvider>

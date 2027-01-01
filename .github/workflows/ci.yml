@@ -81,7 +81,7 @@ jobs:
       - name: CI / Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: "24"
+          node-version-file: .node-version
           cache: pnpm
 
       - name: CI / Verify toolchain versions
@@ -133,6 +133,12 @@ jobs:
       - name: CI / EAS project config
         run: pnpm --filter mobile eas:verify
 
+      - name: CI / Expo config and plugins
+        run: pnpm mobile:config:check
+
+      - name: CI / Expo dependency compatibility
+        run: pnpm --filter mobile exec expo install --check
+
       - name: CI / Prisma migrate deploy
         run: pnpm db:deploy
 
@@ -164,8 +170,9 @@ jobs:
 
       - name: CI / Mobile JS bundles
         env:
+          APP_ENV: development
           EXPO_PUBLIC_API_URL: http://localhost:4000
-          EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_ci
+          EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2kuY2xlcmsuYWNjb3VudHMuZGV2JA==
         run: |
           set -euo pipefail
           pnpm --filter mobile exec expo export --platform android --output-dir dist-android
@@ -218,6 +225,10 @@ jobs:
 
       - name: CI / Validate production-shaped Dokploy env
         env:
+          # The job-level values point at the test services. In production the entrypoints build these.
+          DATABASE_URL: ""
+          DIRECT_URL: ""
+          REDIS_URL: ""
           POSTGRES_PASSWORD: ci-postgres-password
           REDIS_PASSWORD: ci-redis-password
           MINIO_ROOT_USER: ci-minio
@@ -239,6 +250,10 @@ jobs:
 
       - name: CI / Validate Dokploy compose
         env:
+          # The job-level values point at the test services. In production the entrypoints build these.
+          DATABASE_URL: ""
+          DIRECT_URL: ""
+          REDIS_URL: ""
           POSTGRES_PASSWORD: ci-postgres-password
           REDIS_PASSWORD: ci-redis-password
           MINIO_ROOT_USER: ci-minio

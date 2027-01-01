@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common"
 import type { Prisma } from "@workspace/database"
+import { FORM_CATALOG_CODES } from "@workspace/validation"
 import { ConfigAuditService } from "../config-audit/config-audit.service.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import type {
@@ -29,6 +30,23 @@ export class ReferenceCatalogsService {
         },
       },
     })
+  }
+
+  /** One indexed query for all form catalogs. A category that does not exist yet is an empty list, not an error. */
+  async formCatalogs(): Promise<Record<string, { code: string; name: string }[]>> {
+    const categories = await this.prisma.db.referenceCategory.findMany({
+      where: { code: { in: [...FORM_CATALOG_CODES] } },
+      select: {
+        code: true,
+        entries: {
+          where: { status: "ACTIVE" },
+          orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+          select: { code: true, name: true },
+        },
+      },
+    })
+    const found = new Map(categories.map(category => [category.code, category.entries]))
+    return Object.fromEntries(FORM_CATALOG_CODES.map(code => [code, found.get(code) ?? []]))
   }
 
   async listEntries(categoryCode: string, query: { search?: string; status?: string; page?: number; limit?: number }) {

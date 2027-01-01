@@ -528,8 +528,8 @@ describe("probeMetroOwner", () => {
     const freePort = await listen(free);
     await close(free);
     try {
-      assert.equal(await probeMetroOwner({ port: oursPort, mobileRoot, timeoutMs: 500 }), "ours");
-      assert.equal(await probeMetroOwner({ port: foreignPort, mobileRoot, timeoutMs: 500 }), "foreign");
+      assert.equal(await probeMetroOwner({ port: oursPort, mobileRoot }), "ours");
+      assert.equal(await probeMetroOwner({ port: foreignPort, mobileRoot }), "foreign");
       assert.equal(await probeMetroOwner({ port: hungPort, mobileRoot, timeoutMs: 300 }), "busy");
       assert.equal(await probeMetroOwner({ port: freePort, mobileRoot, timeoutMs: 300 }), "free");
     } finally {
