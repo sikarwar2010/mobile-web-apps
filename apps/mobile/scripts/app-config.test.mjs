@@ -20,7 +20,7 @@ const API = "https://api.survey.ringerlabs.com"
 
 function loadConfig(vars, args = ["config", "--json"]) {
   const env = { ...process.env, EXPO_NO_DOTENV: "1", EXPO_NO_TELEMETRY: "1" }
-  for (const name of ["APP_ENV", "EAS_BUILD", "EAS_BUILD_PROFILE", "EXPO_PUBLIC_API_URL", "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY"]) {
+  for (const name of ["APP_ENV", "EAS_BUILD", "EAS_BUILD_PROFILE", "EXPO_PUBLIC_API_URL", "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY", "EXPO_PUBLIC_GOOGLE_MAPS_API_KEY", "EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_API_KEY", "EXPO_PUBLIC_GOOGLE_MAPS_IOS_API_KEY"]) {
     delete env[name]
   }
   return new Promise((resolve, reject) => {
@@ -52,6 +52,35 @@ describe("app.config.ts through Expo CLI", { concurrency: 3 }, () => {
       assert.equal(android.package, "com.ringerlabs.surveymobile")
     })
   }
+
+  const release = { APP_ENV: "preview", EXPO_PUBLIC_API_URL: API, EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: LIVE_KEY }
+  const introspect = ["config", "--json", "--type", "introspect"]
+
+  it("puts each platform's maps key in its own native project", async () => {
+    const [android, ios] = ["a", "i"].map((fill) => `AIza${fill.repeat(35)}`)
+    const result = await loadConfig(
+      { ...release, EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_API_KEY: android, EXPO_PUBLIC_GOOGLE_MAPS_IOS_API_KEY: ios },
+      introspect
+    )
+    assert.equal(result.status, 0, result.stderr)
+    const native = JSON.parse(result.stdout)._internal.modResults
+    const metaData = native.android.manifest.manifest.application[0]["meta-data"].map((item) => item.$)
+    assert.deepEqual(
+      metaData.filter((item) => item["android:name"] === "com.google.android.geo.API_KEY").map((i) => i["android:value"]),
+      [android]
+    )
+    assert.ok(!JSON.stringify(native.android).includes(ios))
+    assert.equal(native.ios.infoPlist.GMSApiKey, ios)
+  })
+
+  it("builds without a maps key but refuses one that is not a Google key", async () => {
+    const none = await loadConfig(release, introspect)
+    assert.equal(none.status, 0, none.stderr)
+    assert.ok(!none.stdout.includes("geo.API_KEY"))
+    const bad = await loadConfig({ ...release, EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_API_KEY: "YOUR_KEY_HERE" })
+    assert.notEqual(bad.status, 0)
+    assert.match(bad.stderr, /CFG_MAPS_INVALID/)
+  })
 
   for (const appEnv of ["preview", "production"]) {
     // `eas build` reads the config with only the eas.json env first, to learn the project ID. Throwing there breaks

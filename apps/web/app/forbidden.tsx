@@ -1,5 +1,6 @@
 "use client"
 
+import { RoleRequest } from "@/components/auth/role-request"
 import { SignOutButton } from "@clerk/nextjs"
 import { Button } from "@workspace/ui/components/button"
 import { useRouter } from "next/navigation"
@@ -27,6 +28,7 @@ export default function ForbiddenPage() {
           Supervisor, QC Supervisor, or Admin) before you can continue.
         </p>
         <p className="text-xs font-medium text-amber-800 dark:text-amber-200">Status: Pending approval</p>
+        <RoleRequest />
         {refreshHint ? <p className="text-xs text-muted-foreground">{refreshHint}</p> : null}
         <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
           <Button

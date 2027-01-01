@@ -661,4 +661,18 @@ export const hi: Record<string, string> = {
   "Shows all steps": "सभी चरण दिखाता है",
   Updated: "बदला गया",
   "Survey in progress": "सर्वे जारी है",
+  "Google sign-in did not finish": "Google साइन इन पूरा नहीं हुआ",
+  "This sign-in link is no longer valid. Start again.": "यह साइन इन लिंक अब मान्य नहीं है। फिर से शुरू करें।",
+  "One more verification step is needed. Continue with Google again.":
+    "सत्यापन का एक और चरण ज़रूरी है। फिर से Google से आगे बढ़ें।",
+  "Sign-in is still starting. Wait a moment and try again.": "साइन इन अभी शुरू हो रहा है। थोड़ा रुककर फिर कोशिश करें।",
+  "Google sign-in is not available yet. Use email and password, or contact your administrator.":
+    "Google साइन इन अभी उपलब्ध नहीं है। ईमेल और पासवर्ड का उपयोग करें, या अपने प्रशासक से संपर्क करें।",
+  "We could not complete Google sign-in. Please try again.": "Google साइन इन पूरा नहीं हो सका। फिर कोशिश करें।",
+  "Google sign-in did not complete a session. Try again, or use email and password.":
+    "Google साइन इन पूरा नहीं हुआ। फिर कोशिश करें, या ईमेल और पासवर्ड का उपयोग करें।",
+  "Map needs an internet connection. The coordinates are saved.": "मैप के लिए इंटरनेट चाहिए। निर्देशांक सहेजे गए हैं।",
+  "The map could not load. The coordinates are saved.": "मैप लोड नहीं हो सका। निर्देशांक सहेजे गए हैं।",
+  "These coordinates are not valid. Capture the location again.":
+    "ये निर्देशांक मान्य नहीं हैं। स्थान फिर से दर्ज करें।",
 }

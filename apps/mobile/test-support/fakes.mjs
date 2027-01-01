@@ -176,8 +176,63 @@ export const Platform = { OS: "android", select: (options) => options.android }
 export const colors = {}
 export const View = ({ children }) => children ?? null
 export const Screen = View
-export const StatusView = () => null
-export const Redirect = () => null
+/** What the router and the full-screen messages were last asked to show. */
+export const navigation = {
+  params: {},
+  reset() {
+    Object.assign(navigation, { params: {}, redirect: null, backs: 0, status: null })
+  },
+}
+navigation.reset()
+export const StatusView = (props) => {
+  navigation.status = props
+  return null
+}
+export const Redirect = ({ href }) => {
+  navigation.redirect = href
+  return null
+}
+const router = {
+  canGoBack: () => true,
+  back: () => void (navigation.backs += 1),
+  replace: (href) => void (navigation.redirect = href),
+}
+export const useRouter = () => router
+export const useLocalSearchParams = () => navigation.params
+
+/** Clerk's sign-in and sign-up attempts during a Google round trip. */
+export const sso = {
+  reset() {
+    Object.assign(sso, {
+      reloads: [],
+      transfers: 0,
+      onReload: () => undefined,
+      signIn: {
+        id: "sia_1",
+        status: "needs_identifier",
+        createdSessionId: null,
+        firstFactorVerification: { status: "unverified" },
+        reload: async ({ rotatingTokenNonce }) => {
+          sso.reloads.push(rotatingTokenNonce)
+          sso.onReload(sso.signIn)
+        },
+      },
+      signUp: {
+        status: null,
+        createdSessionId: null,
+        create: async () => {
+          sso.transfers += 1
+          Object.assign(sso.signUp, { status: "complete", createdSessionId: "sess_new" })
+        },
+      },
+    })
+  },
+}
+sso.reset()
+const setActive = async ({ session }) => clerk.signIn("user_google", session)
+export const useSignIn = () => ({ isLoaded: true, signIn: sso.signIn, setActive })
+export const useSignUp = () => ({ isLoaded: true, signUp: sso.signUp, setActive })
+export const isClerkAPIResponseError = () => false
 
 export const screens = { Current: () => null }
 /** Stands for the signed-in navigation tree: whatever screen the test put in `screens.Current`. */

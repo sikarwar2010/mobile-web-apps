@@ -7,11 +7,7 @@ import {
   rewriteAndroidEmulatorLoopback,
   type AppBuildEnv,
 } from "./api-base-url"
-import {
-  envPresence,
-  validateMobilePublicEnv,
-  type MobileConfigDiagnosticCode,
-} from "./mobile-public-env"
+import { envPresence, validateMobilePublicEnv, type MobileConfigDiagnosticCode } from "./mobile-public-env"
 
 /**
  * Public client-safe config only. Never put secrets, Clerk secret keys,
@@ -70,7 +66,6 @@ function defaultApiUrl(): string {
 type ExpoPublicExtra = {
   apiUrl?: unknown
   clerkPublishableKey?: unknown
-  googleMapsApiKey?: unknown
   googleMapsAndroidApiKey?: unknown
   googleMapsIosApiKey?: unknown
 }
@@ -109,10 +104,7 @@ function readResolvedPublicEnv(): { apiUrl: string; clerkPublishableKey: string 
   const stamped = readExpoPublicExtra()
   return {
     apiUrl: readPublicString(process.env.EXPO_PUBLIC_API_URL, stamped.apiUrl),
-    clerkPublishableKey: readPublicString(
-      process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY,
-      stamped.clerkPublishableKey
-    ),
+    clerkPublishableKey: readPublicString(process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY, stamped.clerkPublishableKey),
   }
 }
 
@@ -155,7 +147,10 @@ export function getClerkPublishableKey(): string {
   return result.ok ? result.clerkPublishableKey : ""
 }
 
-/** Public Maps SDK key. Empty when unset — never invent or commit a key. */
+/**
+ * Public Maps SDK key of this platform. Empty when unset — never invent or commit a key. A key for the other platform
+ * must not count: the native map is then not set up, and mounting it stops the app.
+ */
 export function getGoogleMapsApiKey(): string {
   const stamped = readExpoPublicExtra()
   const platformKey =
@@ -165,7 +160,7 @@ export function getGoogleMapsApiKey(): string {
         ? readPublicString(process.env.EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_API_KEY, stamped.googleMapsAndroidApiKey)
         : ""
   if (platformKey) return platformKey
-  return readPublicString(process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY, stamped.googleMapsApiKey)
+  return readPublicString(process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY, "")
 }
 
 export function isLocalHttpApi(): boolean {

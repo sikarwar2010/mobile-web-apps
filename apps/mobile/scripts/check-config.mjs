@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { resolvePackageBin } from "./run-process.mjs"
+import { resolveMapsKeys } from "../src/lib/mobile-public-env.ts"
 import { runMobileEnvPreflight } from "./validate-mobile-env.mjs"
 import {
   collectConfigErrors,
@@ -102,6 +103,9 @@ async function main() {
     if (!preflight.ok) {
       errors.push(`${preflight.code}: ${preflight.message}`)
     } else {
+      if (preflight.profile !== "development" && !resolveMapsKeys(process.env).android) {
+        console.warn("warn EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_API_KEY is not set. This build will hide the map preview.")
+      }
       // EAS_BUILD selects the strict rules of the build server.
       const env = { ...process.env, EAS_BUILD: "true" }
       errors.push(...(await Promise.all(MODES.map((args) => checkMode(preflight.profile, args, env)))).flat())

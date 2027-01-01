@@ -75,6 +75,12 @@ function clerkKind(value) {
   return "unknown"
 }
 
+/** Clerk packs its own address into the key, so a cut or mistyped key is visible before every page answers 500. */
+function isReadableClerkKey(value) {
+  const address = Buffer.from(value.replace(/^pk_(live|test)_/, ""), "base64").toString("latin1")
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+\$$/i.test(address)
+}
+
 const args = process.argv.slice(2)
 const fileFlag = args.indexOf("--env-file")
 const envFile = fileFlag >= 0 ? args[fileFlag + 1] : ""
@@ -122,6 +128,14 @@ if (publishable && clerkKind(publishable) !== "live-publishable") {
 if (nextPublic && clerkKind(nextPublic) !== "live-publishable") {
   errors.push("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY must be a pk_live_ production key")
 }
+for (const [name, key] of [
+  ["CLERK_PUBLISHABLE_KEY", publishable],
+  ["NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", nextPublic],
+]) {
+  if (clerkKind(key) === "live-publishable" && !PLACEHOLDER.test(key) && !isReadableClerkKey(key)) {
+    errors.push(`${name} is malformed. Copy the whole key again from the Clerk Dashboard`)
+  }
+}
 if (secret && clerkKind(secret) !== "live-secret") {
   errors.push("CLERK_SECRET_KEY must be a sk_live_ production key")
 }
@@ -156,6 +170,13 @@ if (redisUrl) {
   } else if (host === "redis" || host === "localhost" || host === "127.0.0.1") {
     errors.push("REDIS_URL must not be set for in-compose Redis; entrypoints build it from REDIS_PASSWORD")
   }
+}
+
+const mapsKey = String(merged.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "").trim()
+if (!mapsKey) {
+  console.warn("validate-dokploy-env: warning: NEXT_PUBLIC_GOOGLE_MAPS_API_KEY is empty. Surveys will show no map.")
+} else if (!/^AIza[\w-]{35}$/.test(mapsKey)) {
+  errors.push("NEXT_PUBLIC_GOOGLE_MAPS_API_KEY is not a Google API key")
 }
 
 if (errors.length > 0) {

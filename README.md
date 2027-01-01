@@ -57,6 +57,7 @@ Excel Import is at `/surveys/import` under Field Surveys. Optional rental occupa
 - [Security hardening](docs/security-hardening.md)
 - [Access-control policy](docs/access-control-policy.md)
 - [Credential rotation](docs/credential-rotation.md)
+- [Google sign-in and Maps](docs/google-sign-in-and-maps.md)
 - [Backup and recovery](docs/backup-and-recovery.md)
 - [Production readiness](docs/production-readiness.md)
 - [Survey business stabilization](docs/survey-business-stabilization.md)

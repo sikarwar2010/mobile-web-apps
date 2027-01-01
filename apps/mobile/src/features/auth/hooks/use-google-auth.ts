@@ -2,11 +2,7 @@ import { useSSO } from "@clerk/expo"
 import type { SignInResource } from "@clerk/expo/types"
 import * as WebBrowser from "expo-web-browser"
 import { useCallback, useEffect, useRef, useState } from "react"
-import {
-  DEVICE_MUST_BE_VERIFIED_MESSAGE,
-  ENTER_DEVICE_TRUST_CODE_MESSAGE,
-  EXPIRED_VERIFICATION_CODE_MESSAGE,
-} from "../lib/clerk-auth-copy"
+import { ENTER_DEVICE_TRUST_CODE_MESSAGE, EXPIRED_VERIFICATION_CODE_MESSAGE } from "../lib/clerk-auth-copy"
 import {
   extractClerkRetryAfterSeconds,
   getClerkErrorMessage,
@@ -19,15 +15,17 @@ import {
   findPhoneCodeFactor,
   resolveClientTrustChannel,
   unsupportedClientTrustMessage,
+  unsupportedSecondFactorMessage,
   type ClientTrustChannel,
   type SignInFactorLike,
 } from "../lib/sign-in-factors"
-import { resolveSsoSessionId } from "../session/profile-identity"
+import { markSsoNonceHandled, readSsoNonce, runSsoFlow } from "../lib/sso-flow"
+import { resolveSsoOutcome } from "../lib/sso-outcome"
 import { useWarmUpBrowser } from "./use-warm-up-browser"
 
 WebBrowser.maybeCompleteAuthSession()
 
-export type GoogleAuthStep = "idle" | "device_trust"
+export type GoogleAuthStep = "idle" | "device_trust" | "second_factor"
 
 type SetActiveFn = NonNullable<Awaited<ReturnType<ReturnType<typeof useSSO>["startSSOFlow"]>>["setActive"]>
 
@@ -70,12 +68,15 @@ export function useGoogleAuth() {
     }
   }, [])
 
-  async function beginLegacyDeviceTrust(signIn: SignInResource): Promise<boolean> {
+  /** New device and two-step verification both continue with a code sent by email or SMS. */
+  async function beginCodeStep(signIn: SignInResource, reason: "device_trust" | "second_factor"): Promise<void> {
     const factors = (signIn.supportedSecondFactors ?? []) as SignInFactorLike[]
     const channel = resolveClientTrustChannel(factors)
     if (!channel) {
-      setError(unsupportedClientTrustMessage(factors))
-      return false
+      setError(
+        reason === "device_trust" ? unsupportedClientTrustMessage(factors) : unsupportedSecondFactorMessage(factors)
+      )
+      return
     }
 
     if (channel === "email_code") {
@@ -87,12 +88,13 @@ export function useGoogleAuth() {
     pendingSignInRef.current = signIn
     setTrustChannel(channel)
     setEmailUsed(signIn.identifier?.trim() || "")
-    setStep("device_trust")
+    setStep(reason)
     setError(null)
-    return true
   }
 
-  async function signInWithGoogle() {
+  const signInWithGoogle = () => runSsoFlow(startGoogle)
+
+  async function startGoogle() {
     setError(null)
     setLoading(true)
     try {
@@ -110,52 +112,31 @@ export function useGoogleAuth() {
         `browser=${browserType} createdSessionId=${createdSessionId ? "yes" : "no"} signIn=${signIn?.status ?? "none"} signUp=${signUp?.status ?? "none"}`
       )
 
-      if (browserType === "cancel" || browserType === "dismiss") {
-        setError("Google sign-in cancelled.")
+      if (authSessionResult?.type !== "success") {
+        // On Android the callback link can still arrive after this. `sso-callback` then finishes the sign-in.
+        setError(
+          authSessionResult ? "Google sign-in cancelled." : "Sign-in is still starting. Wait a moment and try again."
+        )
         return
       }
+      markSsoNonceHandled(readSsoNonce(authSessionResult.url))
 
-      // Device Trust on a new client — do not activate a session until verification completes.
-      if (signIn?.status === "needs_client_trust") {
+      const outcome = resolveSsoOutcome({ createdSessionId, signIn, signUp })
+      if (outcome.kind === "session" && setActive) {
+        // Root AppSessionProvider owns profile load and navigation. Navigating here would flash the login screen.
+        await setActive({ session: outcome.sessionId })
+        authLog("setActive complete")
+      } else if (outcome.kind === "verify" && signIn) {
+        // No session until the code is accepted.
         setActiveRef.current = setActive ?? null
-        setError(DEVICE_MUST_BE_VERIFIED_MESSAGE)
-        const started = await beginLegacyDeviceTrust(signIn)
-        if (started) {
-          setError(null)
-        }
-        return
+        await beginCodeStep(signIn, outcome.reason)
+      } else if (outcome.kind === "cancelled") {
+        setError("Google sign-in cancelled.")
+      } else if (outcome.kind === "error") {
+        setError(outcome.cause ? getGoogleAuthErrorMessage(outcome.cause) : outcome.message)
+      } else {
+        setError("Google sign-in did not complete a session. Try again, or use email and password.")
       }
-
-      const sessionId = resolveSsoSessionId({
-        createdSessionId,
-        signInCreatedSessionId: signIn?.createdSessionId,
-        signUpCreatedSessionId: signUp?.createdSessionId,
-      })
-
-      if (sessionId && setActive) {
-        // Activate the Clerk session. Root AppSessionProvider owns profile load
-        // and navigation — do not router.replace here (avoids Login flash races).
-        await setActive({ session: sessionId })
-        authLog(`setActive complete sessionId=${sessionId}`)
-        return
-      }
-
-      if (signUp?.status === "missing_requirements") {
-        setError("Google sign-in needs a few more profile details. Finish setup on the web admin, then return here.")
-        return
-      }
-
-      if (signIn?.status === "needs_identifier" || signIn?.status === "needs_first_factor") {
-        setError("Google sign-in needs additional verification. Complete sign-in on the web admin, then return here.")
-        return
-      }
-
-      if (signIn?.status === "needs_second_factor") {
-        setError(incompleteAuthMessage("sign_in", "needs_second_factor"))
-        return
-      }
-
-      setError("Google sign-in did not complete a session. Try again, or use email and password.")
     } catch (err) {
       setError(getGoogleAuthErrorMessage(err))
     } finally {
@@ -163,10 +144,10 @@ export function useGoogleAuth() {
     }
   }
 
-  async function submitDeviceTrustCode(code: string) {
+  async function submitCode(code: string) {
     const signIn = pendingSignInRef.current
     const setActive = setActiveRef.current
-    if (!signIn || step !== "device_trust") {
+    if (!signIn || step === "idle") {
       return
     }
     if (!code.trim()) {
@@ -193,7 +174,7 @@ export function useGoogleAuth() {
         pendingSignInRef.current = null
         setActiveRef.current = null
         setStep("idle")
-        authLog(`device trust setActive complete sessionId=${result.createdSessionId}`)
+        authLog("code step setActive complete")
         return
       }
 
@@ -205,9 +186,9 @@ export function useGoogleAuth() {
     }
   }
 
-  async function resendDeviceTrustCode() {
+  async function resendCode() {
     const signIn = pendingSignInRef.current
-    if (!signIn || step !== "device_trust" || cooldownSeconds > 0 || resending || loading) {
+    if (!signIn || step === "idle" || cooldownSeconds > 0 || resending || loading) {
       return
     }
 
@@ -232,7 +213,7 @@ export function useGoogleAuth() {
     }
   }
 
-  function cancelDeviceTrust() {
+  function cancelCode() {
     pendingSignInRef.current = null
     setActiveRef.current = null
     setStep("idle")
@@ -251,9 +232,9 @@ export function useGoogleAuth() {
     emailUsed,
     trustChannel,
     signInWithGoogle,
-    submitDeviceTrustCode,
-    resendDeviceTrustCode,
-    cancelDeviceTrust,
+    submitCode,
+    resendCode,
+    cancelCode,
     setError,
   }
 }

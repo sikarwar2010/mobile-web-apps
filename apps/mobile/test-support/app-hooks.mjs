@@ -13,7 +13,8 @@ const FAKES = pathToFileURL(path.join(import.meta.dirname, "fakes.mjs")).href
 
 /** Module name to the names the app imports from it. All come from fakes.mjs. */
 const NATIVE = {
-  "@clerk/expo": ["useAuth", "useUser"],
+  "@clerk/expo": ["useAuth", "useUser", "isClerkAPIResponseError"],
+  "@clerk/expo/legacy": ["useSignIn", "useSignUp"],
   "@react-native-async-storage/async-storage": ["AsyncStorage as default"],
   "react-native": ["AppState", "StyleSheet", "Platform", "View"],
   "expo-crypto": ["randomUUID"],
@@ -23,7 +24,7 @@ const NATIVE = {
   "expo-image-manipulator": ["ImageManipulator", "SaveFormat"],
   "expo-image-picker": ["getPendingResultAsync"],
   "expo-network": ["getNetworkStateAsync", "addNetworkStateListener"],
-  "expo-router": ["Redirect", "Stack"],
+  "expo-router": ["Redirect", "Stack", "useLocalSearchParams", "useRouter"],
   "expo-constants": ["Constants as default"],
   "expo-secure-store": ["getItemAsync", "setItemAsync", "deleteItemAsync"],
   "@/components/ui": ["Screen", "StatusView"],

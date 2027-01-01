@@ -5,7 +5,6 @@ import { QueryClientProvider } from "@tanstack/react-query"
 import { useEffect } from "react"
 import { setApiTokenGetter } from "@/lib/api/client"
 import { createQueryClientStore } from "@/lib/api/query-client"
-import { I18nProvider } from "@/lib/i18n/i18n-provider"
 
 const browserClientFor = createQueryClientStore()
 
@@ -37,10 +36,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   return (
     // Mounted queries keep the client they started with, so a new account needs a new tree.
     <QueryClientProvider key={id} client={client}>
-      <I18nProvider>
-        <ApiTokenBridge />
-        {children}
-      </I18nProvider>
+      <ApiTokenBridge />
+      {children}
     </QueryClientProvider>
   )
 }

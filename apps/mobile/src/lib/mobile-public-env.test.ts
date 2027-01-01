@@ -5,6 +5,8 @@ import {
   assertEasProfileEnvironment,
   decodeClerkPublishableKey,
   validateMobilePublicEnv,
+  resolveMapsKeys,
+  validateMapsKeys,
 } from "./mobile-public-env.ts"
 
 function clerkKey(kind: "pk_test" | "pk_live", host: string): string {
@@ -192,5 +194,27 @@ describe("build and runtime agreement", () => {
       assert.equal(code(`https://${host}:4000`), "CFG_API_INSECURE")
     }
     assert.equal(code("not a url"), "CFG_API_INVALID")
+  })
+})
+
+describe("Google Maps keys", () => {
+  const key = (fill: string) => `AIza${fill.repeat(35)}`
+
+  it("keeps the platform keys apart and falls back to the shared one", () => {
+    assert.deepEqual(resolveMapsKeys({ EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_API_KEY: ` ${key("a")} ` }), {
+      android: key("a"),
+      ios: "",
+    })
+    assert.deepEqual(
+      resolveMapsKeys({ EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: key("s"), EXPO_PUBLIC_GOOGLE_MAPS_IOS_API_KEY: key("i") }),
+      { android: key("s"), ios: key("i") }
+    )
+  })
+
+  it("accepts no key and refuses a placeholder without printing it", () => {
+    assert.equal(validateMapsKeys({ android: "", ios: "" }).ok, true)
+    assert.equal(validateMapsKeys({ android: key("a"), ios: key("i") }).ok, true)
+    const bad = validateMapsKeys({ android: key("a"), ios: "YOUR_KEY_HERE" })
+    assert.ok(!bad.ok && bad.code === "CFG_MAPS_INVALID" && !bad.message.includes("YOUR_KEY"))
   })
 })

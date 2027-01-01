@@ -188,8 +188,8 @@ jobs:
 
       - name: CI / Build
         env:
-          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_live_ci_aaaaaaaaaaaaaaaa
-          CLERK_PUBLISHABLE_KEY: pk_live_ci_aaaaaaaaaaaaaaaa
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_live_Y2xlcmsuY2kuZXhhbXBsZS5jb20k
+          CLERK_PUBLISHABLE_KEY: pk_live_Y2xlcmsuY2kuZXhhbXBsZS5jb20k
         run: pnpm build
 
       - name: CI / Docker smoke API
@@ -205,7 +205,7 @@ jobs:
             -f apps/web/Dockerfile \
             --build-arg PNPM_VERSION=${{ env.PNPM_VERSION }} \
             --build-arg NEXT_PUBLIC_API_URL=http://localhost:4000 \
-            --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_ci_aaaaaaaaaaaaaaaa \
+            --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_Y2xlcmsuY2kuZXhhbXBsZS5jb20k \
             --build-arg NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in \
             --build-arg NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up \
             --build-arg NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL=/dashboard \
@@ -234,8 +234,8 @@ jobs:
           MINIO_ROOT_USER: ci-minio
           MINIO_ROOT_PASSWORD: ci-minio-password
           CLERK_SECRET_KEY: sk_live_ci
-          CLERK_PUBLISHABLE_KEY: pk_live_ci
-          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_live_ci
+          CLERK_PUBLISHABLE_KEY: pk_live_Y2xlcmsuY2kuZXhhbXBsZS5jb20k
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_live_Y2xlcmsuY2kuZXhhbXBsZS5jb20k
           CLERK_AUTHORIZED_PARTIES: https://survey.ringerlabs.com
           CORS_ORIGIN: https://survey.ringerlabs.com
           APP_URL: https://survey.ringerlabs.com
@@ -302,8 +302,8 @@ jobs:
             api-survey-api:ci
           docker run -d --name ci-web --add-host=host.docker.internal:host-gateway \
             -e NEXT_PUBLIC_API_URL=http://localhost:4000 \
-            -e NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_ci_aaaaaaaaaaaaaaaa \
-            -e CLERK_PUBLISHABLE_KEY=pk_live_ci_aaaaaaaaaaaaaaaa \
+            -e NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_Y2xlcmsuY2kuZXhhbXBsZS5jb20k \
+            -e CLERK_PUBLISHABLE_KEY=pk_live_Y2xlcmsuY2kuZXhhbXBsZS5jb20k \
             -e CLERK_SECRET_KEY=sk_test_ci \
             -e SKIP_ENV_FILES=1 \
             -p 3000:3000 \
@@ -343,13 +343,20 @@ jobs:
           done
           HEALTH_JSON="$(curl -fsS http://127.0.0.1:3000/healthz)"
           echo "$HEALTH_JSON" | grep -q '"deploymentId"'
+          # Say which answer was wrong. A bare `test` ends the step without a word.
+          expect_status() {
+            case " $3 " in
+              *" $2 "*) echo "ok: $1 answered $2" ;;
+              *) echo "$1 answered $2, expected $3" >&2; docker logs --tail 50 "$4" >&2 || true; exit 1 ;;
+            esac
+          }
           ACTION_STATUS="$(curl -sS -o /tmp/malformed-action.txt -w '%{http_code}' \
             -X POST http://127.0.0.1:3000/sign-in \
             -H 'Next-Action: x' \
             -H 'User-Agent: Assetnote/1.0.0')"
-          test "$ACTION_STATUS" = "400"
+          expect_status "malformed server action" "$ACTION_STATUS" "400" ci-web
           PAGE_STATUS="$(curl -sS -o /tmp/signin.html -w '%{http_code}' http://127.0.0.1:3000/sign-in)"
-          test "$PAGE_STATUS" = "200" -o "$PAGE_STATUS" = "307" -o "$PAGE_STATUS" = "302"
+          expect_status "sign-in page" "$PAGE_STATUS" "200 302 307" ci-web
           INVALID_WEBHOOK_STATUS="$(curl -sS -o /tmp/webhook-invalid.json -w '%{http_code}' \
             -X POST http://127.0.0.1:4000/webhooks/clerk \
             -H 'content-type: application/json' \
@@ -357,7 +364,7 @@ jobs:
             -H "svix-timestamp: $(date +%s)" \
             -H 'svix-signature: v1,AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' \
             --data '{"type":"user.created","data":{"id":"user_ci_invalid"}}')"
-          test "$INVALID_WEBHOOK_STATUS" = "400"
+          expect_status "invalid webhook" "$INVALID_WEBHOOK_STATUS" "400" ci-api
           docker rm -f ci-api ci-web ci-worker
           exit 0
 

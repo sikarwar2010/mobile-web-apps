@@ -17,6 +17,8 @@ import {
   clerkKeyKind,
   decodeClerkPublishableKey,
   envPresence,
+  resolveMapsKeys,
+  validateMapsKeys,
   validateMobilePublicEnv,
 } from "../src/lib/mobile-public-env.ts"
 
@@ -98,6 +100,8 @@ export function runMobileEnvPreflight({
     clerkPublishableKey: env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY,
   })
   if (!validated.ok) return validated
+  const maps = validateMapsKeys(resolveMapsKeys(env))
+  if (!maps.ok) return maps
   return { ok: true, profile, environment }
 }
 

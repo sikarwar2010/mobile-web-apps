@@ -106,7 +106,20 @@ export function getClerkErrorMessage(error: unknown, fallback = "Authentication 
   return fallback
 }
 
+/** Clerk rejects `oauth_google` itself when the provider is switched off in that instance. */
+function isGoogleDisabledError(error: unknown): boolean {
+  if (!isClerkAPIResponseError(error)) return false
+  const first = error.errors[0]
+  return (
+    /oauth_google/.test(`${first?.message} ${first?.longMessage}`) &&
+    /strategy/.test(`${first?.message} ${first?.longMessage}`)
+  )
+}
+
 export function getGoogleAuthErrorMessage(error: unknown): string {
+  if (isGoogleDisabledError(error)) {
+    return "Google sign-in is not available yet. Use email and password, or contact your administrator."
+  }
   if (error instanceof Error) {
     const lower = error.message.toLowerCase()
     if (

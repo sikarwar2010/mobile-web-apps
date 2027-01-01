@@ -1,5 +1,6 @@
 export * from "./catalog-map.js"
 export * from "./convex-import-map.js"
+export * from "./coordinates.js"
 export * from "./convex-inline-expand.js"
 export * from "./date-range.js"
 export * from "./district-code.js"

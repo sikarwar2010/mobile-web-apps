@@ -1,3 +1,5 @@
+import { isMapCoordinate } from "@workspace/validation"
+
 /** Google Maps Static API URL for demand-notice GIS panel (print-safe). */
 export function buildStaticMapUrl(
   latitude: number,
@@ -5,7 +7,7 @@ export function buildStaticMapUrl(
   options?: { width?: number; height?: number; zoom?: number }
 ): string | null {
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim()
-  if (!apiKey) return null
+  if (!apiKey || !isMapCoordinate(latitude, longitude)) return null
 
   const width = options?.width ?? 640
   const height = options?.height ?? 360

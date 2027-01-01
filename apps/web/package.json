@@ -17,6 +17,7 @@
     "verify:google-maps-key": "node ../../scripts/verify-google-maps-key.mjs"
   },
   "dependencies": {
+    "@clerk/localizations": "4.13.8",
     "@clerk/nextjs": "^7.6.1",
     "@hookform/resolvers": "^5.4.0",
     "@tanstack/react-query": "^5.101.2",
@@ -25,9 +26,9 @@
     "@workspace/validation": "workspace:*",
     "axios": "^1.21.0",
     "date-fns": "^4.4.0",
+    "exceljs": "^4.4.0",
     "framer-motion": "^12.42.2",
     "lucide-react": "^1.24.0",
-    "exceljs": "^4.4.0",
     "next": "16.5.3",
     "next-themes": "^0.4.6",
     "react": "19.2.4",

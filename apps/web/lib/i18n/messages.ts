@@ -69,6 +69,26 @@ export const messages: Record<Language, Record<string, string>> = {
     All: "सभी",
     "No recent activity": "कोई हाल की गतिविधि नहीं",
     Language: "भाषा",
+    "Property survey administration for municipal teams": "नगर निकाय टीमों के लिए संपत्ति सर्वे प्रबंधन",
+    "An administrator approves your role before you can open surveys.":
+      "सर्वे खोलने से पहले प्रशासक आपकी भूमिका को मंज़ूरी देता है।",
+    "Requested role": "माँगी गई भूमिका",
+    "Choose the role you need": "अपनी ज़रूरत की भूमिका चुनें",
+    "Change to": "बदलें:",
+    Surveyor: "सर्वेयर",
+    Supervisor: "पर्यवेक्षक",
+    "Open in Google Maps": "Google Maps में खोलें",
+    "Survey location map": "सर्वे स्थान का मैप",
+    "Loading map…": "मैप लोड हो रहा है…",
+    "GPS coordinates were not captured for this survey.": "इस सर्वे के लिए GPS निर्देशांक दर्ज नहीं किए गए।",
+    "The saved coordinates are not valid, so they cannot be shown on a map.":
+      "सहेजे गए निर्देशांक मान्य नहीं हैं, इसलिए मैप पर नहीं दिखाए जा सकते।",
+    "The map is not set up for this website. You can still open the location in Google Maps.":
+      "इस वेबसाइट के लिए मैप सेट नहीं है। आप स्थान को Google Maps में खोल सकते हैं।",
+    "Google Maps refused this website. Ask an administrator to check the web map key.":
+      "Google Maps ने इस वेबसाइट को अस्वीकार किया। प्रशासक से वेब मैप कुंजी जाँचने को कहें।",
+    "The map could not load. Check your connection and reload the page.":
+      "मैप लोड नहीं हो सका। अपना कनेक्शन जाँचें और पेज फिर से लोड करें।",
   },
 }
 

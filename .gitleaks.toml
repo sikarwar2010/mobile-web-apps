@@ -21,6 +21,7 @@ regexes = [
   '''sk_live_ci''',
   '''pk_live_ci_aaaaaaaaaaaaaaaa''',
   '''pk_live_ci_bbbbbbbbbbbbbbbb''',
+  '''pk_live_Y2xlcmsuY2kuZXhhbXBsZS5jb20k''',
   '''sk_live_ci_aaaaaaaaaaaaaaaa''',
   '''pk_test_ci_aaaaaaaaaaaaaaaa''',
   '''pk_live_ci_placeholder_value_16''',

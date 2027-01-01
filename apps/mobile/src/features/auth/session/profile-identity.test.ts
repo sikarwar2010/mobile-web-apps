@@ -9,7 +9,6 @@ import {
   isTransientTokenUserMismatch,
   profileCacheKey,
   profileMatchesSession,
-  resolveSsoSessionId,
   SESSION_MESSAGES,
   shouldAutoSignOutOnProfile401,
   shouldCommitProfileResponse,
@@ -234,37 +233,6 @@ describe("session error classification", () => {
   it("treats Nest expired-token copy as session expired", () => {
     assert.equal(isSessionExpiredMessage("Session token expired. Sign in again."), true)
     assert.equal(isSessionExpiredMessage("Invalid or expired token"), false)
-  })
-})
-
-describe("resolveSsoSessionId", () => {
-  it("prefers top-level createdSessionId", () => {
-    assert.equal(
-      resolveSsoSessionId({
-        createdSessionId: "sess_top",
-        signInCreatedSessionId: "sess_in",
-        signUpCreatedSessionId: "sess_up",
-      }),
-      "sess_top"
-    )
-  })
-
-  it("falls back to signIn then signUp session ids", () => {
-    assert.equal(
-      resolveSsoSessionId({
-        createdSessionId: null,
-        signInCreatedSessionId: "sess_in",
-      }),
-      "sess_in"
-    )
-    assert.equal(
-      resolveSsoSessionId({
-        createdSessionId: null,
-        signInCreatedSessionId: null,
-        signUpCreatedSessionId: "sess_up",
-      }),
-      "sess_up"
-    )
   })
 })
 

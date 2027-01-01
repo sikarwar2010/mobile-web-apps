@@ -1,44 +1,36 @@
 import { Screen, StatusView } from "@/components/ui"
-import { useAuth } from "@clerk/expo"
-import { Redirect } from "expo-router"
-import { useEffect, useState } from "react"
+import { useSsoCallback } from "@/features/auth/hooks/use-sso-callback"
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router"
+import { useEffect } from "react"
 
 /**
- * Landing route for Clerk Google SSO (`surveyapp://sso-callback`).
- *
- * Session activation is owned by `useSSO` / `setActive` in the sign-in flow.
- * Do NOT immediately treat an unsigned-in deep-link as "go to Login" — that
- * races setActive and bounces Surveyors back to the login screen after Google
- * succeeds in the browser.
+ * Landing route for Clerk Google SSO (`surveyapp://sso-callback`). It sits on top of the sign-in screen, which keeps
+ * its message or its code step, so an unfinished sign-in goes back to that screen instead of opening a new one.
  */
-const SSO_ACTIVATION_WAIT_MS = 8_000
-
 export default function SsoCallbackScreen() {
-  const { isLoaded, isSignedIn } = useAuth()
-  const [waited, setWaited] = useState(false)
+  const router = useRouter()
+  const { rotating_token_nonce: nonce } = useLocalSearchParams<{ rotating_token_nonce?: string }>()
+  const result = useSsoCallback(typeof nonce === "string" ? nonce : null)
+  const returning = result.status === "return" && router.canGoBack()
 
   useEffect(() => {
-    if (!isLoaded || isSignedIn) {
-      return
-    }
-    // Defer setState to satisfy react-hooks/set-state-in-effect.
-    const timer = setTimeout(() => {
-      setWaited(true)
-    }, SSO_ACTIVATION_WAIT_MS)
-    return () => {
-      clearTimeout(timer)
-    }
-  }, [isLoaded, isSignedIn])
+    if (returning) router.back()
+  }, [returning, router])
 
-  if (!isLoaded || (!isSignedIn && !waited)) {
-    return (
-      <Screen>
+  if (result.status === "signed_in" || (result.status === "return" && !returning)) return <Redirect href="/" />
+  return (
+    <Screen>
+      {result.status === "error" ? (
+        <StatusView
+          variant="error"
+          title="Google sign-in did not finish"
+          description={result.message}
+          actionLabel="Back to sign in"
+          onAction={() => router.replace("/")}
+        />
+      ) : (
         <StatusView variant="loading" title="Finishing Google sign-in…" />
-      </Screen>
-    )
-  }
-
-  // Signed in → root owns profile load + Survey Dashboard.
-  // Still unsigned after wait → root will show Login (SSO did not activate).
-  return <Redirect href="/" />
+      )}
+    </Screen>
+  )
 }

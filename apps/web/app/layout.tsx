@@ -1,6 +1,7 @@
+import { LocalizedClerkProvider } from "@/components/auth/localized-clerk-provider"
 import { ThemeProvider } from "@/components/theme-provider"
 import { AppProviders } from "@/providers/app-providers"
-import { ClerkProvider } from "@clerk/nextjs"
+import { I18nProvider } from "@/lib/i18n/i18n-provider"
 import { Toaster } from "@workspace/ui/components/sonner"
 import "@workspace/ui/globals.css"
 import { cn } from "@workspace/ui/lib/utils"
@@ -26,27 +27,23 @@ export default function RootLayout({
   }
 
   return (
-    <ClerkProvider
-      signInUrl="/sign-in"
-      signUpUrl="/sign-up"
-      signInFallbackRedirectUrl="/dashboard"
-      signUpFallbackRedirectUrl="/dashboard"
-      afterSignOutUrl="/sign-in"
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={cn("antialiased", geistMono.variable, "font-sans", geistSans.variable)}
     >
-      <html
-        lang="en"
-        suppressHydrationWarning
-        className={cn("antialiased", geistMono.variable, "font-sans", geistSans.variable)}
-      >
-        <body>
-          <ThemeProvider>
-            <AppProviders>
-              {children}
-              <Toaster richColors closeButton position="top-right" />
-            </AppProviders>
-          </ThemeProvider>
-        </body>
-      </html>
-    </ClerkProvider>
+      <body>
+        <ThemeProvider>
+          <I18nProvider>
+            <LocalizedClerkProvider>
+              <AppProviders>
+                {children}
+                <Toaster richColors closeButton position="top-right" />
+              </AppProviders>
+            </LocalizedClerkProvider>
+          </I18nProvider>
+        </ThemeProvider>
+      </body>
+    </html>
   )
 }

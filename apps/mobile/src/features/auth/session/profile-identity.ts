@@ -156,17 +156,3 @@ export function shouldAutoSignOutOnProfile401(message: string): boolean {
   // Default: do not auto-sign-out. Retry / Sign out remain available.
   return false
 }
-
-/** Prefer top-level SSO session id, then sign-in / sign-up created session. */
-export function resolveSsoSessionId(input: {
-  createdSessionId?: string | null
-  signInCreatedSessionId?: string | null
-  signUpCreatedSessionId?: string | null
-}): string | null {
-  return (
-    input.createdSessionId?.trim() ||
-    input.signInCreatedSessionId?.trim() ||
-    input.signUpCreatedSessionId?.trim() ||
-    null
-  )
-}

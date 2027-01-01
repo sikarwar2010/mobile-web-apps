@@ -23,6 +23,7 @@ export type MobileConfigDiagnosticCode =
   | "CFG_API_INSECURE"
   | "CFG_API_ENV_MISMATCH"
   | "CFG_ENV_PROFILE_MISMATCH"
+  | "CFG_MAPS_INVALID"
 
 export type ClerkKeyKind = "pk_test" | "pk_live" | "other" | "missing"
 
@@ -98,14 +99,13 @@ function isPlaceholderClerkKey(key: string): boolean {
 }
 
 function isHostname(value: string): boolean {
-  return /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i.test(
-    value
-  )
+  return /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i.test(value)
 }
 
 export function decodeClerkPublishableKey(
   raw: string | undefined
-): { kind: "pk_test" | "pk_live"; frontendApi: string }
+):
+  | { kind: "pk_test" | "pk_live"; frontendApi: string }
   | { error: "CFG_CLERK_MISSING" | "CFG_CLERK_PLACEHOLDER" | "CFG_CLERK_MALFORMED" } {
   const key = trim(raw)
   if (!key) {
@@ -201,10 +201,7 @@ export function validateMobilePublicEnv(input: MobilePublicEnvInput): MobilePubl
 
   if (requiresProductionClerk(appEnv, apiHost)) {
     if (decoded.kind !== "pk_live" || decoded.frontendApi !== PRODUCTION_CLERK_FRONTEND_API) {
-      return fail(
-        "CFG_CLERK_ENV_MISMATCH",
-        "Production Nest API requires the production Clerk instance."
-      )
+      return fail("CFG_CLERK_ENV_MISMATCH", "Production Nest API requires the production Clerk instance.")
     }
   }
 
@@ -218,6 +215,28 @@ export function validateMobilePublicEnv(input: MobilePublicEnvInput): MobilePubl
   }
 }
 
+/** The maps keys a platform build uses. The variable without a suffix is the fallback for both platforms. */
+export function resolveMapsKeys(env: Record<string, string | undefined>): { android: string; ios: string } {
+  const shared = trim(env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY)
+  return {
+    android: trim(env.EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_API_KEY) || shared,
+    ios: trim(env.EXPO_PUBLIC_GOOGLE_MAPS_IOS_API_KEY) || shared,
+  }
+}
+
+/**
+ * A maps key is optional: without one the app hides the preview. A value that cannot be a Google key is a mistake,
+ * and the phone would show an empty grey map.
+ */
+export function validateMapsKeys(keys: { android: string; ios: string }): MobilePublicEnvFailure | { ok: true } {
+  for (const [platform, key] of Object.entries(keys)) {
+    if (key && !/^AIza[\w-]{35}$/.test(key)) {
+      return fail("CFG_MAPS_INVALID", `The Google Maps key for ${platform} is not a Google API key.`)
+    }
+  }
+  return { ok: true }
+}
+
 export function assertEasProfileEnvironment(input: {
   profile: string
   environment: string | undefined
@@ -228,10 +247,7 @@ export function assertEasProfileEnvironment(input: {
     return fail("CFG_ENV_PROFILE_MISMATCH", "Unknown EAS build profile.")
   }
   if (environment !== profile) {
-    return fail(
-      "CFG_ENV_PROFILE_MISMATCH",
-      `EAS profile "${profile}" must use environment "${profile}".`
-    )
+    return fail("CFG_ENV_PROFILE_MISMATCH", `EAS profile "${profile}" must use environment "${profile}".`)
   }
   return { ok: true }
 }

@@ -4,6 +4,7 @@ import { useSignUpForm } from "@/features/auth/hooks/use-sign-up-form"
 import { normalizeAuthEmail } from "@/features/auth/lib/clerk-errors"
 import { setSignupRequestedRole } from "@/features/auth/lib/signup-intent"
 import { AuthScreenShell } from "@/features/auth/ui/AuthScreenShell"
+import { CodeStep } from "@/features/auth/ui/CodeStep"
 import { GoogleSection } from "@/features/auth/ui/GoogleSection"
 import { PasswordStrength } from "@/features/auth/ui/PasswordStrength"
 import { RoleRequestPicker } from "@/features/auth/ui/RoleRequestPicker"
@@ -28,6 +29,21 @@ export default function SignUpScreen() {
     if (await form.signUpWithDetails(fullName, email, password, role, confirmPassword)) {
       router.push({ pathname: "/(auth)/verify", params: { email: normalizeAuthEmail(email) } })
     }
+  }
+
+  // Google recognised an existing account that needs a code first.
+  if (google.step !== "idle") {
+    return (
+      <CodeStep
+        newDevice={google.step === "device_trust"}
+        flow={google}
+        ready={form.isLoaded}
+        error={google.error}
+        onVerify={(code) => void google.submitCode(code)}
+        onResend={() => void google.resendCode()}
+        onBack={google.cancelCode}
+      />
+    )
   }
 
   return (

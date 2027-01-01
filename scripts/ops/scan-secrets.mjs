@@ -72,7 +72,7 @@ const RULES = [
 ]
 
 const PLACEHOLDER =
-  /REPLACE_ME|CHANGE_ME|YOUR_|placeholder|example|pk_test_ci|sk_test_ci|pk_live_ci|sk_live_ci|pk_test_Y2kuY2xlcmsuYWNjb3VudHMuZGV2JA==|pk_live_ci_placeholder_value_16|sk_live_ci_placeholder_value_16|whsec_Y2ktd2ViaG9vay1zZWNyZXQtMzItYnl0ZXMh|local-only-change-in-production|ci-photo-access-secret|ci-metrics-token|ci-print-secret|ci-postgres-password|ci-redis-password|ci-minio/i
+  /REPLACE_ME|CHANGE_ME|YOUR_|placeholder|example|pk_test_ci|sk_test_ci|pk_live_ci|sk_live_ci|pk_test_Y2kuY2xlcmsuYWNjb3VudHMuZGV2JA==|pk_live_Y2xlcmsuY2kuZXhhbXBsZS5jb20k|pk_live_ci_placeholder_value_16|sk_live_ci_placeholder_value_16|whsec_Y2ktd2ViaG9vay1zZWNyZXQtMzItYnl0ZXMh|local-only-change-in-production|ci-photo-access-secret|ci-metrics-token|ci-print-secret|ci-postgres-password|ci-redis-password|ci-minio/i
 
 function isPlaceholderMatch(match, line) {
   return PLACEHOLDER.test(match) || PLACEHOLDER.test(line)

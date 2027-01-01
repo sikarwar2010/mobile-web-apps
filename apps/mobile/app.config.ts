@@ -1,5 +1,10 @@
 import type { ConfigContext, ExpoConfig } from "expo/config"
-import { decodeClerkPublishableKey, validateMobilePublicEnv } from "./src/lib/mobile-public-env.ts"
+import {
+  decodeClerkPublishableKey,
+  resolveMapsKeys,
+  validateMapsKeys,
+  validateMobilePublicEnv,
+} from "./src/lib/mobile-public-env.ts"
 
 type AppBuildEnv = "development" | "preview" | "production"
 
@@ -78,13 +83,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       throw new Error(`${decoded.error}: EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY is invalid.`)
     }
   }
-  const googleMapsAndroidApiKey =
-    process.env.EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_API_KEY?.trim() ||
-    process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() ||
-    ""
-  const googleMapsIosApiKey =
-    process.env.EXPO_PUBLIC_GOOGLE_MAPS_IOS_API_KEY?.trim() || process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() || ""
-  const googleMapsApiKey = googleMapsAndroidApiKey || googleMapsIosApiKey
+  const { android: googleMapsAndroidApiKey, ios: googleMapsIosApiKey } = resolveMapsKeys(process.env)
+  if (appEnv !== "development") {
+    const maps = validateMapsKeys({ android: googleMapsAndroidApiKey, ios: googleMapsIosApiKey })
+    if (!maps.ok) throw new Error(`${maps.code}: ${maps.message}`)
+  }
 
   return {
     ...config,
@@ -100,9 +103,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     userInterfaceStyle: "automatic",
     ios: {
       bundleIdentifier: "com.ringerlabs.surveymobile",
-      config: {
-        googleMapsApiKey: googleMapsIosApiKey || undefined,
-      },
       ...(cleartext
         ? {
             infoPlist: {
@@ -115,6 +115,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     android: {
       package: "com.ringerlabs.surveymobile",
+      // Keep next to the plugin below: Expo's default step removes the key from the manifest when this is empty.
       config: {
         googleMaps: {
           apiKey: googleMapsAndroidApiKey || undefined,
@@ -144,6 +145,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         },
       ],
       "expo-secure-store",
+      [
+        // Expo's own `ios.config.googleMapsApiKey` adds a CocoaPod that react-native-maps no longer ships.
+        "react-native-maps",
+        {
+          androidGoogleMapsApiKey: googleMapsAndroidApiKey || undefined,
+          iosGoogleMapsApiKey: googleMapsIosApiKey || undefined,
+        },
+      ],
       [
         "expo-location",
         {
@@ -179,7 +188,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       expoPublic: {
         apiUrl,
         clerkPublishableKey,
-        googleMapsApiKey,
         googleMapsAndroidApiKey,
         googleMapsIosApiKey,
       },
