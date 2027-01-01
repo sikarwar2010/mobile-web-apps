@@ -130,3 +130,11 @@ export function extractClerkRetryAfterSeconds(error: unknown): number | null {
   }
   return null
 }
+
+/** Clerk rejects `oauth_google` itself when the provider is switched off in that instance. */
+export function isGoogleDisabledError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("errors" in error) || !Array.isArray(error.errors)) return false
+  const first = error.errors[0] as { message?: string; longMessage?: string } | undefined
+  const text = `${first?.message} ${first?.longMessage}`
+  return text.includes("oauth_google") && text.includes("strategy")
+}

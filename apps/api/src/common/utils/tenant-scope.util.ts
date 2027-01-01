@@ -1,4 +1,5 @@
-import type { Prisma } from "@workspace/database"
+import { createHash } from "node:crypto"
+import { Prisma } from "@workspace/database"
 import type {
   AuthenticatedUser,
   TenantGeo,
@@ -93,6 +94,30 @@ export function buildTenantWhere(scope: TenantScope): Prisma.SurveyWhereInput | 
   }
 
   return { AND: [{ OR: or }] }
+}
+
+/**
+ * The same filter as `buildTenantWhere`, for raw statements on the surveys table.
+ * Use it together with `"deletedAt" IS NULL`; every value is a bound parameter.
+ */
+export function buildTenantSql(scope: TenantScope): Prisma.Sql {
+  if (scope.isGlobal) return Prisma.sql`TRUE`
+  const or: Prisma.Sql[] = []
+  if (scope.wardIds.length) or.push(Prisma.sql`"wardId" IN (${Prisma.join(scope.wardIds)})`)
+  if (scope.ulbIds.length) or.push(Prisma.sql`"ulbId" IN (${Prisma.join(scope.ulbIds)})`)
+  if (scope.districtIds.length) or.push(Prisma.sql`"districtId" IN (${Prisma.join(scope.districtIds)})`)
+  if (scope.stateIds.length) or.push(Prisma.sql`"stateId" IN (${Prisma.join(scope.stateIds)})`)
+  return or.length ? Prisma.sql`(${Prisma.join(or, " OR ")})` : Prisma.sql`FALSE`
+}
+
+/**
+ * Cache key part for data that depends only on `buildTenantWhere`. Two callers share it only when they may read
+ * exactly the same surveys.
+ */
+export function tenantScopeKey(scope: TenantScope): string {
+  if (scope.isGlobal) return "all"
+  const parts = [scope.stateIds, scope.districtIds, scope.ulbIds, scope.wardIds].map(ids => [...ids].sort())
+  return createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 32)
 }
 
 /** Whether an assignment's geographic scope covers the target geo. */

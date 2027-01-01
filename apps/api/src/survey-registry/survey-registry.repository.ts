@@ -3,8 +3,9 @@ import type { Prisma, SurveyStatus } from "@workspace/database"
 import type { AuthenticatedUser, TenantScope } from "../common/interfaces/authenticated-user.interface.js"
 import { getSkipTake, toPaginatedResult } from "../common/utils/pagination.util.js"
 import { displayPrimaryOwnerName } from "../common/utils/primary-owner.util.js"
-import { ownerSearchClauses } from "../common/utils/owner-search.util.js"
+import { indexedOwnerClauses, ownerSearchClauses } from "../common/utils/owner-search.util.js"
 import { parcelNumberVariants } from "../common/utils/parcel-search.util.js"
+import { sumStatusRows } from "../common/utils/survey-bucket.util.js"
 import { buildTenantWhere, resolveTenantScope } from "../common/utils/tenant-scope.util.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import { createSurveyAuditRow } from "../surveys/survey-audit-write.js"
@@ -80,10 +81,10 @@ export class SurveyRegistryRepository {
     }
   }
 
-  private baseWhere(
+  private async baseWhere(
     user: AuthenticatedUser,
     filters: Pick<SurveyRegistryQueryDto, "districtId" | "ulbId" | "wardId" | "surveyorId" | "search" | "searchField">
-  ): Prisma.SurveyWhereInput {
+  ): Promise<Prisma.SurveyWhereInput> {
     const scope = resolveTenantScope(user.tenantRoles)
     const tenantWhere = buildTenantWhere(scope)
     const search = filters.search?.trim()
@@ -97,7 +98,7 @@ export class SurveyRegistryRepository {
       ...(filters.surveyorId ? { assignedToId: filters.surveyorId } : {}),
       ...(search
         ? {
-            OR: this.registrySearchOr(search, filters.searchField),
+            OR: await indexedOwnerClauses(this.prisma.db, this.registrySearchOr(search, filters.searchField), search),
           }
         : {}),
     }
@@ -128,21 +129,25 @@ export class SurveyRegistryRepository {
     user: AuthenticatedUser,
     filters: Pick<SurveyRegistryQueryDto, "districtId" | "ulbId" | "wardId" | "surveyorId" | "search" | "searchField">
   ) {
-    const base = this.baseWhere(user, filters)
-    const [all, draft, submitted, qcPending, qcApproved, rejected] = await Promise.all([
-      this.prisma.db.survey.count({ where: base }),
-      this.prisma.db.survey.count({ where: { AND: [base, this.tabWhere("draft")] } }),
-      this.prisma.db.survey.count({ where: { AND: [base, this.tabWhere("submitted")] } }),
-      this.prisma.db.survey.count({ where: { AND: [base, this.tabWhere("qcPending")] } }),
-      this.prisma.db.survey.count({ where: { AND: [base, this.tabWhere("qcApproved")] } }),
-      this.prisma.db.survey.count({ where: { AND: [base, this.tabWhere("rejected")] } }),
-    ])
+    const base = await this.baseWhere(user, filters)
+    // One grouped count serves every tab badge. The rules below mirror `tabWhere`.
+    const rows = await this.prisma.db.survey.groupBy({
+      by: ["surveyStatus", "qcStatus"],
+      where: base,
+      _count: { _all: true },
+    })
+    const all = sumStatusRows(rows, () => true)
+    const draft = sumStatusRows(rows, row => EDITABLE.includes(row.surveyStatus))
+    const submitted = sumStatusRows(rows, row => row.surveyStatus === "SUBMITTED")
+    const qcPending = sumStatusRows(rows, row => row.surveyStatus === "SUBMITTED" && row.qcStatus === "PENDING")
+    const qcApproved = sumStatusRows(rows, row => row.surveyStatus === "APPROVED" || row.qcStatus === "APPROVED")
+    const rejected = sumStatusRows(rows, row => row.surveyStatus === "REJECTED" || row.qcStatus === "REJECTED")
     return { all, draft, submitted, qcPending, qcApproved, rejected }
   }
 
   async list(user: AuthenticatedUser, query: SurveyRegistryQueryDto) {
     const { skip, take, page, limit } = getSkipTake(query)
-    const base = this.baseWhere(user, query)
+    const base = await this.baseWhere(user, query)
     const where: Prisma.SurveyWhereInput = {
       AND: [base, this.tabWhere(query.tab)],
     }
@@ -249,7 +254,7 @@ export class SurveyRegistryRepository {
     user: AuthenticatedUser,
     filters: Pick<SurveyRegistryQueryDto, "districtId" | "ulbId" | "wardId"> & { orphaned?: boolean }
   ) {
-    const base = this.baseWhere(user, filters)
+    const base = await this.baseWhere(user, filters)
     const where: Prisma.SurveyWhereInput = {
       AND: [
         base,
@@ -299,7 +304,7 @@ export class SurveyRegistryRepository {
     }
   ) {
     const wardId = params.wardId || params.scopeId
-    const base = this.baseWhere(user, {
+    const base = await this.baseWhere(user, {
       districtId: params.districtId,
       ulbId: params.ulbId,
       wardId,

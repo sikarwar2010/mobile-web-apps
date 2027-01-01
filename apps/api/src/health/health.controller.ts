@@ -3,15 +3,13 @@ import { ConfigService } from "@nestjs/config"
 import { ApiTags } from "@nestjs/swagger"
 import { SkipThrottle } from "@nestjs/throttler"
 import { Redis } from "ioredis"
-import { collectDefaultMetrics, Registry } from "prom-client"
 import { Public } from "../common/decorators/public.decorator.js"
 import { assertMetricsBearer } from "../common/utils/metrics-auth.util.js"
 import { redisConnectionOptions } from "../jobs/redis-connection.js"
+import { DependencyMetricsService } from "../metrics/dependency-metrics.service.js"
+import { metricsRegistry } from "../metrics/metrics.registry.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import { StorageService } from "../storage/storage.service.js"
-
-const metricsRegistry = new Registry()
-collectDefaultMetrics({ register: metricsRegistry, prefix: "api_" })
 
 @ApiTags("health")
 @Controller()
@@ -21,7 +19,8 @@ export class HealthController implements OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
-    private readonly storageService: StorageService
+    private readonly storageService: StorageService,
+    private readonly dependencyMetrics: DependencyMetricsService
   ) {}
 
   @Public()
@@ -50,6 +49,7 @@ export class HealthController implements OnModuleDestroy {
   @Header("Content-Type", metricsRegistry.contentType)
   async getMetrics(@Headers("authorization") authorization?: string): Promise<string> {
     assertMetricsBearer(authorization, this.configService.get<string>("METRICS_BEARER_TOKEN"))
+    await this.dependencyMetrics.refresh()
     return metricsRegistry.metrics()
   }
 

@@ -5,6 +5,7 @@ import { ThrottlerModule } from "@nestjs/throttler"
 import { AuthModule } from "./auth/auth.module.js"
 import { CoOwnersModule } from "./co-owners/co-owners.module.js"
 import { CommandCenterModule } from "./command-center/command-center.module.js"
+import { SharedCacheModule } from "./cache/shared-cache.module.js"
 import { CommonModule } from "./common/common.module.js"
 import { GlobalExceptionFilter } from "./common/filters/global-exception.filter.js"
 import { ClerkAuthGuard } from "./common/guards/clerk-auth.guard.js"
@@ -24,6 +25,7 @@ import { FloorsModule } from "./floors/floors.module.js"
 import { HealthController } from "./health/health.controller.js"
 import { ImportsModule } from "./imports/imports.module.js"
 import { JobsModule } from "./jobs/jobs.module.js"
+import { MetricsModule } from "./metrics/metrics.module.js"
 import { NotificationsModule } from "./notifications/notifications.module.js"
 import { PermissionsModule } from "./permissions/permissions.module.js"
 import { PhotosModule } from "./photos/photos.module.js"
@@ -69,6 +71,8 @@ import { ClerkWebhookModule } from "./webhooks/clerk-webhook.module.js"
     CommonModule,
     StorageModule,
     JobsModule,
+    MetricsModule,
+    SharedCacheModule,
     AuthModule,
     UsersModule,
     ClerkWebhookModule,

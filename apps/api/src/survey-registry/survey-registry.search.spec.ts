@@ -10,6 +10,16 @@ function getSearchOr(findMany: jest.Mock): Array<Record<string, unknown>> {
   return (base?.OR ?? []) as Array<Record<string, unknown>>
 }
 
+const STATUS_ROWS = [
+  { surveyStatus: "DRAFT", qcStatus: "PENDING", _count: { _all: 1 } },
+  { surveyStatus: "REOPENED", qcStatus: "PENDING", _count: { _all: 2 } },
+  { surveyStatus: "SUBMITTED", qcStatus: "PENDING", _count: { _all: 4 } },
+  { surveyStatus: "SUBMITTED", qcStatus: "APPROVED", _count: { _all: 8 } },
+  { surveyStatus: "SUBMITTED", qcStatus: "REJECTED", _count: { _all: 16 } },
+  { surveyStatus: "APPROVED", qcStatus: "APPROVED", _count: { _all: 32 } },
+  { surveyStatus: "REJECTED", qcStatus: "PENDING", _count: { _all: 64 } },
+]
+
 describe("SurveyRegistryRepository list search", () => {
   const user: AuthenticatedUser = {
     id: "u1",
@@ -36,14 +46,17 @@ describe("SurveyRegistryRepository list search", () => {
 
   let findMany: jest.Mock
   let count: jest.Mock
+  let coOwners: jest.Mock
   let repo: SurveyRegistryRepository
 
   beforeEach(() => {
     findMany = jest.fn()
     count = jest.fn()
+    coOwners = jest.fn(() => Promise.resolve([{ surveyId: "co-owned-survey" }]))
     const prisma = {
       db: {
-        survey: { findMany, count },
+        coOwner: { findMany: coOwners },
+        survey: { findMany, count, groupBy: () => Promise.resolve(STATUS_ROWS) },
         district: { findUnique: jest.fn() },
         ulb: { findUnique: jest.fn() },
         ward: { findUnique: jest.fn() },
@@ -66,7 +79,7 @@ describe("SurveyRegistryRepository list search", () => {
       expect.arrayContaining([
         { propertyId: { contains: "00001", mode: "insensitive" } },
         { localId: { contains: "00001", mode: "insensitive" } },
-        { coOwners: { some: { name: { contains: "00001", mode: "insensitive" } } } },
+        { id: { in: ["co-owned-survey"] } },
         { respondentName: { contains: "00001", mode: "insensitive" } },
         { parcelNumber: { contains: "00001", mode: "insensitive" } },
         {
@@ -87,7 +100,7 @@ describe("SurveyRegistryRepository list search", () => {
     await repo.list(user, { search: "Ram", searchField: "owner", page: 1, limit: 50 })
 
     expect(getSearchOr(findMany)).toEqual([
-      { coOwners: { some: { name: { contains: "Ram", mode: "insensitive" } } } },
+      { id: { in: ["co-owned-survey"] } },
       {
         AND: [
           { respondentName: { contains: "Ram", mode: "insensitive" } },
@@ -144,11 +157,12 @@ describe("SurveyRegistryRepository list search", () => {
     findMany.mockResolvedValue([] as never)
     count.mockResolvedValue(0 as never)
 
-    await repo.list(user, { page: 1, limit: 50, tab: "all" })
+    const result = await repo.list(user, { page: 1, limit: 50, tab: "all" })
 
     expect(getSearchOr(findMany)).toEqual([])
-    // findMany + page count + 6 tab counts (no search → counts run)
-    expect(count).toHaveBeenCalledTimes(7)
+    // Only the page total is counted separately. Every tab figure comes from one grouped query.
+    expect(count).toHaveBeenCalledTimes(1)
+    expect(result.counts).toEqual({ all: 127, draft: 3, submitted: 28, qcPending: 4, qcApproved: 40, rejected: 80 })
   })
 
   it("mixed-case search still uses insensitive contains", async () => {
@@ -158,7 +172,7 @@ describe("SurveyRegistryRepository list search", () => {
     await repo.list(user, { search: "RaM", searchField: "owner", page: 1, limit: 50 })
 
     expect(getSearchOr(findMany)).toEqual([
-      { coOwners: { some: { name: { contains: "RaM", mode: "insensitive" } } } },
+      { id: { in: ["co-owned-survey"] } },
       {
         AND: [
           { respondentName: { contains: "RaM", mode: "insensitive" } },

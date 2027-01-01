@@ -33,6 +33,7 @@
       "extends": "base",
       "developmentClient": false,
       "distribution": "store",
+      "autoIncrement": true,
       "environment": "production",
       "env": {
         "APP_ENV": "production"

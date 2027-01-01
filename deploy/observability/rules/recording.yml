@@ -1,0 +1,19 @@
+# Precomputed series for the dashboards. Buckets are summed over replicas first, then turned into percentiles.
+groups:
+  - name: http_latency
+    interval: 30s
+    rules:
+      - record: service:http_request_duration_seconds_bucket:rate5m
+        expr: sum by (service, le) (rate(http_request_duration_seconds_bucket[5m]))
+      - record: service_route:http_request_duration_seconds_bucket:rate5m
+        expr: sum by (service, method, route, le) (rate(http_request_duration_seconds_bucket[5m]))
+      - record: service:http_requests:rate5m
+        expr: sum by (service) (rate(http_requests_total[5m]))
+      - record: service:http_server_errors:ratio_rate5m
+        expr: |
+          (sum by (service) (rate(http_requests_total{status=~"5.."}[5m])) or 0 * service:http_requests:rate5m)
+          / (service:http_requests:rate5m > 0)
+      - record: service:http_throttled:ratio_rate5m
+        expr: |
+          (sum by (service) (rate(http_requests_total{status="429"}[5m])) or 0 * service:http_requests:rate5m)
+          / (service:http_requests:rate5m > 0)

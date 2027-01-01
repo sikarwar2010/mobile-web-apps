@@ -51,9 +51,11 @@ export class NotificationsRepository {
     return toPaginatedResult(notifications, total, page, limit)
   }
 
+  /** Every open app asks for this twice a minute. Badges show at most "99+", so counting stops at 100. */
   countUnread(user: AuthenticatedUser) {
     return this.prisma.db.notification.count({
       where: this.scopedWhere(user, "unread"),
+      take: 100,
     })
   }
 

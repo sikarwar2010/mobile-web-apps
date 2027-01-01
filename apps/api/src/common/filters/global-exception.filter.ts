@@ -64,6 +64,14 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       this.logger.warn(
         `requestId=${requestIdOf(request)} method=${request.method} route=${routeOf(request)} status=413 errorCode=413`
       )
+    } else if (isDatabasePoolBusy(exception)) {
+      status = HttpStatus.SERVICE_UNAVAILABLE
+      message = "The server is busy. Please try again in a few seconds."
+      // Apps wait this long before they repeat a read or continue an offline sync.
+      response.setHeader("Retry-After", "5")
+      this.logger.error(
+        `requestId=${requestIdOf(request)} method=${request.method} route=${routeOf(request)} status=503 message=no free database connection`
+      )
     } else if (isUpstreamTimeout(exception)) {
       status = HttpStatus.GATEWAY_TIMEOUT
       message = "The request timed out while contacting storage. Please try again."
@@ -122,6 +130,11 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
     response.status(status).json(payload)
   }
+}
+
+/** `pg-pool` gave up waiting for a connection. Nothing was sent to the database, so repeating the request is safe. */
+function isDatabasePoolBusy(exception: unknown): boolean {
+  return exception instanceof Error && exception.message.includes("timeout exceeded when trying to connect")
 }
 
 function routeOf(request: Request): string {

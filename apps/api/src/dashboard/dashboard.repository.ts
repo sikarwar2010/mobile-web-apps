@@ -1,12 +1,34 @@
 import { Injectable } from "@nestjs/common"
-import type { Prisma } from "@workspace/database"
+import { Prisma } from "@workspace/database"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
 import { tallySurveyBuckets } from "../common/utils/survey-bucket.util.js"
-import { buildTenantWhere, resolveTenantScope } from "../common/utils/tenant-scope.util.js"
+import { buildTenantSql, buildTenantWhere, resolveTenantScope } from "../common/utils/tenant-scope.util.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 
 function compactIds(ids: ReadonlyArray<string | null | undefined>): string[] {
   return [...new Set(ids.filter((id): id is string => Boolean(id)))]
+}
+
+/** Surveys per month ("2027-01") or per day ("2027-01-31"), counted by the database in UTC. */
+type PeriodCount = { period: string; count: number }
+
+function countBy<Row extends { _count: { _all: number } }>(
+  rows: readonly Row[],
+  key: (row: Row) => string | null
+): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const row of rows) {
+    const value = key(row)
+    if (value) counts.set(value, (counts.get(value) ?? 0) + row._count._all)
+  }
+  return counts
+}
+
+function topCounts(counts: ReadonlyMap<string, number>, take = 8): Array<{ id: string; count: number }> {
+  return [...counts]
+    .map(([id, count]) => ({ id, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, take)
 }
 
 @Injectable()
@@ -26,39 +48,26 @@ export class DashboardRepository {
     const monthsBack = 11
     const trendStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthsBack, 1))
 
+    const tenantSql = buildTenantSql(scope)
+
     const [
-      total,
-      byStatus,
-      byQcStatus,
-      statusMatrix,
+      statusCells,
       recent,
       todayCreated,
       todaySubmitted,
       todayApproved,
-      gpsAccuracy,
-      districtRows,
-      ulbRows,
-      wardRows,
       trendRows,
       topSurveyorRows,
       importJobs,
       exportJobs,
     ] = await Promise.all([
-      this.prisma.db.survey.count({ where }),
+      // One pass over the scope. Every total, status, district, ULB and ward figure below is added up from these rows,
+      // so the cards also always agree with each other.
       this.prisma.db.survey.groupBy({
-        by: ["surveyStatus"],
+        by: ["districtId", "ulbId", "wardId", "surveyStatus", "qcStatus"],
         where,
-        _count: { _all: true },
-      }),
-      this.prisma.db.survey.groupBy({
-        by: ["qcStatus"],
-        where,
-        _count: { _all: true },
-      }),
-      this.prisma.db.survey.groupBy({
-        by: ["surveyStatus", "qcStatus"],
-        where,
-        _count: { _all: true },
+        _count: { _all: true, gpsAccuracyMeters: true },
+        _sum: { gpsAccuracyMeters: true },
       }),
       this.prisma.db.survey.findMany({
         where,
@@ -81,34 +90,12 @@ export class DashboardRepository {
       this.prisma.db.survey.count({
         where: { ...where, approvedAt: { gte: startOfToday } },
       }),
-      this.prisma.db.survey.aggregate({
-        where,
-        _avg: { gpsAccuracyMeters: true },
-      }),
-      this.prisma.db.survey.groupBy({
-        by: ["districtId"],
-        where,
-        _count: { _all: true },
-        orderBy: { _count: { districtId: "desc" } },
-        take: 8,
-      }),
-      this.prisma.db.survey.groupBy({
-        by: ["ulbId"],
-        where,
-        _count: { _all: true },
-        orderBy: { _count: { ulbId: "desc" } },
-        take: 8,
-      }),
-      this.prisma.db.survey.groupBy({
-        by: ["wardId", "surveyStatus"],
-        where,
-        _count: { _all: true },
-      }),
-      this.prisma.db.survey.findMany({
-        where: { ...where, createdAt: { gte: trendStart } },
-        select: { createdAt: true },
-        take: 10000,
-      }),
+      this.prisma.db.$queryRaw<PeriodCount[]>`
+        SELECT to_char("createdAt", 'YYYY-MM') AS "period", COUNT(*)::int AS "count"
+        FROM "surveys"
+        WHERE "deletedAt" IS NULL AND ${tenantSql} AND "createdAt" >= ${trendStart}
+        GROUP BY 1
+      `,
       this.prisma.db.survey.groupBy({
         by: ["createdById"],
         where,
@@ -130,12 +117,17 @@ export class DashboardRepository {
       }),
     ])
 
-    const statusMap = Object.fromEntries(byStatus.map(r => [r.surveyStatus, r._count._all]))
-    const qcStatusMap = Object.fromEntries(byQcStatus.map(r => [r.qcStatus, r._count._all]))
-    const buckets = tallySurveyBuckets(statusMatrix)
-    const wards = this.toWardCounts(wardRows).slice(0, 8)
-    const districtIds = compactIds(districtRows.map(row => row.districtId))
-    const summaryUlbIds = compactIds(ulbRows.map(row => row.ulbId))
+    const buckets = tallySurveyBuckets(statusCells)
+    const total = buckets.total
+    const statusMap = Object.fromEntries(countBy(statusCells, row => row.surveyStatus))
+    const qcStatusMap = Object.fromEntries(countBy(statusCells, row => row.qcStatus))
+    const districtRows = topCounts(countBy(statusCells, row => row.districtId))
+    const ulbRows = topCounts(countBy(statusCells, row => row.ulbId))
+    const gpsReadings = statusCells.reduce((sum, row) => sum + row._count.gpsAccuracyMeters, 0)
+    const gpsTotal = statusCells.reduce((sum, row) => sum + (row._sum.gpsAccuracyMeters?.toNumber() ?? 0), 0)
+    const wards = this.toWardCounts(statusCells).slice(0, 8)
+    const districtIds = districtRows.map(row => row.id)
+    const summaryUlbIds = ulbRows.map(row => row.id)
     const wardIds = compactIds(wards.map(ward => ward.id))
     const [districts, ulbs, wardDetails] = await Promise.all([
       districtIds.length
@@ -160,20 +152,11 @@ export class DashboardRepository {
     const districtNames = new Map(districts.map(district => [district.id, district.name]))
     const ulbNames = new Map(ulbs.map(ulb => [ulb.id, ulb.name]))
     const wardNames = new Map(wardDetails.map(ward => [ward.id, ward.wardName || `Ward ${ward.wardNumber}`]))
-    const byDistrict = districtRows.flatMap(row =>
-      row.districtId
-        ? [
-            {
-              id: row.districtId,
-              name: districtNames.get(row.districtId) ?? "Unknown district",
-              count: row._count._all,
-            },
-          ]
-        : []
-    )
-    const byUlb = ulbRows.flatMap(row =>
-      row.ulbId ? [{ id: row.ulbId, name: ulbNames.get(row.ulbId) ?? "Unknown ULB", count: row._count._all }] : []
-    )
+    const byDistrict = districtRows.map(row => ({
+      ...row,
+      name: districtNames.get(row.id) ?? "Unknown district",
+    }))
+    const byUlb = ulbRows.map(row => ({ ...row, name: ulbNames.get(row.id) ?? "Unknown ULB" }))
     const byWard = wards.map(ward => ({
       ...ward,
       name: wardNames.get(ward.id) ?? "Unknown ward",
@@ -215,7 +198,7 @@ export class DashboardRepository {
       monthlyTrend,
       topSurveyors,
       gps: {
-        averageAccuracyMeters: gpsAccuracy._avg.gpsAccuracyMeters?.toNumber() ?? null,
+        averageAccuracyMeters: gpsReadings > 0 ? gpsTotal / gpsReadings : null,
       },
       jobs: {
         imports: importJobs,
@@ -232,13 +215,13 @@ export class DashboardRepository {
       if (!row.wardId) continue
       const ward = wards.get(row.wardId) ?? { id: row.wardId, count: 0, byStatus: {} }
       ward.count += row._count._all
-      ward.byStatus[row.surveyStatus] = row._count._all
+      ward.byStatus[row.surveyStatus] = (ward.byStatus[row.surveyStatus] ?? 0) + row._count._all
       wards.set(row.wardId, ward)
     }
     return [...wards.values()].sort((a, b) => b.count - a.count)
   }
 
-  private buildMonthlyTrend(rows: Array<{ createdAt: Date }>, months: number): Array<{ month: string; count: number }> {
+  private buildMonthlyTrend(rows: PeriodCount[], months: number): Array<{ month: string; count: number }> {
     const now = new Date()
     const buckets: Array<{ key: string; month: string; count: number }> = []
 
@@ -251,10 +234,8 @@ export class DashboardRepository {
 
     const index = new Map(buckets.map(b => [b.key, b]))
     for (const row of rows) {
-      const d = row.createdAt
-      const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`
-      const bucket = index.get(key)
-      if (bucket) bucket.count += 1
+      const bucket = index.get(row.period)
+      if (bucket) bucket.count = row.count
     }
 
     return buckets.map(({ month, count }) => ({ month, count }))
@@ -313,6 +294,14 @@ export class DashboardRepository {
       ...(tenantWhere ?? {}),
     }
 
+    const tenantSql = buildTenantSql(scope)
+    const perDay = (column: Prisma.Sql) => this.prisma.db.$queryRaw<PeriodCount[]>`
+      SELECT to_char(${column}, 'YYYY-MM-DD') AS "period", COUNT(*)::int AS "count"
+      FROM "surveys"
+      WHERE "deletedAt" IS NULL AND ${tenantSql} AND ${column} >= ${start}
+      GROUP BY 1
+    `
+
     const now = new Date()
     const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 29))
 
@@ -326,21 +315,9 @@ export class DashboardRepository {
       auditRows,
       activityRows,
     ] = await Promise.all([
-      this.prisma.db.survey.findMany({
-        where: { ...where, createdAt: { gte: start } },
-        select: { createdAt: true },
-        take: 20000,
-      }),
-      this.prisma.db.survey.findMany({
-        where: { ...where, approvedAt: { gte: start } },
-        select: { approvedAt: true },
-        take: 20000,
-      }),
-      this.prisma.db.survey.findMany({
-        where: { ...where, rejectedAt: { gte: start } },
-        select: { rejectedAt: true },
-        take: 20000,
-      }),
+      perDay(Prisma.sql`"createdAt"`),
+      perDay(Prisma.sql`"approvedAt"`),
+      perDay(Prisma.sql`"rejectedAt"`),
       this.prisma.db.survey.groupBy({
         by: ["createdById"],
         where: {
@@ -505,9 +482,9 @@ export class DashboardRepository {
   private buildDailyTrend(
     start: Date,
     end: Date,
-    createdRows: Array<{ createdAt: Date }>,
-    approvedRows: Array<{ approvedAt: Date | null }>,
-    rejectedRows: Array<{ rejectedAt: Date | null }>
+    createdRows: PeriodCount[],
+    approvedRows: PeriodCount[],
+    rejectedRows: PeriodCount[]
   ): Array<{ date: string; created: number; approved: number; rejected: number }> {
     const buckets: Array<{ key: string; date: string; created: number; approved: number; rejected: number }> = []
     const cursor = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate()))
@@ -521,23 +498,15 @@ export class DashboardRepository {
     }
 
     const index = new Map(buckets.map(b => [b.key, b]))
-    const dayKey = (d: Date) =>
-      `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`
-
-    for (const row of createdRows) {
-      const bucket = index.get(dayKey(row.createdAt))
-      if (bucket) bucket.created += 1
+    const fill = (rows: PeriodCount[], figure: "created" | "approved" | "rejected") => {
+      for (const row of rows) {
+        const bucket = index.get(row.period)
+        if (bucket) bucket[figure] = row.count
+      }
     }
-    for (const row of approvedRows) {
-      if (!row.approvedAt) continue
-      const bucket = index.get(dayKey(row.approvedAt))
-      if (bucket) bucket.approved += 1
-    }
-    for (const row of rejectedRows) {
-      if (!row.rejectedAt) continue
-      const bucket = index.get(dayKey(row.rejectedAt))
-      if (bucket) bucket.rejected += 1
-    }
+    fill(createdRows, "created")
+    fill(approvedRows, "approved")
+    fill(rejectedRows, "rejected")
 
     return buckets.map(({ date, created, approved, rejected }) => ({ date, created, approved, rejected }))
   }

@@ -1,11 +1,8 @@
 import { Controller, Get, Header, Headers, ServiceUnavailableException, UnauthorizedException } from "@nestjs/common"
 import { ConfigService } from "@nestjs/config"
 import { timingSafeEqual } from "node:crypto"
-import { collectDefaultMetrics, Registry } from "prom-client"
+import { metricsRegistry } from "../metrics/metrics.registry.js"
 import { RedisHealthService } from "../redis/redis-health.service.js"
-
-const metricsRegistry = new Registry()
-collectDefaultMetrics({ register: metricsRegistry, prefix: "worker_" })
 
 @Controller()
 export class HealthController {

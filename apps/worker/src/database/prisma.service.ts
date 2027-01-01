@@ -1,6 +1,7 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from "@nestjs/common"
 import { ConfigService } from "@nestjs/config"
 import { createPrismaClient, PrismaClient } from "@workspace/database"
+import { databaseObserver, registerDatabasePool } from "../metrics/metrics.registry.js"
 
 @Injectable()
 export class PrismaService implements OnModuleInit, OnModuleDestroy {
@@ -16,6 +17,8 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
         idleTimeoutMillis: 30_000,
         applicationName: "survey-worker",
       },
+      observer: databaseObserver,
+      onPool: registerDatabasePool,
     })
   }
 

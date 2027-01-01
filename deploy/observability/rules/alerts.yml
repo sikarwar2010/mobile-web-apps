@@ -1,0 +1,77 @@
+# Thresholds follow the service targets in docs/performance.md. They show in Prometheus and Grafana.
+# Nothing is sent to anyone until a contact point is added in Grafana.
+groups:
+  - name: api
+    rules:
+      - alert: ApiDown
+        expr: up{job="api"} == 0 or absent(up{job="api"})
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: "Prometheus cannot reach the API" }
+      - alert: ApiSlowP95
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{route!~"/photos.*|/exports.*|/imports.*|/reports.*"}[10m]))) > 0.5
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "1 in 20 ordinary API requests takes longer than 500 ms" }
+      - alert: ApiSlowP99
+        expr: histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{route!~"/photos.*|/exports.*|/imports.*|/reports.*"}[10m]))) > 1
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "1 in 100 ordinary API requests takes longer than 1 second" }
+      - alert: ApiServerErrors
+        expr: service:http_server_errors:ratio_rate5m{service="api"} > 0.001 and service:http_requests:rate5m{service="api"} > 0.1
+        for: 10m
+        labels: { severity: critical }
+        annotations: { summary: "More than 0.1% of API requests fail with a server error" }
+      - alert: ApiThrottling
+        expr: service:http_throttled:ratio_rate5m{service="api"} > 0.01
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "More than 1% of API requests are refused by the rate limit" }
+      - alert: RepeatedProfileRequests
+        expr: sum(rate(auth_profile_requests_total{repeated="true"}[10m])) / sum(rate(auth_profile_requests_total[10m])) > 0.3 and sum(rate(auth_profile_requests_total[10m])) > 0.2
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "Apps ask for the same signed-in profile again and again" }
+      - alert: GoogleSignInNotEnabled
+        expr: sum(increase(auth_client_sign_in_events_total{method="google",outcome="not_enabled"}[15m])) > 0
+        labels: { severity: critical }
+        annotations: { summary: "Clerk refuses Google sign-in because the Google connection is switched off" }
+  - name: dependencies
+    rules:
+      - alert: DependencyDown
+        expr: min by (dependency) (dependency_up) == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: "{{ $labels.dependency }} does not answer the API" }
+      - alert: DatabasePoolExhausted
+        expr: sum by (service, instance) (db_pool_connections{state="waiting"}) > 0
+        for: 2m
+        labels: { severity: warning }
+        annotations: { summary: "Requests of {{ $labels.service }} wait for a free database connection" }
+      - alert: RedisMemoryHigh
+        expr: max(redis_memory_used_bytes) / (max(redis_memory_max_bytes) > 0) > 0.85
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "Redis is nearly full and will refuse new jobs" }
+      - alert: QueueBacklog
+        expr: max by (queue) (queue_jobs{state="waiting"}) > 100
+        for: 15m
+        labels: { severity: warning }
+        annotations: { summary: "Jobs pile up in {{ $labels.queue }}" }
+  - name: server
+    rules:
+      - alert: WorkerDown
+        expr: up{job="worker"} == 0 or absent(up{job="worker"})
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: "Prometheus cannot reach the worker" }
+      - alert: ServiceRestarting
+        expr: sum(changes(api_process_start_time_seconds[30m])) > 2 or sum(changes(worker_process_start_time_seconds[30m])) > 2
+        labels: { severity: critical }
+        annotations: { summary: "A service restarted more than twice in 30 minutes" }
+      - alert: DiskAlmostFull
+        expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 0.15
+        for: 10m
+        labels: { severity: critical }
+        annotations: { summary: "Less than 15% disk space is left on the server" }

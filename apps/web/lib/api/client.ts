@@ -1,5 +1,6 @@
 import axios, { type AxiosError, type AxiosRequestConfig } from "axios"
 import { resolvePublicApiBaseUrl } from "./base-url"
+import { rateLimitDelayMs } from "./rate-limit"
 import type { ApiResponse, PaginatedResult } from "./types"
 
 const baseURL = resolvePublicApiBaseUrl()
@@ -65,9 +66,8 @@ apiClient.interceptors.response.use(
     }
 
     config._retry429 = true
-    const retryAfterHeader = error.response.headers?.["retry-after"]
-    const retryAfterSec = retryAfterHeader ? Number(retryAfterHeader) : NaN
-    const delayMs = Number.isFinite(retryAfterSec) && retryAfterSec > 0 ? retryAfterSec * 1000 : 1000
+    const delayMs = rateLimitDelayMs(error.response.headers?.["retry-after"])
+    if (delayMs === null) return Promise.reject(error)
     await new Promise((resolve) => setTimeout(resolve, delayMs))
     return apiClient.request(config)
   }

@@ -31,7 +31,7 @@ describe("QcRepository.listRegistry Zero Ward", () => {
     const count = jest.fn().mockResolvedValue(1 as never)
     const prisma = {
       db: {
-        survey: { findMany, count },
+        survey: { findMany, count, groupBy: () => Promise.resolve([]) },
         ulb: { findUnique: jest.fn().mockResolvedValue({ name: "ULB" } as never) },
         district: { findUnique: jest.fn().mockResolvedValue({ name: "District" } as never) },
         ward: { findUnique: jest.fn() },

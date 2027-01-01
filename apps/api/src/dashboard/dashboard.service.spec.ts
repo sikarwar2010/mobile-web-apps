@@ -22,12 +22,47 @@ describe("DashboardService KPI mapping", () => {
           rejected: 5,
         }),
     }
-    const service = new DashboardService(repo as never)
+    const service = new DashboardService(repo as never, {} as never)
     const summary = await service.getSummary({} as never)
     expect(summary.draft).toBe(20)
     expect(summary.pendingQc).toBe(25)
     expect(summary.approvedQc).toBe(50)
     expect(summary.rejections).toBe(5)
     expect(summary.draft + summary.pendingQc + summary.approvedQc + summary.rejections).toBe(100)
+  })
+})
+
+describe("DashboardService cache", () => {
+  const role = (ids: Partial<Record<"stateId" | "districtId" | "ulbId" | "wardId", string>>) => ({
+    isActive: true,
+    roleName: "QC_SUPERVISOR",
+    stateId: null,
+    districtId: null,
+    ulbId: null,
+    wardId: null,
+    ...ids,
+  })
+
+  it("shares figures only between people with exactly the same scope", async () => {
+    const keys: string[] = []
+    const cache = {
+      getOrLoad: (_cache: string, key: string, load: () => Promise<unknown>) => {
+        keys.push(key)
+        return load()
+      },
+    }
+    const service = new DashboardService({ getAnalytics: () => Promise.resolve({}) } as never, cache as never)
+    const scopes = [
+      [role({ ulbId: "a" })],
+      [role({ ulbId: "a" })],
+      [role({ ulbId: "b" })],
+      [role({ wardId: "a" })],
+      [role({ ulbId: "a" }), role({ ulbId: "b" })],
+      [],
+      [{ ...role({}), roleName: "ADMIN" }],
+    ]
+    for (const tenantRoles of scopes) await service.getAnalytics({ tenantRoles } as never)
+    expect(keys[0]).toBe(keys[1])
+    expect(new Set(keys).size).toBe(6)
   })
 })

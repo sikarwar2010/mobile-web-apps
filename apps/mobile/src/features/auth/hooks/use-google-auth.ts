@@ -9,6 +9,8 @@ import {
   getGoogleAuthErrorMessage,
   incompleteAuthMessage,
 } from "../lib/clerk-errors"
+import { reportSignIn } from "../lib/report-sign-in"
+import { googleFailureOutcome, googleOutcome } from "../lib/sign-in-report"
 import { getNativeSsoRedirectUrl } from "../lib/native-sso-redirect"
 import {
   findEmailCodeFactor,
@@ -113,6 +115,7 @@ export function useGoogleAuth() {
       )
 
       if (authSessionResult?.type !== "success") {
+        reportSignIn({ method: "google", outcome: "cancelled" })
         // On Android the callback link can still arrive after this. `sso-callback` then finishes the sign-in.
         setError(
           authSessionResult ? "Google sign-in cancelled." : "Sign-in is still starting. Wait a moment and try again."
@@ -122,6 +125,8 @@ export function useGoogleAuth() {
       markSsoNonceHandled(readSsoNonce(authSessionResult.url))
 
       const outcome = resolveSsoOutcome({ createdSessionId, signIn, signUp })
+      const reported = googleOutcome(outcome)
+      if (reported) reportSignIn({ method: "google", outcome: reported })
       if (outcome.kind === "session" && setActive) {
         // Root AppSessionProvider owns profile load and navigation. Navigating here would flash the login screen.
         await setActive({ session: outcome.sessionId })
@@ -138,6 +143,7 @@ export function useGoogleAuth() {
         setError("Google sign-in did not complete a session. Try again, or use email and password.")
       }
     } catch (err) {
+      reportSignIn({ method: "google", outcome: googleFailureOutcome(err) })
       setError(getGoogleAuthErrorMessage(err))
     } finally {
       setLoading(false)
@@ -174,6 +180,7 @@ export function useGoogleAuth() {
         pendingSignInRef.current = null
         setActiveRef.current = null
         setStep("idle")
+        reportSignIn({ method: "google", outcome: "success" })
         authLog("code step setActive complete")
         return
       }

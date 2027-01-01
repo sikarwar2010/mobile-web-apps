@@ -27,6 +27,7 @@ describe("NotificationsRepository", () => {
     await expect(repo.countUnread(user)).resolves.toBe(3)
     expect(prisma.db.notification.count).toHaveBeenCalledWith({
       where: expect.objectContaining({ userId: "user-1", readAt: null }),
+      take: 100,
     })
   })
 

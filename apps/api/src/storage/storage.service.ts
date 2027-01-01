@@ -1,6 +1,7 @@
 import { BadRequestException, Inject, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common"
 import { ConfigService } from "@nestjs/config"
 import { randomUUID } from "node:crypto"
+import { storageOperationDuration, timed } from "../metrics/metrics.registry.js"
 import type { StorageService as StorageServicePort, StorageUploadResult } from "./storage.types.js"
 import { STORAGE_SERVICE } from "./storage.types.js"
 
@@ -101,15 +102,17 @@ export class StorageService {
     const key = this.buildKey(input, ext)
 
     try {
-      const uploaded = await this.storageService.uploadObject({
-        key,
-        body: input.buffer,
-        mimeType: this.normalizeMimeType(input.mimeType),
-        metadata: {
-          surveyId: input.surveyId,
-          originalName: input.originalName.slice(0, 200),
-        },
-      })
+      const uploaded = await timed(storageOperationDuration, "upload", () =>
+        this.storageService.uploadObject({
+          key,
+          body: input.buffer,
+          mimeType: this.normalizeMimeType(input.mimeType),
+          metadata: {
+            surveyId: input.surveyId,
+            originalName: input.originalName.slice(0, 200),
+          },
+        })
+      )
       this.logger.log(`Object upload success key=${key} survey=${input.surveyId}`)
       return {
         ...uploaded,
@@ -128,15 +131,17 @@ export class StorageService {
     }
 
     try {
-      const uploaded = await this.storageService.uploadObject({
-        key: input.key,
-        body: input.buffer,
-        mimeType: input.mimeType,
-        metadata: {
-          originalName: input.originalName.slice(0, 200),
-          ...(input.metadata ?? {}),
-        },
-      })
+      const uploaded = await timed(storageOperationDuration, "upload", () =>
+        this.storageService.uploadObject({
+          key: input.key,
+          body: input.buffer,
+          mimeType: input.mimeType,
+          metadata: {
+            originalName: input.originalName.slice(0, 200),
+            ...(input.metadata ?? {}),
+          },
+        })
+      )
       this.logger.log(`Object upload success key=${input.key}`)
       return uploaded
     } catch (err) {

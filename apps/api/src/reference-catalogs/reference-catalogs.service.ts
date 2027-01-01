@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common"
 import type { Prisma } from "@workspace/database"
 import { FORM_CATALOG_CODES } from "@workspace/validation"
+import { SharedCacheService } from "../cache/shared-cache.service.js"
 import { ConfigAuditService } from "../config-audit/config-audit.service.js"
 import { PrismaService } from "../prisma/prisma.service.js"
 import type {
@@ -10,11 +11,15 @@ import type {
   UpdateReferenceEntryDto,
 } from "./dto/reference-catalog.dto.js"
 
+/** The same for every tenant, so one shared copy is safe. */
+type FormCatalogs = Record<string, { code: string; name: string }[]>
+
 @Injectable()
 export class ReferenceCatalogsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly audit: ConfigAuditService
+    private readonly audit: ConfigAuditService,
+    private readonly cache: SharedCacheService
   ) {}
 
   listCategories() {
@@ -33,7 +38,11 @@ export class ReferenceCatalogsService {
   }
 
   /** One indexed query for all form catalogs. A category that does not exist yet is an empty list, not an error. */
-  async formCatalogs(): Promise<Record<string, { code: string; name: string }[]>> {
+  formCatalogs(): Promise<FormCatalogs> {
+    return this.cache.getOrLoad("formCatalogs", "all", () => this.loadFormCatalogs())
+  }
+
+  private async loadFormCatalogs(): Promise<FormCatalogs> {
     const categories = await this.prisma.db.referenceCategory.findMany({
       where: { code: { in: [...FORM_CATALOG_CODES] } },
       select: {
@@ -109,6 +118,7 @@ export class ReferenceCatalogsService {
       },
     })
 
+    await this.cache.invalidate("formCatalogs", "all")
     await this.audit.log({
       entityType: "ReferenceEntry",
       entityId: entry.id,
@@ -137,6 +147,7 @@ export class ReferenceCatalogsService {
       },
     })
 
+    await this.cache.invalidate("formCatalogs", "all")
     await this.audit.log({
       entityType: "ReferenceEntry",
       entityId: entry.id,
@@ -168,6 +179,7 @@ export class ReferenceCatalogsService {
       },
     })
 
+    await this.cache.invalidate("formCatalogs", "all")
     await this.audit.log({
       entityType: "ReferenceEntry",
       entityId: entry.id,
@@ -191,6 +203,7 @@ export class ReferenceCatalogsService {
       },
     })
 
+    await this.cache.invalidate("formCatalogs", "all")
     for (const id of dto.ids) {
       await this.audit.log({
         entityType: "ReferenceEntry",

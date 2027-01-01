@@ -1,6 +1,6 @@
 # Deployment
 
-Production is one Docker Compose application in Dokploy, defined by `docker-compose.dokploy.yml`: Postgres 17, Redis 8, MinIO, a one-shot `migrate` job, API, worker and web. Traefik is the only entry point; no service publishes a host port.
+Production is one Docker Compose application in Dokploy, defined by `docker-compose.dokploy.yml`: Postgres 17, Redis 8, MinIO, a one-shot `migrate` job, API, worker and web. Traefik is the only entry point; no service publishes a port to the network. Prometheus and Grafana are optional: see [Monitoring](monitoring.md).
 
 ## Images
 
@@ -56,6 +56,14 @@ docker compose -f docker-compose.dokploy.yml logs --tail=200 api
 | Rebuild the web image after changing a `NEXT_PUBLIC_*` value                                    | The value is compiled in                                                                                                                                                                         |
 | Set `DEMAND_NOTICE_PRINT_SECRET` to its own random value                                        | Otherwise print tokens are signed with the Clerk secret key                                                                                                                                      |
 | `PORTAL_CLERK_SECRET_KEY` must differ from `CLERK_SECRET_KEY`                                   | They belong to two Clerk applications                                                                                                                                                            |
+
+## Releasing the January 2027 performance update
+
+1. Back up the database first ([Backup and recovery](backup-and-recovery.md)).
+2. Deploy as usual. `migrate` applies `20270101120000_survey_reporting_indexes`. It only adds indexes and removes one that they replace; no row changes. Writes to `surveys` wait while each index is built, so deploy outside survey hours.
+3. Check `/live` and `/ready`, then open the administrator dashboard and search the registry once.
+
+To go back, deploy the previous commit. The new indexes do not disturb the old code and can stay.
 
 ## First start on an empty database
 

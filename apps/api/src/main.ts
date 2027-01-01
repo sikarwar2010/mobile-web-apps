@@ -6,6 +6,7 @@ import compression from "compression"
 import helmet from "helmet"
 import { AppModule } from "./app.module.js"
 import { createHttpLogger } from "./common/logging/http-logger.js"
+import { httpMetricsMiddleware } from "./metrics/http-metrics.middleware.js"
 import { TRAEFIK_TRUST_PROXY } from "./config/trust-proxy.js"
 
 async function bootstrap() {
@@ -34,6 +35,8 @@ async function bootstrap() {
     void shutdown()
   })
 
+  // First, so the measured time covers everything after it.
+  app.use(httpMetricsMiddleware)
   app.use(helmet())
   app.use(compression())
   app.use(createHttpLogger(configService.get<string>("LOG_LEVEL") ?? (nodeEnv === "production" ? "info" : "debug")))

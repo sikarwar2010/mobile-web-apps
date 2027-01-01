@@ -110,7 +110,10 @@ describe("validate-dokploy-env", () => {
     const wrong = runPreflight(["--env-file", writeEnvFile({ NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: "not-a-key" })])
     assert.notEqual(wrong.status, 0)
     assert.match(wrong.stderr, /not a Google API key/)
-    const good = runPreflight(["--env-file", writeEnvFile({ NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: `AIza${"a".repeat(35)}` })])
+    const good = runPreflight([
+      "--env-file",
+      writeEnvFile({ NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: `AIza${"a".repeat(35)}` }),
+    ])
     assert.equal(good.status, 0, good.stderr)
   })
 
@@ -142,5 +145,13 @@ describe("validate-dokploy-env", () => {
     assert.match(result.stdout, /NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY SET/)
     assert.doesNotMatch(result.stdout, new RegExp(secret))
     assert.doesNotMatch(result.stderr, new RegExp(secret))
+  })
+
+  it("asks for a strong Grafana password only when monitoring is on", () => {
+    const weak = runPreflight(["--env-file", writeEnvFile({ COMPOSE_PROFILES: "monitoring" })])
+    assert.notEqual(weak.status, 0)
+    assert.match(weak.stderr, /GRAFANA_ADMIN_PASSWORD/)
+    const strong = { COMPOSE_PROFILES: "monitoring", GRAFANA_ADMIN_PASSWORD: "ci-grafana-password" }
+    assert.equal(runPreflight(["--env-file", writeEnvFile(strong)]).status, 0)
   })
 })

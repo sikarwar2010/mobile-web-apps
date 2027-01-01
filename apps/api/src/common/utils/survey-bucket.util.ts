@@ -62,3 +62,8 @@ export function percentOf(part: number, whole: number): number {
   if (whole <= 0) return 0
   return Math.round((part / whole) * 100)
 }
+
+/** Adds up the grouped rows that match. Overlapping tabs can share one grouped query this way. */
+export function sumStatusRows(rows: readonly SurveyStatusRow[], matches: (row: SurveyStatusRow) => boolean): number {
+  return rows.reduce((sum, row) => (matches(row) ? sum + row._count._all : sum), 0)
+}

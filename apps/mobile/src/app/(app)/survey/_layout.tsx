@@ -65,7 +65,7 @@ export default function SurveyTabsLayout() {
                 options={{
                   title: t("Inbox"),
                   tabBarIcon: tabIcon("inbox"),
-                  tabBarBadge: unreadCount > 0 ? unreadCount : undefined,
+                  tabBarBadge: unreadCount > 99 ? "99+" : unreadCount > 0 ? unreadCount : undefined,
                 }}
               />
               <Tabs.Screen name="profile" options={{ title: t("Profile"), tabBarIcon: tabIcon("person") }} />

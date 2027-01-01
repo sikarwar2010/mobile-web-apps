@@ -20,14 +20,16 @@ import { findActiveZeroWard } from "../common/services/zero-ward.service.js"
 import { sqFtToSqMeter } from "../common/utils/decimal.util.js"
 import { getSkipTake, toPaginatedResult } from "../common/utils/pagination.util.js"
 import { parcelNumberVariants } from "../common/utils/parcel-search.util.js"
-import { ownerSearchClauses } from "../common/utils/owner-search.util.js"
+import { indexedOwnerClauses, ownerSearchClauses } from "../common/utils/owner-search.util.js"
 import { resolvePrimaryOwnerName } from "../common/utils/primary-owner.util.js"
 import {
   addSurveyRowToBuckets,
   emptyBucketTotals,
   percentOf,
+  sumStatusRows,
   tallySurveyBuckets,
   type SurveyBucketTotals,
+  type SurveyStatusRow,
 } from "../common/utils/survey-bucket.util.js"
 import {
   allocateTempPropertyId,
@@ -158,7 +160,10 @@ export class QcRepository {
     }
   }
 
-  private registryBaseWhere(user: AuthenticatedUser, query: QcRegistryQueryDto): Prisma.SurveyWhereInput {
+  private async registryBaseWhere(
+    user: AuthenticatedUser,
+    query: QcRegistryQueryDto
+  ): Promise<Prisma.SurveyWhereInput> {
     const scope = resolveTenantScope(user.tenantRoles)
     const tenantWhere = buildTenantWhere(scope)
     const search = query.search?.trim()
@@ -172,7 +177,7 @@ export class QcRepository {
       ...(query.wardId ? { wardId: query.wardId } : {}),
       ...(search
         ? {
-            OR: this.registrySearchOr(search, query.searchField),
+            OR: await indexedOwnerClauses(this.prisma.db, this.registrySearchOr(search, query.searchField), search),
           }
         : {}),
     }
@@ -208,14 +213,23 @@ export class QcRepository {
   }
 
   private async getRegistryCounts(user: AuthenticatedUser, query: QcRegistryQueryDto) {
-    const base = this.registryBaseWhere(user, query)
-    const [pendingApproved, pendingQc, approved, returned, all] = await Promise.all([
-      this.prisma.db.survey.count({ where: { AND: [base, this.registryTabWhere("pendingApproved")] } }),
-      this.prisma.db.survey.count({ where: { AND: [base, this.registryTabWhere("pendingQc")] } }),
-      this.prisma.db.survey.count({ where: { AND: [base, this.registryTabWhere("approved")] } }),
-      this.prisma.db.survey.count({ where: { AND: [base, this.registryTabWhere("returned")] } }),
-      this.prisma.db.survey.count({ where: base }),
-    ])
+    const base = await this.registryBaseWhere(user, query)
+    // One grouped count serves every tab badge. The rules below mirror `registryTabWhere`.
+    const rows = await this.prisma.db.survey.groupBy({
+      by: ["surveyStatus", "qcStatus"],
+      where: base,
+      _count: { _all: true },
+    })
+    const isPendingQc = (row: SurveyStatusRow) => row.surveyStatus === "SUBMITTED" && row.qcStatus === "PENDING"
+    const isApproved = (row: SurveyStatusRow) => row.qcStatus === "APPROVED" || row.surveyStatus === "APPROVED"
+    const pendingApproved = sumStatusRows(rows, row => isPendingQc(row) || isApproved(row))
+    const pendingQc = sumStatusRows(rows, isPendingQc)
+    const approved = sumStatusRows(rows, isApproved)
+    const returned = sumStatusRows(
+      rows,
+      row => row.surveyStatus === "REOPENED" || row.surveyStatus === "REJECTED" || row.qcStatus === "REJECTED"
+    )
+    const all = sumStatusRows(rows, () => true)
     return {
       pendingApproved,
       pendingQc,
@@ -254,7 +268,7 @@ export class QcRepository {
 
   async listRegistry(user: AuthenticatedUser, query: QcRegistryQueryDto) {
     const { skip, take, page, limit } = getSkipTake(query)
-    const base = this.registryBaseWhere(user, query)
+    const base = await this.registryBaseWhere(user, query)
     const where: Prisma.SurveyWhereInput = {
       AND: [base, this.registryTabWhere(query.status)],
     }

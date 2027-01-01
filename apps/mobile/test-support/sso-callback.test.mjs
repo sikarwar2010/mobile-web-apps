@@ -5,7 +5,7 @@ import { afterEach, describe, it } from "node:test"
 
 const { createElement: h, StrictMode } = await import("react")
 const { clerk, navigation, sso } = await import("./fakes.mjs")
-const { render, settle } = await import("./render.mjs")
+const { render, settle, until } = await import("./render.mjs")
 const { default: SsoCallbackScreen } = await import("@/app/sso-callback")
 const { markSsoNonceHandled, runSsoFlow } = await import("@/features/auth/lib/sso-flow")
 
@@ -28,6 +28,7 @@ describe("Google callback link", () => {
       signIn.createdSessionId = "sess_1"
     }
     await open("cold")
+    await until(() => navigation.redirect)
     await settle(50)
     assert.deepEqual(sso.reloads, ["cold"])
     assert.equal(navigation.redirect, "/")
@@ -39,6 +40,7 @@ describe("Google callback link", () => {
       signIn.firstFactorVerification = { status: "transferable" }
     }
     await open("new-user")
+    await until(() => navigation.redirect)
     await settle(50)
     assert.equal(sso.transfers, 1)
     assert.equal(navigation.redirect, "/")

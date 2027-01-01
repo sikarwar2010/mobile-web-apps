@@ -46,3 +46,9 @@ export async function settle(ms, change = noop) {
   await change()
   await sleep(ms)
 }
+
+/** Waits for a result whose moment depends on how busy the computer is. Returns either way; the test then asserts. */
+export async function until(condition, limitMs = 5_000) {
+  const end = Date.now() + limitMs
+  while (!condition() && Date.now() < end) await sleep(10)
+}

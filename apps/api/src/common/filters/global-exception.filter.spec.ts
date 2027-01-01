@@ -7,7 +7,11 @@ describe("GlobalExceptionFilter unique vs prisma dump", () => {
   let statusCode = 0
   let body: { message?: string; statusCode?: number } = {}
 
+  const headers: Record<string, string> = {}
   const response = {
+    setHeader: (name: string, value: string) => {
+      headers[name] = value
+    },
     status: (code: number) => {
       statusCode = code
       return {
@@ -60,6 +64,13 @@ describe("GlobalExceptionFilter unique vs prisma dump", () => {
     expect(statusCode).toBe(HttpStatus.INTERNAL_SERVER_ERROR)
     expect(body.message).not.toMatch(/duplicate code or name/i)
     expect(body.message).toMatch(/database operation failed/i)
+  })
+
+  it("asks clients to come back when every database connection is busy", () => {
+    filter.catch(new Error("timeout exceeded when trying to connect"), host as never)
+    expect(statusCode).toBe(HttpStatus.SERVICE_UNAVAILABLE)
+    expect(headers["Retry-After"]).toBe("5")
+    expect(body.message).toBe("The server is busy. Please try again in a few seconds.")
   })
 
   it("hides the text of unexpected errors from clients", () => {

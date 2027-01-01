@@ -1,3 +1,4 @@
+import { tokenVerificationDuration } from "../../metrics/metrics.registry.js"
 import { verifySessionToken, type ClerkInstance } from "./clerk-instance.js"
 
 type Verified = ReturnType<typeof verifySessionToken>
@@ -23,7 +24,12 @@ export function verifyRequestToken(
   const key = `${instance.name}:${token}`
   let result = results.get(key)
   if (!result) {
+    const stop = tokenVerificationDuration.startTimer()
     result = verifySessionToken(token, instance, clockSkewInMs)
+    result.then(
+      () => stop({ outcome: "ok" }),
+      () => stop({ outcome: "rejected" })
+    )
     results.set(key, result)
   }
   return result

@@ -9,6 +9,7 @@ import {
 } from "../../users/clerk-identity.service.js"
 import { IS_PUBLIC_KEY } from "../decorators/public.decorator.js"
 import type { AuthenticatedUser } from "../interfaces/authenticated-user.interface.js"
+import { authRejectionsTotal, clerkProfileSyncDuration, profileLoadDuration } from "../../metrics/metrics.registry.js"
 import { withClerkRateLimitRetry } from "../../users/clerk-api-retry.js"
 import { resolveClerkEmailVerification } from "./clerk-email-verification.js"
 import {
@@ -98,6 +99,7 @@ export class ClerkAuthGuard implements CanActivate {
 
     const authHeader = request.headers.authorization
     if (!authHeader?.startsWith("Bearer ")) {
+      authRejectionsTotal.inc({ reason: "missing_token" })
       throw new UnauthorizedException("Missing Bearer token")
     }
 
@@ -159,6 +161,7 @@ export class ClerkAuthGuard implements CanActivate {
             `JWT verification failed kind=authorized_party reason=azp_not_allowlisted ` +
               `instance=${instance.name} ${formatSessionTokenDiagnostics(peeked)}`
           )
+          authRejectionsTotal.inc({ reason: "authorized_party" })
           throw err
         }
         lastVerifyError = err
@@ -177,11 +180,13 @@ export class ClerkAuthGuard implements CanActivate {
       this.logger.warn(
         `JWT verification failed kind=${lastVerifyKind} reason=${reason} ${formatSessionTokenDiagnostics(peeked)}`
       )
+      authRejectionsTotal.inc({ reason: lastVerifyKind })
       throw new UnauthorizedException(unauthorizedMessageForVerifyKind(lastVerifyKind))
     }
 
     const preview = await this.identity.findByClerkUserId(clerkUserId)
     if (preview && !preview.isActive) {
+      authRejectionsTotal.inc({ reason: "disabled" })
       throw new UnauthorizedException(DISABLED_MESSAGE)
     }
     const syncProfile = shouldSyncClerkProfile({
@@ -194,9 +199,14 @@ export class ClerkAuthGuard implements CanActivate {
 
     if (syncProfile) {
       try {
+        const stopSync = clerkProfileSyncDuration.startTimer()
         const clerkUser = await withClerkRateLimitRetry(() =>
           clerkClientFor(matched.secretKey).users.getUser(clerkUserId)
-        )
+        ).catch((error: unknown) => {
+          stopSync({ outcome: classifyClerkBackendError(error) })
+          throw error
+        })
+        stopSync({ outcome: "ok" })
         if (clerkUser.banned) {
           await this.rejectConfirmedClerkAbsence(preview, clerkUserId, "clerk.banned")
         }
@@ -226,18 +236,26 @@ export class ClerkAuthGuard implements CanActivate {
       }
     }
 
-    request.user = await this.identity.resolveLocalUser({
-      clerkUserId,
-      email,
-      fullName,
-      phone,
-      profileFetched,
-      emailVerified,
-      verificationDetail,
-      touchLogin: syncProfile,
-      existing: preview,
-      clerkInstance: matched.name,
-    })
+    const stopProfile = profileLoadDuration.startTimer()
+    request.user = await this.identity
+      .resolveLocalUser({
+        clerkUserId,
+        email,
+        fullName,
+        phone,
+        profileFetched,
+        emailVerified,
+        verificationDetail,
+        touchLogin: syncProfile,
+        existing: preview,
+        clerkInstance: matched.name,
+      })
+      .catch((error: unknown) => {
+        stopProfile({ outcome: "error" })
+        authRejectionsTotal.inc({ reason: "profile_unavailable" })
+        throw error
+      })
+    stopProfile({ outcome: "ok" })
     return true
   }
 

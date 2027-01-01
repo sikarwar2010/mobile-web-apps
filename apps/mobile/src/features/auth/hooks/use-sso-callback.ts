@@ -2,6 +2,8 @@ import { useAuth } from "@clerk/expo"
 import { useSignIn, useSignUp } from "@clerk/expo/legacy"
 import { useEffect, useEffectEvent, useState } from "react"
 import { getGoogleAuthErrorMessage } from "../lib/clerk-errors"
+import { reportSignIn } from "../lib/report-sign-in"
+import { googleOutcome } from "../lib/sign-in-report"
 import { completeSsoNonce, ssoFlowSettled } from "../lib/sso-flow"
 import { resolveSsoOutcome, type SsoOutcome } from "../lib/sso-outcome"
 
@@ -40,6 +42,8 @@ export function useSsoCallback(nonce: string | null): SsoCallbackResult {
     await signIn.reload({ rotatingTokenNonce })
     if (signIn.firstFactorVerification.status === "transferable") await signUp.create({ transfer: true })
     const outcome = resolveSsoOutcome({ signIn, signUp })
+    const reported = googleOutcome(outcome)
+    if (reported) reportSignIn({ method: "google", outcome: reported })
     if (outcome.kind === "session") await setActive({ session: outcome.sessionId })
     return outcome
   })

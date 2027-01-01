@@ -11,7 +11,12 @@
  *   STAGING_API_URL=https://staging-api.example.com node scripts/load/surveyor-field-sim.mjs --execute
  */
 const SURVEYOR_COUNT = 100
-const PRODUCTION_HOSTS = new Set(["backend.sdvedutech.in", "admin.sdvedutech.in"])
+const PRODUCTION_HOSTS = new Set([
+  "backend.sdvedutech.in",
+  "admin.sdvedutech.in",
+  "survey.ringerlabs.com",
+  "api.survey.ringerlabs.com",
+])
 
 function trackerKey(userId, ip) {
   const id = typeof userId === "string" ? userId.trim() : ""

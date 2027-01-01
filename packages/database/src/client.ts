@@ -1,6 +1,7 @@
 import { PrismaPg } from "@prisma/adapter-pg"
 import pg from "pg"
 import { PrismaClient } from "./generated/prisma/client.js"
+import { createObservedClient, type DatabaseObserver } from "./query-observer.js"
 
 /**
  * Explicit pool budget for one Node process.
@@ -20,6 +21,10 @@ export type PrismaPoolOptions = {
 export type CreatePrismaClientOptions = {
   connectionString?: string
   pool?: PrismaPoolOptions
+  /** Query and transaction timings for metrics. Needs `pool`. */
+  observer?: DatabaseObserver
+  /** Hands over the pool so its size and waiting count can be measured. Prisma still closes it. */
+  onPool?: (pool: pg.Pool) => void
 }
 
 export function createPrismaClient(options: CreatePrismaClientOptions = {}): PrismaClient {
@@ -27,8 +32,15 @@ export function createPrismaClient(options: CreatePrismaClientOptions = {}): Pri
   if (!connectionString) {
     throw new Error("DATABASE_URL is not set")
   }
-  const adapter = new PrismaPg(options.pool ? poolConfig(connectionString, options.pool) : connectionString)
-  return new PrismaClient({ adapter })
+  if (!options.pool) {
+    return new PrismaClient({ adapter: new PrismaPg(connectionString) })
+  }
+  const pool = new pg.Pool({
+    ...poolConfig(connectionString, options.pool),
+    ...(options.observer ? { Client: createObservedClient(options.observer) } : {}),
+  })
+  options.onPool?.(pool)
+  return new PrismaClient({ adapter: new PrismaPg(pool, { disposeExternalPool: true }) })
 }
 
 function poolConfig(connectionString: string, pool: PrismaPoolOptions): pg.PoolConfig {

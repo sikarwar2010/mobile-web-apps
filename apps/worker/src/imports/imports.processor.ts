@@ -1,12 +1,13 @@
-import { InjectQueue, Processor, WorkerHost } from "@nestjs/bullmq"
+import { InjectQueue, Processor } from "@nestjs/bullmq"
 import { Logger } from "@nestjs/common"
 import { JOB_NAMES, JOB_QUEUE_NAMES, type ImageMigrationPayload, type ImportJobPayload } from "@workspace/jobs"
 import type { Job, Queue } from "bullmq"
 import { ImageMigrationService } from "../images/image-migration.service.js"
 import { ImportWorkerService } from "./import-worker.service.js"
+import { MeasuredWorkerHost } from "../metrics/measured-worker-host.js"
 
 @Processor(JOB_QUEUE_NAMES.imports, { concurrency: 2 })
-export class ImportsProcessor extends WorkerHost {
+export class ImportsProcessor extends MeasuredWorkerHost<ImportJobPayload> {
   private readonly logger = new Logger(ImportsProcessor.name)
 
   constructor(
@@ -18,7 +19,7 @@ export class ImportsProcessor extends WorkerHost {
     super()
   }
 
-  async process(job: Job<ImportJobPayload>): Promise<void> {
+  protected async run(job: Job<ImportJobPayload>): Promise<void> {
     await this.importWorkerService.process(job.data, async (progress) => {
       await job.updateProgress(progress)
     })

@@ -157,10 +157,12 @@ export class ClerkIdentityService {
     }
 
     const bootstrapped = await this.roleProvisioning.ensureBootstrapAdmin(user.id, user.clerkUserId)
-    if (!bootstrapped) {
+    let ctx = await this.tenantScopeService.loadUserContext(user.id)
+    // Only an account without any active role needs the pending one, so a normal request skips that lookup.
+    if (!bootstrapped && ctx.tenantRoles.length === 0) {
       await this.roleProvisioning.ensurePendingApproval(user.id)
+      ctx = await this.tenantScopeService.loadUserContext(user.id)
     }
-    const ctx = await this.tenantScopeService.loadUserContext(user.id)
 
     return {
       id: user.id,

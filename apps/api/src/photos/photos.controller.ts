@@ -70,6 +70,12 @@ class UploadPhotoMetaDto {
 
 class ReplacePhotoMetaDto extends PartialType(OmitType(UploadPhotoMetaDto, ["surveyId"])) {}
 
+/**
+ * Per user. A phone back in coverage sends the photos of every survey saved offline, one after another, so the limit
+ * has to fit a full day's queue draining at network speed. It still stops a runaway client.
+ */
+const PHOTO_UPLOAD_LIMIT = { limit: 60, ttl: 60_000 }
+
 @ApiTags("photos")
 @ApiBearerAuth()
 @Controller("photos")
@@ -131,7 +137,7 @@ export class PhotosController {
 
   @Post("upload")
   @RequirePermission(PERMISSIONS.PHOTO_CREATE)
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Throttle({ default: PHOTO_UPLOAD_LIMIT })
   @ApiOperation({ summary: "Upload image to S3 and store photo metadata" })
   @ApiConsumes("multipart/form-data")
   @ApiBody({
@@ -168,7 +174,7 @@ export class PhotosController {
 
   @Put(":id/replace")
   @RequirePermission(PERMISSIONS.PHOTO_UPDATE)
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Throttle({ default: PHOTO_UPLOAD_LIMIT })
   @ApiOperation({ summary: "Replace photo image in S3" })
   @ApiConsumes("multipart/form-data")
   @UseInterceptors(

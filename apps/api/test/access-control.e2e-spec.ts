@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto"
 import type { Server } from "node:http"
 import { Readable } from "node:stream"
 import request from "supertest"
+import { SharedCacheService } from "../src/cache/shared-cache.service.js"
 import type { PrismaService as PrismaServiceType } from "../src/prisma/prisma.service.js"
 import { STORAGE_SERVICE } from "../src/storage/storage.types.js"
 
@@ -204,6 +205,8 @@ describe("Access control (e2e)", () => {
           { categoryId: category.id, code: id("OFF"), name: "Off", status: "DISABLED" },
         ],
       })
+      // These rows were written behind the API's back. Its own catalog changes clear the cache themselves.
+      await app.get(SharedCacheService).invalidate("formCatalogs", "all")
       const response = await http()
         .get("/configuration/form-catalogs")
         .set("authorization", as("surveyor-a"))

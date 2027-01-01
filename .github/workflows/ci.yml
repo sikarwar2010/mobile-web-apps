@@ -269,7 +269,30 @@ jobs:
           PHOTO_ACCESS_TOKEN_SECRET: ci-photo-access-secret
           METRICS_BEARER_TOKEN: ci-metrics-token
           DEMAND_NOTICE_PRINT_SECRET: ci-print-secret
-        run: docker compose -f docker-compose.dokploy.yml config
+          GRAFANA_ADMIN_PASSWORD: ci-grafana-password
+        run: docker compose -f docker-compose.dokploy.yml --profile monitoring config
+
+      # Starts neither service for real use: only proves that the files parse and that missing secrets are refused.
+      - name: CI / Monitoring images
+        run: |
+          set -euo pipefail
+          docker build -f deploy/observability/Dockerfile --target prometheus -t survey-prometheus:ci .
+          docker build -f deploy/observability/Dockerfile --target grafana -t survey-grafana:ci .
+          docker run --rm --entrypoint sh --tmpfs /run/metrics:uid=65534,gid=65534 survey-prometheus:ci -c \
+            'echo ci > /run/metrics/bearer_token && promtool check config /etc/prometheus/prometheus.yml'
+          if docker run --rm --tmpfs /run/metrics:uid=65534,gid=65534 survey-prometheus:ci; then
+            echo "Prometheus started without a token" >&2; exit 1
+          fi
+          if docker run --rm -e GF_SECURITY_ADMIN_PASSWORD=short survey-grafana:ci; then
+            echo "Grafana started with a weak password" >&2; exit 1
+          fi
+          docker run -d --name ci-grafana -e GF_SECURITY_ADMIN_PASSWORD=ci-grafana-password -p 127.0.0.1:3300:3000 survey-grafana:ci
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:3300/api/health >/dev/null 2>&1 && break; sleep 2; done
+          FOUND="$(curl -fsS -u admin:ci-grafana-password 'http://127.0.0.1:3300/api/search?type=dash-db' | jq length)"
+          ANONYMOUS="$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:3300/api/search')"
+          docker rm -f ci-grafana
+          test "$FOUND" = 5 || { echo "Expected 5 dashboards, found $FOUND" >&2; exit 1; }
+          test "$ANONYMOUS" = 401 || { echo "Grafana answered $ANONYMOUS without a login" >&2; exit 1; }
 
       - name: CI / Clerk env injection regression
         run: pnpm test:ops
@@ -378,3 +401,67 @@ jobs:
             apps/mobile/dist-android
             apps/mobile/dist-ios
             apps/web/.next
+
+  performance:
+    name: Performance regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: survey_perf
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d survey_perf"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      SKIP_ENV_FILES: "1"
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/survey_perf
+      DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/survey_perf
+      PERF_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/survey_perf
+      REDIS_URL: redis://127.0.0.1:6379
+      TURBO_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: grafana/setup-k6-action@v1
+        with:
+          k6-version: "1.8.3"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      - run: pnpm turbo build --filter=api
+      - run: pnpm --filter @workspace/database exec prisma migrate deploy
+      - name: Small load with enforced targets
+        env:
+          PERF_SURVEYS: "30000"
+        run: bash scripts/load/run-check.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: performance
+          if-no-files-found: ignore
+          path: |
+            .perf-check/summary.json
+            .perf-check/metrics.prom
+            .perf-check/api.log

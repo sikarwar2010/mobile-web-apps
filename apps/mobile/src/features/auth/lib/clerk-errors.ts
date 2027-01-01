@@ -3,6 +3,7 @@ import {
   extractClerkRetryAfterSeconds,
   incompleteAuthMessage,
   isExistingAccountClerkError,
+  isGoogleDisabledError,
   isUnauthorizedNativeRedirectMessage,
   messageForClerkCode,
   normalizeAuthEmail,
@@ -104,16 +105,6 @@ export function getClerkErrorMessage(error: unknown, fallback = "Authentication 
     return error.message
   }
   return fallback
-}
-
-/** Clerk rejects `oauth_google` itself when the provider is switched off in that instance. */
-function isGoogleDisabledError(error: unknown): boolean {
-  if (!isClerkAPIResponseError(error)) return false
-  const first = error.errors[0]
-  return (
-    /oauth_google/.test(`${first?.message} ${first?.longMessage}`) &&
-    /strategy/.test(`${first?.message} ${first?.longMessage}`)
-  )
 }
 
 export function getGoogleAuthErrorMessage(error: unknown): string {

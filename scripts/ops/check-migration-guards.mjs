@@ -16,6 +16,7 @@ const REQUIRED_INDEXES = [
   "surveys_propertyId_trgm_idx",
   "surveys_parcelNumber_trgm_idx",
   "surveys_respondentName_trgm_idx",
+  "surveys_localId_trgm_idx",
   "co_owners_name_trgm_idx",
   "surveys_ulbId_propertyId_assessmentYear_active_key",
   "wards_ulbId_wardNumber_active_key",

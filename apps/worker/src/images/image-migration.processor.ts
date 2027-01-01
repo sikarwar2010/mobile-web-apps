@@ -1,15 +1,16 @@
-import { Processor, WorkerHost } from "@nestjs/bullmq"
+import { Processor } from "@nestjs/bullmq"
 import { JOB_QUEUE_NAMES, type ImageMigrationPayload } from "@workspace/jobs"
 import type { Job } from "bullmq"
 import { ImageMigrationService } from "./image-migration.service.js"
+import { MeasuredWorkerHost } from "../metrics/measured-worker-host.js"
 
 @Processor(JOB_QUEUE_NAMES.imageMigration, { concurrency: 5 })
-export class ImageMigrationProcessor extends WorkerHost {
+export class ImageMigrationProcessor extends MeasuredWorkerHost<ImageMigrationPayload> {
   constructor(private readonly imageMigrationService: ImageMigrationService) {
     super()
   }
 
-  async process(job: Job<ImageMigrationPayload>): Promise<void> {
+  protected async run(job: Job<ImageMigrationPayload>): Promise<void> {
     const result = await this.imageMigrationService.process(job.data)
     // Broken images must not fail the queue permanently after retries — mark done.
     if (!result.ok && result.reason !== "Photo not found") {

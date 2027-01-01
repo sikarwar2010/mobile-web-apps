@@ -17,6 +17,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { Image } from "expo-image"
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { AppState, type AppStateStatus } from "react-native"
+import { reportSignIn } from "../lib/report-sign-in"
 import { requestedRoleToSync } from "../lib/requested-role-sync"
 import { clearSignupRequestedRole, consumeSignupRequestedRole, peekSignupRequestedRole } from "../lib/signup-intent"
 import {
@@ -260,6 +261,8 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
   // matter here, so only a change in them may cause a request.
   const clerkFields = JSON.stringify([user?.fullName ?? null, clerkPhone(user) ?? null, readClerkRequestedRole(user)])
   const userRef = useRef(user)
+  // When this session started waiting for its profile. Cleared once the server has answered, so it is reported once.
+  const sessionStartedAtRef = useRef<number | null>(null)
   const sentClerkFieldsRef = useRef<string | null>(null)
 
   useEffect(() => {
@@ -303,7 +306,10 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
       queryClient.clear()
       void clearOfflineCopies(lastCacheOwnerRef.current)
       clearPhotoCache()
-      authLog("CACHE", `Query cache cleared previousOwner=${shortId(lastCacheOwnerRef.current)} nextOwner=${shortId(owner)}`)
+      authLog(
+        "CACHE",
+        `Query cache cleared previousOwner=${shortId(lastCacheOwnerRef.current)} nextOwner=${shortId(owner)}`
+      )
     }
     lastCacheOwnerRef.current = owner
   }, [isLoaded, isSignedIn, sessionUserId, queryClient])
@@ -330,11 +336,7 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
         const saved = await readSavedProfile(expectedClerkUserId)
         if (!isCurrent()) return
         setProfileGate((prev) =>
-          keepShown(prev)
-            ? prev
-            : saved
-              ? { status: "ready", profile: saved }
-              : { status: "error", message }
+          keepShown(prev) ? prev : saved ? { status: "ready", profile: saved } : { status: "error", message }
         )
       }
       if (!(await readOnline())) {
@@ -342,10 +344,7 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
         await failTransient("You are offline. Connect to the internet to sign in on this device.")
         return result
       }
-      authLog(
-        "AUTH",
-        `Fetching profile clerkUserId=${shortId(expectedClerkUserId)}`
-      )
+      authLog("AUTH", `Fetching profile clerkUserId=${shortId(expectedClerkUserId)}`)
 
       const load = async (opts: LoadOptions): Promise<void> => {
         try {
@@ -443,6 +442,11 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
           }
 
           result = { confirmed: true }
+          if (sessionStartedAtRef.current !== null) {
+            const durationMs = Date.now() - sessionStartedAtRef.current
+            sessionStartedAtRef.current = null
+            reportSignIn({ method: "session", outcome: "success", durationMs })
+          }
           const clerkUser = userRef.current
           const phone = clerkPhone(clerkUser)
           const role = readClerkRequestedRole(clerkUser)
@@ -550,9 +554,7 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
             error.statusCode < 500 &&
             error.statusCode !== 429
           ) {
-            setProfileGate((prev) =>
-              keepShown(prev) ? prev : { status: "error", message: userMessage }
-            )
+            setProfileGate((prev) => (keepShown(prev) ? prev : { status: "error", message: userMessage }))
             return
           }
           await failTransient(
@@ -601,6 +603,7 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
       }
     }
 
+    sessionStartedAtRef.current = Date.now()
     // Defer so profile fetch setState is not synchronous inside the effect body.
     const timer = setTimeout(() => {
       void requestProfile("session")

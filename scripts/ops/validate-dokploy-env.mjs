@@ -43,10 +43,7 @@ function parseEnvFile(filePath) {
     if (eq <= 0) continue
     const key = line.slice(0, eq).trim()
     let value = line.slice(eq + 1).trim()
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
       value = value.slice(1, -1)
     }
     values[key] = value
@@ -177,6 +174,14 @@ if (!mapsKey) {
   console.warn("validate-dokploy-env: warning: NEXT_PUBLIC_GOOGLE_MAPS_API_KEY is empty. Surveys will show no map.")
 } else if (!/^AIza[\w-]{35}$/.test(mapsKey)) {
   errors.push("NEXT_PUBLIC_GOOGLE_MAPS_API_KEY is not a Google API key")
+}
+
+const monitoring = String(merged.COMPOSE_PROFILES ?? "")
+  .split(",")
+  .some((profile) => profile.trim() === "monitoring")
+const grafanaPassword = String(merged.GRAFANA_ADMIN_PASSWORD ?? "").trim()
+if (monitoring && (grafanaPassword.length < 16 || PLACEHOLDER.test(grafanaPassword))) {
+  errors.push("GRAFANA_ADMIN_PASSWORD needs at least 16 characters when the monitoring profile is on")
 }
 
 if (errors.length > 0) {

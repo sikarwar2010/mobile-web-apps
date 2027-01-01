@@ -20,6 +20,7 @@ import { PERMISSIONS } from "../common/constants/permissions.js"
 import { CurrentUser } from "../common/decorators/current-user.decorator.js"
 import { RequireGlobalPermission, RequirePermission } from "../common/decorators/require-permission.decorator.js"
 import type { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface.js"
+import { ProfileRequestTracker } from "../metrics/profile-request-tracker.js"
 import { AssignTenantRoleDto, CreateUserDto, ListUsersQueryDto, SyncUserDto, UpdateUserDto } from "./dto/user.dto.js"
 import { UsersService } from "./users.service.js"
 
@@ -29,11 +30,14 @@ const USER_IMPORT_MAX_BYTES = 10 * 1024 * 1024
 @ApiBearerAuth()
 @Controller("users")
 export class UsersController {
+  private readonly profileRequests = new ProfileRequestTracker()
+
   constructor(private readonly usersService: UsersService) {}
 
   @Get("me")
   @ApiOperation({ summary: "Get current authenticated user profile" })
   getMe(@CurrentUser() user: AuthenticatedUser) {
+    this.profileRequests.record(user.id)
     return this.usersService.getMe(user)
   }
 
