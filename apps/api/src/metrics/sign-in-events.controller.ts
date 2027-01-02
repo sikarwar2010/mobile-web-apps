@@ -3,7 +3,7 @@ import { ApiOperation, ApiPropertyOptional, ApiProperty, ApiTags } from "@nestjs
 import { Throttle } from "@nestjs/throttler"
 import { IsIn, IsInt, IsOptional, Max, Min } from "class-validator"
 import { Public } from "../common/decorators/public.decorator.js"
-import { clientSessionReadyDuration, clientSignInEventsTotal } from "./metrics.registry.js"
+import { clientGoogleSignInDuration, clientSessionReadyDuration, clientSignInEventsTotal } from "./metrics.registry.js"
 
 const PLATFORMS = ["android", "ios", "web"] as const
 const METHODS = ["google", "password", "session"] as const
@@ -44,8 +44,12 @@ export class SignInEventsController {
   @ApiOperation({ summary: "Report a sign-in outcome for monitoring" })
   report(@Body() event: SignInEventDto): void {
     clientSignInEventsTotal.inc({ platform: event.platform, method: event.method, outcome: event.outcome })
-    if (event.method === "session" && event.durationMs !== undefined) {
-      clientSessionReadyDuration.observe({ platform: event.platform }, event.durationMs / 1000)
+    if (event.durationMs === undefined) return
+    const seconds = event.durationMs / 1000
+    if (event.method === "session") {
+      clientSessionReadyDuration.observe({ platform: event.platform }, seconds)
+    } else if (event.method === "google" && event.outcome === "success") {
+      clientGoogleSignInDuration.observe({ platform: event.platform }, seconds)
     }
   }
 }

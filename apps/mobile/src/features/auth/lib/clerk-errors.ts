@@ -1,12 +1,14 @@
 import { isClerkAPIResponseError } from "@clerk/expo"
 import {
   extractClerkRetryAfterSeconds,
+  GOOGLE_CANCELLED_MESSAGE,
   incompleteAuthMessage,
   isExistingAccountClerkError,
   isGoogleDisabledError,
   isUnauthorizedNativeRedirectMessage,
   messageForClerkCode,
   normalizeAuthEmail,
+  PASSWORD_TOO_SHORT_MESSAGE,
   UNAUTHORIZED_NATIVE_REDIRECT_MESSAGE,
 } from "./clerk-auth-copy"
 import { PASSWORD_UNAVAILABLE_GOOGLE_MESSAGE } from "./sign-in-factors"
@@ -120,7 +122,7 @@ export function getGoogleAuthErrorMessage(error: unknown): string {
       lower.includes("user_cancelled") ||
       lower.includes("access_denied")
     ) {
-      return "Google sign-in cancelled."
+      return GOOGLE_CANCELLED_MESSAGE
     }
     if (isUnauthorizedNativeRedirectMessage(error.message)) {
       return UNAUTHORIZED_NATIVE_REDIRECT_MESSAGE
@@ -201,7 +203,7 @@ export function validateSignUpInput(
     return "Enter a password."
   }
   if (password.length < MIN_PASSWORD_LENGTH) {
-    return `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`
+    return PASSWORD_TOO_SHORT_MESSAGE
   }
   if (confirmPassword !== undefined && password !== confirmPassword) {
     return "Passwords do not match."

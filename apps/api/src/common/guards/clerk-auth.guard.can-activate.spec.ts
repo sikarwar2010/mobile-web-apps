@@ -200,4 +200,22 @@ describe("ClerkAuthGuard.canActivate", () => {
       expect.objectContaining({ clerkUserId: "user_a", profileFetched: false })
     )
   })
+
+  it("asks Clerk once when one screen sends several requests with a stale profile", async () => {
+    findByClerkUserId.mockResolvedValue({ ...activeUser, lastLoginAt: new Date(0) })
+    const send = () => guard.canActivate(contextFor("Bearer valid.token").context as never)
+    await expect(Promise.all(Array.from({ length: 8 }, send))).resolves.toEqual(Array(8).fill(true))
+    expect(getUser).toHaveBeenCalledTimes(1)
+    // Nothing is kept afterwards, so a later ban or deletion is still seen.
+    await send()
+    expect(getUser).toHaveBeenCalledTimes(2)
+  })
+
+  it("does not remember a failed Clerk call", async () => {
+    findByClerkUserId.mockResolvedValue({ ...activeUser, lastLoginAt: new Date(0) })
+    getUser.mockRejectedValueOnce(Object.assign(new Error("upstream unavailable"), { status: 503 }))
+    await guard.canActivate(contextFor("Bearer valid.token").context as never)
+    await guard.canActivate(contextFor("Bearer valid.token").context as never)
+    expect(resolveLocalUser).toHaveBeenLastCalledWith(expect.objectContaining({ profileFetched: true }))
+  })
 })

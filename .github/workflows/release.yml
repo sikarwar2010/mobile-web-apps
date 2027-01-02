@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   require-ci:
-    name: Require successful CI for this SHA
+    name: Require successful CI and secret scan for this SHA
     runs-on: ubuntu-latest
     timeout-minutes: 80
     permissions:
@@ -28,22 +28,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # Both workflows run on every push to main. A tag on a commit without them waits, then fails.
+          PENDING="ci.yml secret-scan.yml"
           for i in $(seq 1 70); do
-            PAYLOAD="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&per_page=20")"
-            STATUS="$(printf '%s' "${PAYLOAD}" | jq --arg sha "${GITHUB_SHA}" -r '[.workflow_runs[] | select(.head_sha == $sha)] | sort_by(.run_started_at) | last | .status // empty')"
-            CONCLUSION="$(printf '%s' "${PAYLOAD}" | jq --arg sha "${GITHUB_SHA}" -r '[.workflow_runs[] | select(.head_sha == $sha)] | sort_by(.run_started_at) | last | .conclusion // empty')"
-            if [ "${CONCLUSION}" = "success" ]; then
-              echo "CI succeeded for ${GITHUB_SHA}"
-              exit 0
-            fi
-            if [ "${STATUS}" = "completed" ] && [ "${CONCLUSION}" != "success" ]; then
-              echo "CI has not succeeded for ${GITHUB_SHA} (conclusion=${CONCLUSION:-none})." >&2
-              exit 1
-            fi
-            echo "Waiting for CI on ${GITHUB_SHA} (${i}/70, status=${STATUS:-none})..."
+            NEXT=""
+            for WORKFLOW in ${PENDING}; do
+              RUN="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/${WORKFLOW}/runs?head_sha=${GITHUB_SHA}&per_page=20" \
+                | jq --arg sha "${GITHUB_SHA}" -r '[.workflow_runs[] | select(.head_sha == $sha)] | sort_by(.run_started_at) | last | "\(.status // "none") \(.conclusion // "none")"')"
+              case "${RUN}" in
+                *" success") echo "${WORKFLOW} succeeded for ${GITHUB_SHA}" ;;
+                "completed "*)
+                  echo "${WORKFLOW} has not succeeded for ${GITHUB_SHA} (${RUN})." >&2
+                  exit 1
+                  ;;
+                *) NEXT="${NEXT} ${WORKFLOW}" ;;
+              esac
+            done
+            PENDING="${NEXT}"
+            if [ -z "${PENDING}" ]; then exit 0; fi
+            echo "Waiting for${PENDING} on ${GITHUB_SHA} (${i}/70)..."
             sleep 60
           done
-          echo "Timed out waiting for CI success on ${GITHUB_SHA}." >&2
+          echo "Timed out waiting for${PENDING} on ${GITHUB_SHA}." >&2
           exit 1
 
   verify:
@@ -56,6 +62,13 @@ jobs:
     environment:
       name: ${{ vars.RELEASE_GITHUB_ENVIRONMENT || 'production' }}
     steps:
+      - name: Deploy / Checkout
+        uses: actions/checkout@v7
+
+      # Asks Clerk and Google the same questions as the website and the app. No account, secret or sign-in is involved.
+      - name: Deploy / Google sign-in settings
+        run: node ./scripts/ops/check-google-signin.mjs
+
       - name: Deploy / Dokploy owns rollout
         run: |
           set -euo pipefail

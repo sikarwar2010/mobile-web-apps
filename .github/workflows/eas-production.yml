@@ -73,6 +73,10 @@ jobs:
       - name: EAS / Verify Expo account and project
         run: pnpm mobile:eas:verify:remote
 
+      # A production app is of no use to field staff when Clerk or Google refuses the sign-in.
+      - name: EAS / Check Google sign-in settings in Clerk and Google
+        run: node ./scripts/ops/check-google-signin.mjs
+
       # The command first checks the variables stored in the EAS environment "production" and stops if one is missing or wrong.
       - name: EAS / Validate environment, build Android AAB and wait
         run: node ./apps/mobile/scripts/eas-build.mjs production --non-interactive --wait --json > "$RUNNER_TEMP/eas-build.json"

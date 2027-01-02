@@ -95,6 +95,14 @@ export const clientSessionReadyDuration = new Histogram({
   registers,
 })
 
+export const clientGoogleSignInDuration = new Histogram({
+  name: "auth_client_google_sign_in_duration_seconds",
+  help: "App-reported time from tapping Continue with Google to a session, including the time the person spends at Google",
+  labelNames: ["platform"] as const,
+  buckets: [1, 2, 3, 5, 8, 13, 20, 30, 45, 60, 90, 120],
+  registers,
+})
+
 const databaseQueryDuration = new Histogram({
   name: "db_query_duration_seconds",
   help: "Time for one SQL statement, excluding the wait for a pooled connection",

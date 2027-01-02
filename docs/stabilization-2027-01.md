@@ -82,8 +82,8 @@ No schema change and no new migration.
 | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | Local debug APK (x86_64)                                        | Built and installed. The first run failed once while packaging, without a stated cause. The same step passed when repeated |
 | Local release APK (x86_64, development settings, debug signing) | Built and started without a crash. Cold starts took 1.0 to 4.3 s on the emulator                                           |
-| EAS preview APK                                                 | **Blocked**: the EAS `preview` environment has no variables                                                                |
-| EAS production AAB                                              | **Blocked**: no variables, and needs release approval                                                                      |
+| EAS preview APK                                                 | Built by EAS on 1 January from `2442613`, after the variables were added. Not tested on a phone                            |
+| EAS production AAB                                              | Built by EAS from `e9a671b`. Not released; needs approval                                                                  |
 
 The local release build fails without `packages/validation/dist`. On EAS the `eas-build-post-install` hook creates it, so that hook must stay.
 

@@ -50,6 +50,8 @@ export function shouldSyncClerkProfile(input: {
   return input.nowMs - input.lastLoginAt.getTime() >= input.ttlMs
 }
 
+type ClerkProfile = Awaited<ReturnType<ReturnType<typeof clerkClientFor>["users"]["getUser"]>>
+
 const DISABLED_MESSAGE = "Your account has been disabled. Please contact the system administrator."
 
 /** Decode JWT payload claims for safe failure logs only. Never trust for authorization. */
@@ -75,6 +77,7 @@ function peekSessionTokenClaims(token: string): SessionTokenDiagnostics {
 export class ClerkAuthGuard implements CanActivate {
   private readonly logger = new Logger(ClerkAuthGuard.name)
   private readonly instances: ClerkInstance[]
+  private readonly profileFetches = new Map<string, Promise<ClerkProfile>>()
 
   constructor(
     private readonly reflector: Reflector,
@@ -197,66 +200,88 @@ export class ClerkAuthGuard implements CanActivate {
       ttlMs: CLERK_PROFILE_SYNC_TTL_MS,
     })
 
-    if (syncProfile) {
-      try {
-        const stopSync = clerkProfileSyncDuration.startTimer()
-        const clerkUser = await withClerkRateLimitRetry(() =>
-          clerkClientFor(matched.secretKey).users.getUser(clerkUserId)
-        ).catch((error: unknown) => {
-          stopSync({ outcome: classifyClerkBackendError(error) })
+    const syncKey = `${matched.name}:${clerkUserId}`
+    const startsSync = syncProfile && !this.profileFetches.has(syncKey)
+    try {
+      if (syncProfile) {
+        try {
+          const clerkUser = await this.fetchClerkProfile(matched, clerkUserId, syncKey)
+          if (clerkUser.banned) {
+            await this.rejectConfirmedClerkAbsence(preview, clerkUserId, "clerk.banned")
+          }
+          const verification = resolveClerkEmailVerification(clerkUser)
+          email = verification.email
+          emailVerified = verification.verified
+          verificationDetail =
+            `emailStatus=${verification.primaryStatus} emailStrategy=${verification.primaryStrategy} ` +
+            `providers=${verification.providers.join(",") || "none"} via=${verification.via} instance=${matched.name}`
+          fullName =
+            [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" ").trim() ||
+            clerkUser.username ||
+            email ||
+            "User"
+          phone = clerkUser.primaryPhoneNumber?.phoneNumber ?? null
+          profileFetched = Boolean(email)
+        } catch (err) {
+          if (err instanceof UnauthorizedException) {
+            throw err
+          }
+          const kind = classifyClerkBackendError(err)
+          this.logger.warn(`Failed to fetch Clerk user ${clerkUserId} (${matched.name}) kind=${kind}: ${String(err)}`)
+          if (kind === "not_found") {
+            await this.rejectConfirmedClerkAbsence(preview, clerkUserId, "clerk.user.missing")
+          }
+          // 429 / 5xx / network: keep a local active account; first login cannot create without a profile.
+        }
+      }
+
+      const stopProfile = profileLoadDuration.startTimer()
+      request.user = await this.identity
+        .resolveLocalUser({
+          clerkUserId,
+          email,
+          fullName,
+          phone,
+          profileFetched,
+          emailVerified,
+          verificationDetail,
+          touchLogin: syncProfile,
+          existing: preview,
+          clerkInstance: matched.name,
+        })
+        .catch((error: unknown) => {
+          stopProfile({ outcome: "error" })
+          authRejectionsTotal.inc({ reason: "profile_unavailable" })
           throw error
         })
-        stopSync({ outcome: "ok" })
-        if (clerkUser.banned) {
-          await this.rejectConfirmedClerkAbsence(preview, clerkUserId, "clerk.banned")
-        }
-        const verification = resolveClerkEmailVerification(clerkUser)
-        email = verification.email
-        emailVerified = verification.verified
-        verificationDetail =
-          `emailStatus=${verification.primaryStatus} emailStrategy=${verification.primaryStrategy} ` +
-          `providers=${verification.providers.join(",") || "none"} via=${verification.via} instance=${matched.name}`
-        fullName =
-          [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" ").trim() ||
-          clerkUser.username ||
-          email ||
-          "User"
-        phone = clerkUser.primaryPhoneNumber?.phoneNumber ?? null
-        profileFetched = Boolean(email)
-      } catch (err) {
-        if (err instanceof UnauthorizedException) {
-          throw err
-        }
-        const kind = classifyClerkBackendError(err)
-        this.logger.warn(`Failed to fetch Clerk user ${clerkUserId} (${matched.name}) kind=${kind}: ${String(err)}`)
-        if (kind === "not_found") {
-          await this.rejectConfirmedClerkAbsence(preview, clerkUserId, "clerk.user.missing")
-        }
-        // 429 / 5xx / network: keep a local active account; first login cannot create without a profile.
-      }
+      stopProfile({ outcome: "ok" })
+      return true
+    } finally {
+      if (startsSync) this.profileFetches.delete(syncKey)
     }
+  }
 
-    const stopProfile = profileLoadDuration.startTimer()
-    request.user = await this.identity
-      .resolveLocalUser({
-        clerkUserId,
-        email,
-        fullName,
-        phone,
-        profileFetched,
-        emailVerified,
-        verificationDetail,
-        touchLogin: syncProfile,
-        existing: preview,
-        clerkInstance: matched.name,
-      })
-      .catch((error: unknown) => {
-        stopProfile({ outcome: "error" })
-        authRejectionsTotal.inc({ reason: "profile_unavailable" })
+  /**
+   * A screen sends several requests at once and all of them find the same stale profile, so they share one Clerk call.
+   * The request that started it forgets it after saving the profile: from then on the database row is fresh, and the
+   * next refresh asks Clerk again.
+   */
+  private fetchClerkProfile(instance: ClerkInstance, clerkUserId: string, syncKey: string): Promise<ClerkProfile> {
+    const running = this.profileFetches.get(syncKey)
+    if (running) return running
+    const stop = clerkProfileSyncDuration.startTimer()
+    const started = withClerkRateLimitRetry(() => clerkClientFor(instance.secretKey).users.getUser(clerkUserId)).then(
+      user => {
+        stop({ outcome: "ok" })
+        return user
+      },
+      (error: unknown) => {
+        stop({ outcome: classifyClerkBackendError(error) })
         throw error
-      })
-    stopProfile({ outcome: "ok" })
-    return true
+      }
+    )
+    this.profileFetches.set(syncKey, started)
+    return started
   }
 
   private async rejectConfirmedClerkAbsence(

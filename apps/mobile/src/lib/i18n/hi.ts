@@ -675,4 +675,79 @@ export const hi: Record<string, string> = {
   "The map could not load. The coordinates are saved.": "मैप लोड नहीं हो सका। निर्देशांक सहेजे गए हैं।",
   "These coordinates are not valid. Capture the location again.":
     "ये निर्देशांक मान्य नहीं हैं। स्थान फिर से दर्ज करें।",
+  "Unable to send reset code": "पासवर्ड बदलने का कोड नहीं भेजा जा सका।",
+  "Could not resend reset code": "पासवर्ड बदलने का कोड फिर से नहीं भेजा जा सका।",
+  "Enter the reset code from your email.": "ईमेल में आया पासवर्ड बदलने का कोड लिखें।",
+  "Unable to reset password": "पासवर्ड नहीं बदला जा सका।",
+  "Could not resend the verification code. Try signing in again.":
+    "पुष्टि कोड फिर से नहीं भेजा जा सका। फिर से साइन इन करें।",
+  "Could not resend verification code": "पुष्टि कोड फिर से नहीं भेजा जा सका।",
+  "Could not activate your session. Try again.": "आपका सत्र शुरू नहीं हो सका। फिर कोशिश करें।",
+  "Could not send the verification code.": "पुष्टि कोड नहीं भेजा जा सका।",
+  "Enter the verification code from your email.": "ईमेल में आया पुष्टि कोड लिखें।",
+  "Enter the 6-digit code from your email.": "ईमेल में आया 6 अंकों का कोड लिखें।",
+  "This device must be verified before you can continue.": "आगे बढ़ने से पहले इस फ़ोन की पुष्टि ज़रूरी है।",
+  "Enter the verification code sent to your email.": "अपने ईमेल पर भेजा गया पुष्टि कोड लिखें।",
+  "This device must be verified before you can continue. Enter the verification code sent to your email.":
+    "आगे बढ़ने से पहले इस फ़ोन की पुष्टि ज़रूरी है। अपने ईमेल पर भेजा गया पुष्टि कोड लिखें।",
+  "Google sign-in is not fully configured for this app build. Ask an administrator to allowlist the exact SSO redirect URI surveyapp://sso-callback in the Clerk Dashboard (Native applications → Allowlist for mobile SSO redirect) for the same Clerk instance as this build.":
+    "इस ऐप के लिए Google साइन इन की सेटिंग पूरी नहीं है। ईमेल और पासवर्ड से साइन इन करें। प्रशासक से कहें कि Clerk Dashboard (Native applications → Allowlist for mobile SSO redirect) में surveyapp://sso-callback जोड़ें।",
+  "Password is too short. Use at least 8 characters.": "पासवर्ड बहुत छोटा है। कम से कम 8 अक्षर रखें।",
+  "That password does not meet security requirements. Try a stronger password.":
+    "यह पासवर्ड सुरक्षा नियमों पर खरा नहीं है। ज़्यादा मज़बूत पासवर्ड रखें।",
+  "You are already signed in on this device.": "आप इस फ़ोन पर पहले से साइन इन हैं।",
+  "Bot protection blocked this request. Ask an admin to check Clerk captcha settings for mobile.":
+    "बॉट सुरक्षा ने यह अनुरोध रोक दिया। प्रशासक से मोबाइल की Clerk captcha सेटिंग जाँचने को कहें।",
+  "Additional verification is required. Enter the code we sent to your email.":
+    "एक और पुष्टि ज़रूरी है। आपके ईमेल पर भेजा गया कोड लिखें।",
+  "Additional verification is required to complete sign-in.": "साइन इन पूरा करने के लिए एक और पुष्टि ज़रूरी है।",
+  "Sign-in could not be completed. Try again, or finish verification on the web admin.":
+    "साइन इन पूरा नहीं हो सका। फिर कोशिश करें, या वेबसाइट पर पुष्टि पूरी करें।",
+  "Sign-up is missing required fields. Complete your profile on the web, then sign in here.":
+    "खाता बनाने की कुछ ज़रूरी जानकारी बाकी है। वेबसाइट पर प्रोफ़ाइल पूरी करें, फिर यहाँ साइन इन करें।",
+  "Verification could not be completed. Request a new code or contact support.":
+    "पुष्टि पूरी नहीं हो सकी। नया कोड मँगाएँ या सहायता से संपर्क करें।",
+  "Authentication failed": "साइन इन नहीं हो सका।",
+  "Your Google account is linked to a different application account. Sign in with the original account or contact your administrator.":
+    "आपका Google खाता किसी दूसरे ऐप खाते से जुड़ा है। मूल खाते से साइन इन करें या अपने प्रशासक से संपर्क करें।",
+  "This device must be verified with an email link. That method is not available in the mobile app. Contact an administrator.":
+    "इस फ़ोन की पुष्टि ईमेल लिंक से करनी होगी। यह तरीका मोबाइल ऐप में उपलब्ध नहीं है। प्रशासक से संपर्क करें।",
+  "This device must be verified before you can continue. No verification method is available. Contact an administrator.":
+    "आगे बढ़ने से पहले इस फ़ोन की पुष्टि ज़रूरी है, पर पुष्टि का कोई तरीका उपलब्ध नहीं है। प्रशासक से संपर्क करें।",
+  "Password authentication is not available for this account. Try Continue with Google, or finish sign-up on the web.":
+    "इस खाते में पासवर्ड से साइन इन नहीं होता। Google से आगे बढ़ें, या वेबसाइट पर खाता बनाना पूरा करें।",
+  "This account requires an authenticator app code. Open your authenticator app, or finish sign-in on the web admin once, then return here.":
+    "इस खाते के लिए authenticator ऐप का कोड चाहिए। वह ऐप खोलें, या एक बार वेबसाइट पर साइन इन पूरा करके यहाँ लौटें।",
+  "This account requires SMS verification. Finish the SMS step on the web admin once, then return here — or contact an administrator.":
+    "इस खाते के लिए SMS से पुष्टि चाहिए। एक बार वेबसाइट पर SMS का चरण पूरा करके यहाँ लौटें, या प्रशासक से संपर्क करें।",
+  "Additional verification is required. Finish sign-in on the web admin once, then return here.":
+    "एक और पुष्टि ज़रूरी है। एक बार वेबसाइट पर साइन इन पूरा करके यहाँ लौटें।",
+  "Authentication session expired. Please sign in again.": "आपका सत्र समाप्त हो गया है। फिर से साइन इन करें।",
+  "Could not obtain a session token. Tap Retry, or Sign out and sign in again.":
+    "सत्र की जानकारी नहीं मिली। फिर कोशिश करें, या साइन आउट करके फिर साइन इन करें।",
+  "The server rejected this session token. Sign out and sign in again. If this continues, ask an administrator to confirm the API uses the same Clerk instance as this app and that CLERK_AUTHORIZED_PARTIES allows mobile sessions.":
+    "सर्वर ने यह सत्र स्वीकार नहीं किया। साइन आउट करके फिर साइन इन करें। फिर भी ऐसा हो तो प्रशासक से कहें कि API और ऐप का Clerk instance एक ही हो और CLERK_AUTHORIZED_PARTIES में मोबाइल की अनुमति हो।",
+  "Your account profile could not be loaded. Please try again.": "आपकी प्रोफ़ाइल नहीं खुल सकी। फिर कोशिश करें।",
+  "Your authentication session and application profile do not match. Refreshing your profile...":
+    "आपका सत्र और प्रोफ़ाइल मेल नहीं खाते। प्रोफ़ाइल फिर से लोड हो रही है…",
+  "Your authentication session and application profile do not match. Sign out and sign in again, or contact an administrator.":
+    "आपका सत्र और प्रोफ़ाइल मेल नहीं खाते। साइन आउट करके फिर साइन इन करें, या प्रशासक से संपर्क करें।",
+  "Your session expired or the account is not allowed.": "आपका सत्र समाप्त हो गया है या इस खाते को अनुमति नहीं है।",
+  "The requested resource was not found.": "माँगी गई जानकारी नहीं मिली।",
+  "This request conflicts with existing data.": "यह अनुरोध मौजूदा डेटा से टकराता है।",
+  "This file is too large. Choose a smaller photo and try again.":
+    "यह फ़ाइल बहुत बड़ी है। छोटी फ़ोटो चुनकर फिर कोशिश करें।",
+  "Please check the form and try again.": "फ़ॉर्म जाँचें और फिर कोशिश करें।",
+  "The server encountered an error. Please try again, or contact an administrator.":
+    "सर्वर में त्रुटि हुई। फिर कोशिश करें, या प्रशासक से संपर्क करें।",
+  "This build is missing a valid API URL. Contact an administrator.":
+    "इस ऐप में सर्वर का सही पता नहीं है। प्रशासक से संपर्क करें।",
+  "Unable to reach the server. Check your connection and API URL, then try again.":
+    "सर्वर से संपर्क नहीं हो सका। अपना इंटरनेट जाँचकर फिर कोशिश करें।",
+  "You are signed in but not allowed to access this application yet.":
+    "आप साइन इन हैं, पर अभी इस ऐप को खोलने की अनुमति नहीं है।",
+  "Your account is authenticated, but your application profile is not available. Contact an administrator.":
+    "आप साइन इन हैं, पर आपकी ऐप प्रोफ़ाइल उपलब्ध नहीं है। प्रशासक से संपर्क करें।",
+  "Your authentication identity conflicts with an existing application account. Contact an administrator.":
+    "आपकी पहचान किसी मौजूदा ऐप खाते से टकराती है। प्रशासक से संपर्क करें।",
 }

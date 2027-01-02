@@ -63,6 +63,28 @@ describe("Hindi copy", () => {
     assert.deepEqual([...new Set(missing)], [])
   })
 
+  it("covers every message a sign-in can end with", () => {
+    const root = path.join("src", "features", "auth")
+    const files = [
+      "lib/clerk-auth-copy.ts",
+      "lib/clerk-errors.ts",
+      "lib/sign-in-factors.ts",
+      "session/profile-identity.ts",
+    ]
+      .concat(
+        readdirSync(path.join(root, "hooks"))
+          .filter((file) => /\.ts$/.test(file) && !/\.test\.ts$/.test(file))
+          .map((file) => `hooks/${file}`)
+      )
+      .map((file) => path.join(root, file))
+      .concat(path.join("src", "services", "api", "error-messages.ts"))
+    const sentences = files.flatMap((file) =>
+      [...readFileSync(file, "utf8").matchAll(/"([A-Z][a-z][^"\n]* [^"\n]*[.?…])"/g)].map((match) => match[1]!)
+    )
+    assert.ok(sentences.length > 50)
+    assert.deepEqual([...new Set(sentences.filter((text) => !(text in hi)))], [])
+  })
+
   it("has no entries for text the app no longer shows", () => {
     const source = appSource("src")
     const stale = Object.keys(hi).filter((english) => !source.includes(english))

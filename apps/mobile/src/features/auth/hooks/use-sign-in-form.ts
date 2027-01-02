@@ -2,6 +2,7 @@ import { useAuth, useSignIn } from "@clerk/expo"
 import { useCallback, useEffect, useState } from "react"
 import {
   DEVICE_MUST_BE_VERIFIED_MESSAGE,
+  DEVICE_TRUST_STEP_MESSAGE,
   ENTER_DEVICE_TRUST_CODE_MESSAGE,
   EXPIRED_VERIFICATION_CODE_MESSAGE,
 } from "../lib/clerk-auth-copy"
@@ -217,7 +218,7 @@ export function useSignInForm() {
       }
 
       if (signIn.status === "needs_client_trust") {
-        setError(`${DEVICE_MUST_BE_VERIFIED_MESSAGE} ${ENTER_DEVICE_TRUST_CODE_MESSAGE}`)
+        setError(DEVICE_TRUST_STEP_MESSAGE)
         return
       }
 

@@ -122,18 +122,9 @@ export class ClerkIdentityService {
       const skipLoginWrite = !touchLogin && !input.profileFetched
       user = skipLoginWrite
         ? existing
-        : await this.prisma.db.user.update({
-            where: { id: existing.id },
-            data: {
-              ...(input.profileFetched
-                ? {
-                    email,
-                    fullName,
-                    phone: input.phone ?? undefined,
-                  }
-                : {}),
-              lastLoginAt: now,
-            },
+        : await this.updateLogin(existing, {
+            ...(input.profileFetched ? { email, fullName, phone: input.phone ?? undefined } : {}),
+            lastLoginAt: now,
           })
     } else {
       user = await this.createProvisionedUser({
@@ -173,6 +164,24 @@ export class ClerkIdentityService {
       isActive: user.isActive,
       permissions: ctx.permissions,
       tenantRoles: ctx.tenantRoles,
+    }
+  }
+
+  /**
+   * An email that already belongs to another account stays there. This person keeps the previous one and keeps
+   * working, because access depends on the Clerk user id and not on the email.
+   */
+  private async updateLogin(
+    existing: LocalUserRecord,
+    data: { email?: string; fullName?: string; phone?: string; lastLoginAt: Date }
+  ): Promise<LocalUserRecord> {
+    const where = { id: existing.id }
+    try {
+      return await this.prisma.db.user.update({ where, data })
+    } catch (err) {
+      if (prismaErrorCode(err) !== "P2002") throw err
+      this.logger.warn(`Kept the previous email of user ${existing.id}: the new Clerk email belongs to another account`)
+      return this.prisma.db.user.update({ where, data: { ...data, email: undefined } })
     }
   }
 

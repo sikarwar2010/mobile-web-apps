@@ -2,7 +2,11 @@ import { useSSO } from "@clerk/expo"
 import type { SignInResource } from "@clerk/expo/types"
 import * as WebBrowser from "expo-web-browser"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { ENTER_DEVICE_TRUST_CODE_MESSAGE, EXPIRED_VERIFICATION_CODE_MESSAGE } from "../lib/clerk-auth-copy"
+import {
+  ENTER_DEVICE_TRUST_CODE_MESSAGE,
+  EXPIRED_VERIFICATION_CODE_MESSAGE,
+  GOOGLE_CANCELLED_MESSAGE,
+} from "../lib/clerk-auth-copy"
 import {
   extractClerkRetryAfterSeconds,
   getClerkErrorMessage,
@@ -50,6 +54,7 @@ export function useGoogleAuth() {
   const [cooldownSeconds, setCooldownSeconds] = useState(0)
   const pendingSignInRef = useRef<SignInResource | null>(null)
   const setActiveRef = useRef<SetActiveFn | null>(null)
+  const startedAtRef = useRef(0)
 
   useEffect(() => {
     if (cooldownSeconds <= 0) {
@@ -97,6 +102,7 @@ export function useGoogleAuth() {
   const signInWithGoogle = () => runSsoFlow(startGoogle)
 
   async function startGoogle() {
+    startedAtRef.current = Date.now()
     setError(null)
     setLoading(true)
     try {
@@ -118,7 +124,7 @@ export function useGoogleAuth() {
         reportSignIn({ method: "google", outcome: "cancelled" })
         // On Android the callback link can still arrive after this. `sso-callback` then finishes the sign-in.
         setError(
-          authSessionResult ? "Google sign-in cancelled." : "Sign-in is still starting. Wait a moment and try again."
+          authSessionResult ? GOOGLE_CANCELLED_MESSAGE : "Sign-in is still starting. Wait a moment and try again."
         )
         return
       }
@@ -126,7 +132,7 @@ export function useGoogleAuth() {
 
       const outcome = resolveSsoOutcome({ createdSessionId, signIn, signUp })
       const reported = googleOutcome(outcome)
-      if (reported) reportSignIn({ method: "google", outcome: reported })
+      if (reported) reportSignIn({ method: "google", outcome: reported, durationMs: Date.now() - startedAtRef.current })
       if (outcome.kind === "session" && setActive) {
         // Root AppSessionProvider owns profile load and navigation. Navigating here would flash the login screen.
         await setActive({ session: outcome.sessionId })
@@ -136,7 +142,7 @@ export function useGoogleAuth() {
         setActiveRef.current = setActive ?? null
         await beginCodeStep(signIn, outcome.reason)
       } else if (outcome.kind === "cancelled") {
-        setError("Google sign-in cancelled.")
+        setError(GOOGLE_CANCELLED_MESSAGE)
       } else if (outcome.kind === "error") {
         setError(outcome.cause ? getGoogleAuthErrorMessage(outcome.cause) : outcome.message)
       } else {
@@ -180,7 +186,7 @@ export function useGoogleAuth() {
         pendingSignInRef.current = null
         setActiveRef.current = null
         setStep("idle")
-        reportSignIn({ method: "google", outcome: "success" })
+        reportSignIn({ method: "google", outcome: "success", durationMs: Date.now() - startedAtRef.current })
         authLog("code step setActive complete")
         return
       }

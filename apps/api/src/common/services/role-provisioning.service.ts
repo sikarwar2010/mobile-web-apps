@@ -86,7 +86,8 @@ export class RoleProvisioningService {
 
     const pendingRows = await this.prisma.db.userTenantRole.findMany({
       where: { userId, isActive: true, roleId: pendingRole.id },
-      orderBy: { assignedAt: "asc" },
+      // The id breaks a tie, so parallel first requests always keep the same row.
+      orderBy: [{ assignedAt: "asc" }, { id: "asc" }],
       select: { id: true },
     })
     if (pendingRows.length > 1) {

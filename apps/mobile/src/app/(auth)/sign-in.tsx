@@ -1,6 +1,7 @@
 import { Button, Notice, PasswordInput, TextField } from "@/components/ui"
 import { useGoogleAuth } from "@/features/auth/hooks/use-google-auth"
 import { useSignInForm } from "@/features/auth/hooks/use-sign-in-form"
+import { GOOGLE_CANCELLED_MESSAGE } from "@/features/auth/lib/clerk-auth-copy"
 import { isValidEmail, normalizeAuthEmail } from "@/features/auth/lib/clerk-errors"
 import { AuthLink, AuthScreenShell } from "@/features/auth/ui/AuthScreenShell"
 import { CodeStep } from "@/features/auth/ui/CodeStep"
@@ -93,7 +94,7 @@ export default function SignInScreen() {
           <AuthLink label="Forgot password?" disabled={busy} onPress={() => router.push("/(auth)/forgot-password")} />
         </View>
       </View>
-      {error ? <Notice tone="danger" message={error} /> : null}
+      {error ? <Notice tone={error === GOOGLE_CANCELLED_MESSAGE ? "neutral" : "danger"} message={error} /> : null}
       <Button title="Sign in" loading={form.loading} disabled={!form.isLoaded || google.loading} onPress={submit} />
       <GoogleSection
         loading={google.loading}

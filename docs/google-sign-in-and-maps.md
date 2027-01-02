@@ -24,6 +24,10 @@ Clerk checks who someone is. The NestJS API decides what they may do. Signing in
    - Authorized JavaScript origin: `https://survey.ringerlabs.com`
    - Authorized redirect URI: the one from Clerk
 
+## Check the settings
+
+`pnpm verify:google-signin` starts a sign-in the way the website and the app do and names the setting to fix. It needs no key and no account. Releases and production EAS builds run it too. The state on 2 January 2027 is in the [Google sign-in report](google-auth-report.md).
+
 ## Google Cloud: Maps keys
 
 Turn on billing, set a daily quota and a budget alert, and create one key per client. These keys can be read from the website and the app, so the restrictions are what protects them.

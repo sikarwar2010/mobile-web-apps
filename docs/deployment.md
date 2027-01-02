@@ -124,7 +124,7 @@ Never run `docker compose down -v` or `docker volume prune` on the server. Both 
 ## GitHub Actions
 
 - **CI** (`ci.yml`) runs on pull requests and on pushes to `main`: install, lint, types, migrations, migration guards, `pnpm audit`, all tests, Expo doctor, Android/iOS JS bundles, a fonts-offline build, three image builds, compose validation, and container `/live` `/healthz` smoke checks.
-- **Release** (`release.yml`) runs on a `v*` tag or by hand. It waits for CI on that exact commit SHA to finish. Production rollout is Dokploy on the Hostinger VPS: enable auto-deploy on the Compose app so Git rebuilds `docker-compose.dokploy.yml`. The workflow never builds or pushes images, never calls a registry, and never runs migrations. After CI succeeds it can run optional health checks.
+- **Release** (`release.yml`) runs on a `v*` tag or by hand. It waits for CI and the secret scan on that exact commit SHA to succeed, and checks the Google sign-in settings in Clerk and Google. Production rollout is Dokploy on the Hostinger VPS: enable auto-deploy on the Compose app so Git rebuilds `docker-compose.dokploy.yml`. The workflow never builds or pushes images, never calls a registry, and never runs migrations. After CI succeeds it can run optional health checks.
 
 Release needs no GitHub secrets. Optional variables: `HEALTHCHECK_API_URL`, `HEALTHCHECK_WEB_URL`, `HEALTHCHECK_WORKER_URL`, and `RELEASE_GITHUB_ENVIRONMENT`. Runtime `NEXT_PUBLIC_*` and Clerk values belong in the Dokploy Environment UI. GitHub `AWS_*` and `ECR_*` secrets are unused and can be removed.
 

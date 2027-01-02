@@ -36,7 +36,10 @@ groups:
       - alert: GoogleSignInNotEnabled
         expr: sum(increase(auth_client_sign_in_events_total{method="google",outcome="not_enabled"}[15m])) > 0
         labels: { severity: critical }
-        annotations: { summary: "Clerk refuses Google sign-in because the Google connection is switched off" }
+        annotations:
+          {
+            summary: "Clerk settings block Google sign-in on mobile: the Google connection is off, or surveyapp://sso-callback is not allowlisted",
+          }
   - name: dependencies
     rules:
       - alert: DependencyDown

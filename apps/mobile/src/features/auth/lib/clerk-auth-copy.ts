@@ -2,6 +2,14 @@ export const DEVICE_MUST_BE_VERIFIED_MESSAGE = "This device must be verified bef
 
 export const ENTER_DEVICE_TRUST_CODE_MESSAGE = "Enter the verification code sent to your email."
 
+/** One sentence pair in one string, so that the Hindi text is found for it. */
+export const DEVICE_TRUST_STEP_MESSAGE =
+  "This device must be verified before you can continue. Enter the verification code sent to your email."
+
+export const GOOGLE_CANCELLED_MESSAGE = "Google sign-in cancelled."
+
+export const PASSWORD_TOO_SHORT_MESSAGE = "Password is too short. Use at least 8 characters."
+
 export const INVALID_VERIFICATION_CODE_MESSAGE = "Invalid verification code. Please try again."
 
 export const EXPIRED_VERIFICATION_CODE_MESSAGE = "Verification code expired. Request a new code."
@@ -17,7 +25,7 @@ const CODE_MESSAGES: Record<string, string> = {
   form_password_incorrect: "Invalid email or password.",
   form_identifier_exists: "An account with this email already exists. Sign in instead.",
   form_password_pwned: "This password appears in a data breach. Choose a different password.",
-  form_password_length_too_short: "Password is too short. Use at least 8 characters.",
+  form_password_length_too_short: PASSWORD_TOO_SHORT_MESSAGE,
   form_code_incorrect: INVALID_VERIFICATION_CODE_MESSAGE,
   form_password_validation_failed: "That password does not meet security requirements. Try a stronger password.",
   verification_expired: EXPIRED_VERIFICATION_CODE_MESSAGE,
@@ -99,7 +107,7 @@ export function incompleteAuthMessage(kind: "sign_in" | "sign_up", status: strin
       return "Additional verification is required to complete sign-in."
     }
     if (normalized === "needs_client_trust") {
-      return `${DEVICE_MUST_BE_VERIFIED_MESSAGE} ${ENTER_DEVICE_TRUST_CODE_MESSAGE}`
+      return DEVICE_TRUST_STEP_MESSAGE
     }
     return "Sign-in could not be completed. Try again, or finish verification on the web admin."
   }
@@ -129,6 +137,15 @@ export function extractClerkRetryAfterSeconds(error: unknown): number | null {
     return extractClerkRetryAfterSeconds((error as { cause: unknown }).cause)
   }
   return null
+}
+
+/** Clerk refused the app's return link because the instance does not allowlist it. */
+export function isUnauthorizedNativeRedirectError(error: unknown): boolean {
+  const code = clerkErrorCode(error)
+  if (code === "resource_missmatch" || code === "redirect_uri_mismatch") return true
+  if (typeof error !== "object" || error === null || !("errors" in error) || !Array.isArray(error.errors)) return false
+  const first = error.errors[0] as { message?: string; longMessage?: string } | undefined
+  return isUnauthorizedNativeRedirectMessage(first?.longMessage) || isUnauthorizedNativeRedirectMessage(first?.message)
 }
 
 /** Clerk rejects `oauth_google` itself when the provider is switched off in that instance. */

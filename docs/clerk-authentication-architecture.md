@@ -30,6 +30,7 @@ The worker never verifies Clerk webhooks and never required the webhook signing 
 3. When the token includes `azp`, it must match `CLERK_AUTHORIZED_PARTIES`. Native Expo tokens may omit `azp`.
 4. `PORTAL_CLERK_SECRET_KEY` adds a second Clerk instance. Portal sessions never grant first-sign-in ADMIN.
 5. The guard never logs the raw token.
+6. The Clerk profile is refreshed at most once a minute for each person. Requests that arrive together share one Clerk call.
 
 `ALLOW_DEV_AUTH=true` is ignored when `NODE_ENV=production`.
 
@@ -140,7 +141,7 @@ pnpm --filter mobile expo:doctor
 pnpm build
 ```
 
-Live Clerk sign-in on web and mobile remains a documented manual check.
+Live Clerk sign-in on web and mobile remains a documented manual check. `pnpm verify:google-signin` checks the Clerk and Google settings before it. Latest results: [Google sign-in report](google-auth-report.md).
 
 Results for this implementation are recorded below after the commands run.
 

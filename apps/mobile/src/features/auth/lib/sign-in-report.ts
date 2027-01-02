@@ -1,4 +1,4 @@
-import { isGoogleDisabledError } from "./clerk-auth-copy.ts"
+import { isGoogleDisabledError, isUnauthorizedNativeRedirectError } from "./clerk-auth-copy.ts"
 import type { SsoOutcome } from "./sso-outcome.ts"
 
 export type SignInReport = {
@@ -12,8 +12,9 @@ export type SignInReport = {
 const MAX_DURATION_MS = 120_000
 const TIMEOUT_MS = 5_000
 
+/** `not_enabled` means a Clerk setting blocks everybody: Google is off, or the app's return link is not allowlisted. */
 export function googleFailureOutcome(error: unknown): SignInReport["outcome"] {
-  return isGoogleDisabledError(error) ? "not_enabled" : "failed"
+  return isGoogleDisabledError(error) || isUnauthorizedNativeRedirectError(error) ? "not_enabled" : "failed"
 }
 
 /** `null` while the sign-in still needs a code, because it has neither worked nor failed yet. */

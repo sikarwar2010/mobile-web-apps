@@ -1,6 +1,7 @@
 import { Button, Notice, PasswordInput, TextField } from "@/components/ui"
 import { useGoogleAuth } from "@/features/auth/hooks/use-google-auth"
 import { useSignUpForm } from "@/features/auth/hooks/use-sign-up-form"
+import { GOOGLE_CANCELLED_MESSAGE } from "@/features/auth/lib/clerk-auth-copy"
 import { normalizeAuthEmail } from "@/features/auth/lib/clerk-errors"
 import { setSignupRequestedRole } from "@/features/auth/lib/signup-intent"
 import { AuthScreenShell } from "@/features/auth/ui/AuthScreenShell"
@@ -98,7 +99,7 @@ export default function SignUpScreen() {
       />
       {google.error || form.error ? (
         <Notice
-          tone="danger"
+          tone={google.error === GOOGLE_CANCELLED_MESSAGE ? "neutral" : "danger"}
           message={google.error ?? form.error ?? undefined}
           actionLabel={form.existingAccount && !google.error ? "Sign in" : undefined}
           onAction={openSignIn}

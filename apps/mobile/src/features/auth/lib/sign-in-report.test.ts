@@ -17,6 +17,23 @@ test("a switched-off Google connection is told apart from other failures", () =>
   assert.equal(googleFailureOutcome(new Error("Network request failed")), "failed")
 })
 
+test("a return link that Clerk does not allowlist is reported as a setting, not as a failed attempt", () => {
+  const refused = {
+    clerkError: true,
+    errors: [
+      {
+        code: "resource_missmatch",
+        message: "Redirect url mismatch",
+        longMessage:
+          "The current redirect url passed in the sign in or sign up request does not match an authorized redirect URI for this instance.",
+      },
+    ],
+  }
+  assert.equal(googleFailureOutcome(refused), "not_enabled")
+  assert.equal(googleFailureOutcome({ errors: [{ ...refused.errors[0], code: "other" }] }), "not_enabled")
+  assert.equal(googleFailureOutcome({ errors: [{ code: "form_code_incorrect", message: "is incorrect" }] }), "failed")
+})
+
 test("a pending code is not counted as success or failure", () => {
   assert.equal(googleOutcome({ kind: "session", sessionId: "s" }), "success")
   assert.equal(googleOutcome({ kind: "verify", reason: "device_trust" }), null)

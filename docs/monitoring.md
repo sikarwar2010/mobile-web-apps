@@ -61,7 +61,9 @@ Never average the P95 of two replicas. The result is not a P95 of anything.
 
 Google and Clerk talk to the app directly, so the API cannot see a failed attempt by itself. The mobile app therefore reports each result to `POST /auth/sign-in-events` with fixed words only: platform, method, result and duration. The endpoint is public and limited to 20 a minute for each address, so treat these counts as a signal and not as an audit record.
 
-The result `not_enabled` means that Clerk refused `oauth_google` because the Google connection is off. See [Google sign-in and maps](google-sign-in-and-maps.md).
+The result `not_enabled` means that a Clerk setting blocks everybody: the Google connection is off, or `surveyapp://sso-callback` is missing from the mobile redirect allowlist. It raises the alert `GoogleSignInNotEnabled`. `pnpm verify:google-signin` shows which setting it is.
+
+`auth_client_google_sign_in_duration_seconds` is the time from the tap to a session, for successful sign-ins. It includes the time the person spends on Google's pages, so it is not a server figure. See [Google sign-in and maps](google-sign-in-and-maps.md).
 
 The website uses Clerk's own components. Its Google results are in the Clerk Dashboard.
 

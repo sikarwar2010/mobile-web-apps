@@ -1,5 +1,6 @@
 import { useSignIn } from "@clerk/expo/legacy"
 import { useState } from "react"
+import { PASSWORD_TOO_SHORT_MESSAGE } from "../lib/clerk-auth-copy"
 import {
   getClerkErrorMessage,
   incompleteAuthMessage,
@@ -95,7 +96,7 @@ export function useForgotPasswordForm() {
       return
     }
     if (password.length < MIN_PASSWORD_LENGTH) {
-      setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`)
+      setError(PASSWORD_TOO_SHORT_MESSAGE)
       return
     }
 

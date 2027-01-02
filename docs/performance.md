@@ -47,7 +47,7 @@ The laptop had switched to battery power and slowed down a lot, so **only compar
 | 250   | before  | 37.8       | 11,958 | 18,047 | 20,956 | 608    |
 | 250   | after   | 56.2       | 6,035  | 10,390 | 14,243 | 0      |
 
-500 users and a long soak test were not run, because 250 users did not meet the targets.
+A long soak test was not run, because 250 users did not meet the targets. 500 users were measured only for sign-in and the first screen: see the [Google sign-in report](google-auth-report.md#performance) and `scripts/load/auth-bootstrap.mjs`.
 
 ## What was slow
 

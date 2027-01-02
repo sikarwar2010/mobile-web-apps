@@ -343,4 +343,28 @@ describe("ClerkIdentityService.resolveLocalUser", () => {
     expect(loadUserContext).toHaveBeenCalledWith("uuid-a")
     expect(result).toEqual(expect.objectContaining({ id: "uuid-a", permissions: ["survey:view"] }))
   })
+
+  it("keeps the user signed in under the old email when the new one belongs to another account", async () => {
+    const existing = {
+      id: "uuid-a",
+      clerkUserId: "user_a",
+      email: "a@example.com",
+      fullName: "Surveyor A",
+      phone: null,
+      isActive: true,
+    }
+    userUpdate.mockRejectedValueOnce({ code: "P2002" }).mockResolvedValueOnce(existing)
+    const result = await service.resolveLocalUser({
+      clerkUserId: "user_a",
+      email: "taken@example.com",
+      fullName: "Surveyor A",
+      phone: null,
+      profileFetched: true,
+      existing,
+    })
+    expect(result).toEqual(expect.objectContaining({ id: "uuid-a", email: "a@example.com" }))
+    const retry = userUpdate.mock.calls[1]?.[0] as { data: Record<string, unknown> }
+    expect(retry.data.email).toBeUndefined()
+    expect(retry.data).toHaveProperty("lastLoginAt")
+  })
 })

@@ -39,6 +39,7 @@ regexes = [
   '''ci-metrics-token''',
   '''ci-print-secret''',
   '''ci-postgres-password''',
+  '''ci-grafana-password''',
   '''ci-redis-password''',
   '''ci-minio-password''',
   '''minioadmin''',
